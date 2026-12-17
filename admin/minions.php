@@ -9,36 +9,52 @@ $minions = [];
 try {
     $configPath = is_file(__DIR__ . '/../config/config.php') ? __DIR__ . '/../config/config.php' : __DIR__ . '/../../config/config.php';
     $authPath = is_file(__DIR__ . '/../includes/auth.php') ? __DIR__ . '/../includes/auth.php' : __DIR__ . '/../../includes/auth.php';
+    $layoutPath = is_file(__DIR__ . '/../includes/layout.php') ? __DIR__ . '/../includes/layout.php' : __DIR__ . '/../../includes/layout.php';
     $minionsPath = is_file(__DIR__ . '/../includes/minions.php') ? __DIR__ . '/../includes/minions.php' : __DIR__ . '/../../includes/minions.php';
 
-    require_once $configPath;
-    require_once $authPath;
+    if (is_file($configPath)) {
+        require_once $configPath;
+    }
+    if (is_file($authPath)) {
+        require_once $authPath;
+    }
+    if (is_file($layoutPath)) {
+        require_once $layoutPath;
+    }
     require_once $minionsPath;
+
+    if (function_exists('ensure_data_store')) {
+        ensure_data_store();
+    }
 
     if (!function_exists('require_admin')) {
         function require_admin(): array
         {
-            if (session_status() !== PHP_SESSION_ACTIVE) {
-                @session_start();
-            }
             if (function_exists('current_user')) {
                 $u = current_user();
                 if (is_array($u) && (($u['role'] ?? '') === 'admin')) {
                     return $u;
                 }
             }
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                @session_start();
+            }
             if (!empty($_SESSION['user']) && is_array($_SESSION['user']) && (($_SESSION['user']['role'] ?? '') === 'admin')) {
                 return $_SESSION['user'];
             }
-            throw new RuntimeException('Admin access required.');
+            http_response_code(403);
+            exit('Forbidden');
         }
     }
 
-    if (function_exists('ensure_data_store')) {
-        ensure_data_store();
-    }
-
     $adminUser = require_admin();
+
+    if (!function_exists('h')) {
+        function h(string $value): string
+        {
+            return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+    }
 
     $minions = swarmlord_load_minions();
 
@@ -56,6 +72,7 @@ try {
                 'grade' => (string)($_POST['grade'] ?? ''),
                 'source_mode' => (string)($_POST['source_mode'] ?? 'procedural'),
                 'glb_path' => (string)($_POST['glb_path'] ?? ''),
+                'disengage_model' => !empty($_POST['disengage_model']),
                 'coat_hex' => (string)($_POST['coat_hex'] ?? '#4b5563'),
                 'accent_hex' => (string)($_POST['accent_hex'] ?? '#f59e0b'),
                 'stats' => [
@@ -242,6 +259,20 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
                 </div>
               </div>
 
+              <div class="mb-3 form-check form-switch">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  id="minion_disengage_model"
+                  name="disengage_model"
+                  value="1"
+                >
+                <label class="form-check-label small" for="minion_disengage_model">
+                  Disengage model (render as primitive pyramid in world)
+                </label>
+              </div>
+
               <div class="row g-2 mb-2">
                 <div class="col-6">
                   <label class="form-label small">Coat / Shell Hex</label>
@@ -304,7 +335,12 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
                     <td><?= h((string)$m['type']) ?> / <strong><?= h((string)$m['sub_type']) ?></strong></td>
                     <td><span class="badge bg-secondary"><?= h((string)$m['role']) ?></span></td>
                     <td>Lv. <?= (int)($m['level'] ?? 1) ?> · <strong><?= h((string)($m['grade'] ?? 'I')) ?></strong></td>
-                    <td><?= h((string)($m['source_mode'] ?? 'procedural')) ?></td>
+                    <td>
+                      <?= h((string)($m['source_mode'] ?? 'procedural')) ?>
+                      <?php if (!empty($m['disengage_model'])): ?>
+                        <span class="badge bg-warning text-dark ms-1">Pyramid</span>
+                      <?php endif; ?>
+                    </td>
                     <td class="text-end">
                       <form method="post" class="d-inline" onsubmit="return confirm('Delete this minion definition?');">
                         <input type="hidden" name="action" value="delete_minion">
@@ -323,19 +359,20 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   </div>
 
   <script>
-    (function syncTypeSubTypeOptions() {
+    (function syncAdminMinionEditor() {
       const typeSelect = document.getElementById('minion_type');
       const subSelect = document.getElementById('minion_sub_type');
-      if (!typeSelect || !subSelect) return;
+      const disengageToggle = document.getElementById('minion_disengage_model');
+      const rows = document.querySelectorAll('.minion-row');
 
       const optionsByType = {
         vermin: ['bug', 'rat', 'crow'],
         snake: ['viper', 'coil', 'hooded', 'wyrm'],
       };
 
-      typeSelect.addEventListener('change', () => {
-        const list = optionsByType[typeSelect.value] || optionsByType.vermin;
-        const prev = subSelect.value;
+      function populateSubTypes(typeVal, preferredSub) {
+        if (!subSelect) return;
+        const list = optionsByType[typeVal] || optionsByType.vermin;
         subSelect.innerHTML = '';
         list.forEach((item) => {
           const opt = document.createElement('option');
@@ -343,7 +380,56 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
           opt.textContent = item;
           subSelect.appendChild(opt);
         });
-        subSelect.value = list.includes(prev) ? prev : list[0];
+        subSelect.value = list.includes(preferredSub) ? preferredSub : list[0];
+      }
+
+      if (typeSelect && subSelect) {
+        typeSelect.addEventListener('change', () => {
+          populateSubTypes(typeSelect.value, subSelect.value);
+        });
+      }
+
+      rows.forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('form')) return;
+          rows.forEach((r) => r.classList.remove('is-selected'));
+          row.classList.add('is-selected');
+
+          let data = null;
+          try {
+            data = JSON.parse(row.dataset.minion || '{}');
+          } catch (_) {
+            data = null;
+          }
+          if (!data || typeof data !== 'object') return;
+
+          const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val ?? '';
+          };
+
+          setVal('minion_id', data.id);
+          setVal('minion_name', data.name);
+          if (typeSelect) {
+            typeSelect.value = data.type || 'vermin';
+            populateSubTypes(typeSelect.value, data.sub_type);
+          }
+          setVal('minion_role', data.role || 'attack');
+          setVal('minion_level', data.level ?? 1);
+          setVal('minion_grade', data.grade || 'I');
+          setVal('minion_source_mode', data.source_mode || 'procedural');
+          setVal('minion_glb_path', data.glb_path || '');
+          setVal('minion_coat_hex', data.coat_hex || '#4b5563');
+          setVal('minion_accent_hex', data.accent_hex || '#f59e0b');
+          setVal('minion_hp', data.stats?.hp ?? 25);
+          setVal('minion_attack', data.stats?.attack ?? 6);
+          setVal('minion_defense', data.stats?.defense ?? 3);
+          setVal('minion_speed', data.stats?.speed ?? 7.2);
+
+          if (disengageToggle) {
+            disengageToggle.checked = Boolean(data.disengage_model);
+          }
+        });
       });
     })();
   </script>

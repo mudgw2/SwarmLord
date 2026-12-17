@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+
+export function createRallyAndCamera({
+  scene,
+  camera,
+  canvas,
+  groundMeshes,
+  terrain,
+  playerGroup,
+  rallyResetBtn,
+  onRallyChange,
+}) {
+  const rallyMarker = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.72, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  rallyMarker.rotation.x = -Math.PI / 2;
+  rallyMarker.visible = false;
+  scene.add(rallyMarker);
+
+  let hasExplicitRally = false;
+  const rallyPoint = new THREE.Vector3();
+
+  function setRallyAt(x, z) {
+    const gy = terrain.getGroundHeight(x, z);
+    rallyPoint.set(x, gy, z);
+    hasExplicitRally = true;
+    rallyMarker.position.set(x, gy + 0.04, z);
+    rallyMarker.visible = true;
+    if (typeof onRallyChange === 'function') {
+      onRallyChange(`Rally (${x.toFixed(1)}, ${z.toFixed(1)})`);
+    }
+  }
+
+  function resetRally() {
+    hasExplicitRally = false;
+    rallyMarker.visible = false;
+    if (typeof onRallyChange === 'function') {
+      onRallyChange('Following Player');
+    }
+  }
+
+  if (rallyResetBtn) {
+    rallyResetBtn.addEventListener('click', resetRally);
+  }
+
+  const keys = new Set();
+  function onKeyDown(e) {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    keys.add(e.code);
+  }
+  function onKeyUp(e) {
+    keys.delete(e.code);
+  }
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  let isDragging = false;
+  let dragMoved = false;
+  let prevX = 0;
+  let prevY = 0;
+  let camYaw = 0.65;
+  let camPitch = 0.58;
+  let camDist = 11.5;
+
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+
+  function onPointerDown(e) {
+    isDragging = true;
+    dragMoved = false;
+    prevX = e.clientX;
+    prevY = e.clientY;
+  }
+
+  function onPointerMove(e) {
+    if (!isDragging) return;
+    const dx = e.clientX - prevX;
+    const dy = e.clientY - prevY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      dragMoved = true;
+    }
+    prevX = e.clientX;
+    prevY = e.clientY;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(0.18, Math.min(1.25, camPitch + dy * 0.0055));
+  }
+
+  function onPointerUp(e) {
+    if (!isDragging) return;
+    const wasClick = !dragMoved;
+    isDragging = false;
+
+    if (wasClick && canvas && Array.isArray(groundMeshes) && groundMeshes.length > 0) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(groundMeshes, false);
+        if (hits.length > 0) {
+          setRallyAt(hits[0].point.x, hits[0].point.z);
+        }
+      }
+    }
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    camDist = Math.max(4.5, Math.min(34, camDist + e.deltaY * 0.01));
+  }
+
+  if (canvas) {
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+  }
+
+  const moveDir = new THREE.Vector3();
+  const forwardVec = new THREE.Vector3();
+  const rightVec = new THREE.Vector3();
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const desiredCamPos = new THREE.Vector3();
+  const lookTarget = new THREE.Vector3();
+
+  return {
+    hasExplicitRally: () => hasExplicitRally,
+    getTargetPosition: () => (hasExplicitRally ? rallyPoint : playerGroup.position),
+    resetRally,
+    stepPlayerAndCamera(dt) {
+      moveDir.set(0, 0, 0);
+      if (keys.has('KeyW') || keys.has('ArrowUp')) moveDir.z -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) moveDir.z += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveDir.x -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) moveDir.x += 1;
+
+      let speed = 0;
+      if (moveDir.lengthSq() > 0) {
+        moveDir.normalize();
+        forwardVec.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)).normalize();
+        rightVec.crossVectors(forwardVec, upVec).normalize();
+
+        const worldMoveX = forwardVec.x * (-moveDir.z) + rightVec.x * moveDir.x;
+        const worldMoveZ = forwardVec.z * (-moveDir.z) + rightVec.z * moveDir.x;
+        const moveLen = Math.hypot(worldMoveX, worldMoveZ) || 1;
+        const nx = worldMoveX / moveLen;
+        const nz = worldMoveZ / moveLen;
+
+        speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 13.5 : 8.5;
+        const nextX = playerGroup.position.x + nx * speed * dt;
+        const nextZ = playerGroup.position.z + nz * speed * dt;
+        const nextY = terrain.getGroundHeight(nextX, nextZ);
+
+        playerGroup.position.set(nextX, nextY, nextZ);
+        playerGroup.rotation.y = Math.atan2(nx, nz);
+      }
+
+      const horizDist = Math.cos(camPitch) * camDist;
+      desiredCamPos.set(
+        playerGroup.position.x + Math.sin(camYaw) * horizDist,
+        playerGroup.position.y + Math.sin(camPitch) * camDist + 1.2,
+        playerGroup.position.z + Math.cos(camYaw) * horizDist
+      );
+
+      const minCamGround = terrain.getGroundHeight(desiredCamPos.x, desiredCamPos.z) + 0.85;
+      if (desiredCamPos.y < minCamGround) {
+        desiredCamPos.y = minCamGround;
+      }
+
+      camera.position.lerp(desiredCamPos, Math.min(1, dt * 12));
+      lookTarget.set(
+        playerGroup.position.x,
+        playerGroup.position.y + 1.2,
+        playerGroup.position.z
+      );
+      camera.lookAt(lookTarget);
+
+      return speed;
+    },
+    dispose() {
+      if (rallyResetBtn) {
+        rallyResetBtn.removeEventListener('click', resetRally);
+      }
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      if (canvas) {
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('wheel', onWheel);
+      }
+      if (rallyMarker.parent) {
+        rallyMarker.parent.remove(rallyMarker);
+      }
+      rallyMarker.geometry?.dispose?.();
+      rallyMarker.material?.dispose?.();
+    },
+  };
+}

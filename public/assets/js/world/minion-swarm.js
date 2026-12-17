@@ -1,0 +1,663 @@
+// File: public/assets/js/world/minion-swarm.js
+import * as THREE from 'three';
+import { createAvatarInstance } from '../avatarFactory.js';
+import {
+  applyMinionFlightMotion,
+  createMinionMorphMesh,
+  getFlightAltitudeOffset,
+  gradeFromLevel,
+  isFlyingMinionSpec,
+} from '../minionMorphBuilder.js';
+
+export const MAX_TEST_MINIONS = 5000;
+export const SQUAD_SIZE = 4;
+
+const GRID_CELL_SIZE = 1.4;
+const GRID_INV_CELL = 1 / GRID_CELL_SIZE;
+const HASH_TABLE_SIZE = 16384;
+const HASH_MASK = HASH_TABLE_SIZE - 1;
+
+const SQUAD_FOUR_OFFSETS = [
+  { x: -0.55, z: -0.55 },
+  { x: 0.55, z: -0.55 },
+  { x: -0.55, z: 0.55 },
+  { x: 0.55, z: 0.55 },
+];
+
+export function createMinionSwarm({
+  scene,
+  terrain,
+  playerGroup,
+  initialMinionCount,
+  minionCountInput,
+  applyMinionCountBtn,
+  add100MinionsBtn,
+  onMinionCountChange,
+  characterConfig = null,
+  minionCatalog = null,
+  modelsBaseUrl = './assets/models',
+  minionGlbUrl = './assets/models/core-humanoid.glb',
+  initialDisengagedTypes = [],
+  getTargetPosition,
+  hasExplicitRally,
+}) {
+  const morality = Number(characterConfig?.morality ?? 0);
+  const coatHex = String(characterConfig?.coat_hex || '#4b5563');
+  const accentHex = String(characterConfig?.accent_hex || '#f59e0b');
+
+  const catalogList = Array.isArray(minionCatalog)
+    ? minionCatalog
+    : minionCatalog && typeof minionCatalog === 'object'
+      ? Object.values(minionCatalog)
+      : [];
+
+  const disengagedMinionTypes = new Set(
+    Array.isArray(initialDisengagedTypes)
+      ? initialDisengagedTypes.map((t) => String(t).toLowerCase().trim()).filter(Boolean)
+      : []
+  );
+
+  const pyramidFallbackGeo = new THREE.ConeGeometry(0.35, 0.85, 4);
+  const pyramidFallbackMatCache = new Map();
+
+  function getMinionTypeKey(spec) {
+    return String(spec?.sub_type || spec?.subType || spec?.type || 'bug').toLowerCase().trim();
+  }
+
+  function findMatchingCatalogEntry(spec) {
+    if (!spec || catalogList.length === 0) return null;
+    if (spec.id) {
+      const byId = catalogList.find((m) => m && m.id === spec.id);
+      if (byId) return byId;
+    }
+    const specType = String(spec.type || '').toLowerCase().trim();
+    const specSub = String(spec.sub_type || spec.subType || '').toLowerCase().trim();
+    return (
+      catalogList.find(
+        (m) =>
+          m &&
+          String(m.type || '').toLowerCase().trim() === specType &&
+          String(m.sub_type || m.subType || '').toLowerCase().trim() === specSub
+      ) || null
+    );
+  }
+
+  function isMinionDisengaged(spec) {
+    if (!spec) return false;
+    const typeKey = getMinionTypeKey(spec);
+    if (disengagedMinionTypes.has(typeKey) || disengagedMinionTypes.has('all')) {
+      return true;
+    }
+    if (spec.source_mode === 'glb' && disengagedMinionTypes.has('glb')) {
+      return true;
+    }
+    const match = findMatchingCatalogEntry(spec);
+    if (match) {
+      return Boolean(match.disengage_model);
+    }
+    return Boolean(spec.disengage_model);
+  }
+
+  function getPyramidMaterial(hex) {
+    const key = String(hex || coatHex).toLowerCase();
+    let mat = pyramidFallbackMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        color: key,
+        roughness: 0.55,
+        metalness: 0.1,
+        flatShading: true,
+      });
+      pyramidFallbackMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  function clearHolderChildren(holder) {
+    if (!holder) return;
+    while (holder.children.length > 0) {
+      holder.remove(holder.children[0]);
+    }
+  }
+
+  function resolveSwarmSpec(index) {
+    const starter = characterConfig?.starting_minion || {};
+    if (index === 0) {
+      const lv = Math.max(1, Number(starter.level ?? characterConfig?.level ?? 1) || 1);
+      return {
+        ...starter,
+        id: starter.id || 'minion_hero_1',
+        type: starter.type || 'vermin',
+        sub_type: starter.sub_type || starter.subType || 'bug',
+        role: 'hero',
+        level: lv,
+        grade: starter.grade || gradeFromLevel(lv),
+        source_mode: starter.source_mode || 'procedural',
+        glb_path: starter.glb_path || '',
+        coat_hex: starter.coat_hex || coatHex,
+        accent_hex: starter.accent_hex || accentHex,
+        disengage_model: Boolean(starter.disengage_model),
+      };
+    }
+
+    const baseEntry =
+      catalogList.length > 0 ? catalogList[index % catalogList.length] : starter;
+    const lv = Math.max(
+      1,
+      Number(baseEntry?.level ?? starter.level ?? characterConfig?.level ?? 1) || 1
+    );
+
+    return {
+      ...(baseEntry || {}),
+      id: baseEntry?.id || `minion_${index + 1}`,
+      type: baseEntry?.type || starter.type || 'vermin',
+      sub_type: baseEntry?.sub_type || baseEntry?.subType || starter.sub_type || starter.subType || 'bug',
+      role: 'squad',
+      level: lv,
+      grade: baseEntry?.grade || gradeFromLevel(lv),
+      source_mode: baseEntry?.source_mode || starter.source_mode || 'procedural',
+      glb_path: baseEntry?.glb_path || starter.glb_path || '',
+      coat_hex: baseEntry?.coat_hex || coatHex,
+      accent_hex: baseEntry?.accent_hex || accentHex,
+      disengage_model: Boolean(baseEntry?.disengage_model),
+    };
+  }
+
+  function computeMinionAltitude(rec, groundY, timeSec) {
+    if (!rec.isFlying) return groundY;
+    const baseLift = rec.flightLift || 0.95;
+    const bob = Math.sin(timeSec * rec.bobFreq + rec.bobPhase) * rec.bobAmp;
+    return groundY + baseLift + bob;
+  }
+
+  const minionGroup = new THREE.Group();
+  scene.add(minionGroup);
+
+  const minions = [];
+  const squads = [];
+  let activeMinionCount = 0;
+  let buildToken = 0;
+  let elapsedTimeSec = 0;
+
+  const cellHead = new Int32Array(HASH_TABLE_SIZE).fill(-1);
+  const cellNext = new Int32Array(MAX_TEST_MINIONS);
+  const dirtyBuckets = new Int32Array(MAX_TEST_MINIONS);
+
+  function hashCell(gx, gz) {
+    return ((gx * 73856093) ^ (gz * 19349663)) & HASH_MASK;
+  }
+
+  function ensureSquad(squadIndex) {
+    while (squads.length <= squadIndex) {
+      const idx = squads.length;
+      const ang = idx * 2.39996;
+      const rad = 3.2 + Math.sqrt(idx + 1) * 1.15;
+      const sx = playerGroup.position.x + Math.cos(ang) * rad;
+      const sz = playerGroup.position.z + Math.sin(ang) * rad;
+      const sy = terrain.getGroundHeight(sx, sz);
+      squads.push({
+        id: `squad_${idx + 1}`,
+        index: idx,
+        pos: new THREE.Vector3(sx, sy, sz),
+        lastGroundX: sx,
+        lastGroundZ: sz,
+        vel: new THREE.Vector3(),
+        yaw: ang,
+        speed: 7.2,
+      });
+    }
+    return squads[squadIndex];
+  }
+
+  function createMinionRecord(index) {
+    const spec = resolveSwarmSpec(index);
+    const isHero = index === 0;
+    const isFlying = isFlyingMinionSpec(spec);
+    const seedVal = index * 13.7 + 3.14;
+    const flightLift = getFlightAltitudeOffset(spec, seedVal);
+    const bobPhase = ((Math.sin(seedVal * 5.13) * 0.5 + 0.5) * Math.PI * 2);
+    const bobFreq = 3.2 + (Math.sin(seedVal * 9.71) * 0.5 + 0.5) * 2.6;
+    const bobAmp = 0.08 + (Math.sin(seedVal * 15.37) * 0.5 + 0.5) * 0.14;
+
+    const squadIndex = isHero ? -1 : Math.floor((index - 1) / SQUAD_SIZE);
+    const squadSlot = isHero ? -1 : (index - 1) % SQUAD_SIZE;
+    const squad = isHero ? null : ensureSquad(squadIndex);
+
+    const ang = index * 2.39996;
+    const slotOffset = isHero ? { x: 0, z: 0 } : SQUAD_FOUR_OFFSETS[squadSlot];
+    const mx = isHero
+      ? playerGroup.position.x + Math.cos(ang) * 1.65
+      : squad.pos.x + slotOffset.x;
+    const mz = isHero
+      ? playerGroup.position.z + Math.sin(ang) * 1.65
+      : squad.pos.z + slotOffset.z;
+    const groundY = terrain.getGroundHeight(mx, mz);
+    const my = isFlying ? groundY + flightLift : groundY;
+
+    if (squad) {
+      squad.speed = Number(spec.stats?.speed ?? squad.speed ?? 7.2);
+    }
+
+    const holder = new THREE.Group();
+    holder.position.set(mx, my, mz);
+    holder.rotation.y = ang;
+    minionGroup.add(holder);
+
+    return {
+      id: spec.id || (isHero ? 'minion_hero_1' : `minion_${index + 1}`),
+      slot: index + 1,
+      role: isHero ? 'hero' : 'squad',
+      squadIndex,
+      squadSlot,
+      spec,
+      isFlying,
+      flightLift,
+      bobPhase,
+      bobFreq,
+      bobAmp,
+      groundY,
+      hp: Number(spec.stats?.hp ?? 26),
+      maxHp: Number(spec.stats?.hp ?? 26),
+      damage: Number(spec.stats?.attack ?? 7),
+      speed: Number(spec.stats?.speed ?? 7.2),
+      pos: new THREE.Vector3(mx, my, mz),
+      lastGroundX: mx,
+      lastGroundZ: mz,
+      vel: new THREE.Vector3(),
+      yaw: ang,
+      scaleFactor: isHero ? 1.5 : 1.0,
+      holder,
+      morphRoot: null,
+      glbAvatar: null,
+    };
+  }
+
+  async function hydrateMinionRecord(rec, index, token) {
+    if (!rec || !rec.holder) return;
+    const isHero = index === 0;
+    const scaleMult = isHero ? 1.5 : 1.0;
+
+    if (rec.glbAvatar && typeof rec.glbAvatar.dispose === 'function') {
+      rec.glbAvatar.dispose();
+      rec.glbAvatar = null;
+    }
+    rec.morphRoot = null;
+    clearHolderChildren(rec.holder);
+
+    if (isMinionDisengaged(rec.spec)) {
+      const pyr = new THREE.Mesh(
+        pyramidFallbackGeo,
+        getPyramidMaterial(isHero ? rec.spec.accent_hex : rec.spec.coat_hex)
+      );
+      pyr.position.y = 0.425 * scaleMult;
+      pyr.scale.setScalar(scaleMult);
+      rec.holder.add(pyr);
+      return;
+    }
+
+    if (isHero && minionGlbUrl && rec.spec.source_mode !== 'procedural') {
+      try {
+        const inst = await createAvatarInstance({
+          glbUrl: minionGlbUrl,
+          archetype: characterConfig?.archetype || 'Broodbinder',
+          morality,
+          tintHex: rec.spec.coat_hex,
+          accentHex: rec.spec.accent_hex,
+          idleClip: 'Idle_A',
+          moveClip: 'Walk',
+          castShadow: false,
+          receiveShadow: false,
+        });
+        if (token !== buildToken || !rec.holder) {
+          inst.dispose?.();
+          return;
+        }
+        inst.root.scale.setScalar(0.62);
+        rec.glbAvatar = inst;
+        rec.holder.add(inst.root);
+        return;
+      } catch (_) {}
+    }
+
+    const morphMesh = await createMinionMorphMesh(rec.spec, {
+      modelsBaseUrl,
+      motionSeed: index + 1,
+    });
+    if (token !== buildToken || !rec.holder) {
+      return;
+    }
+    if (morphMesh) {
+      morphMesh.scale.multiplyScalar(scaleMult);
+      rec.morphRoot = morphMesh;
+      rec.holder.add(morphMesh);
+    }
+  }
+
+  async function rebuildMinionsToCount(targetCount) {
+    const token = ++buildToken;
+    const clamped = Math.max(
+      1,
+      Math.min(MAX_TEST_MINIONS, Math.floor(Number(targetCount) || 1))
+    );
+
+    while (minions.length > clamped) {
+      const removed = minions.pop();
+      if (removed?.glbAvatar && typeof removed.glbAvatar.dispose === 'function') {
+        removed.glbAvatar.dispose();
+      }
+      if (removed?.holder && removed.holder.parent) {
+        removed.holder.parent.remove(removed.holder);
+      }
+    }
+
+    const requiredSquads = clamped > 1 ? Math.ceil((clamped - 1) / SQUAD_SIZE) : 0;
+    while (squads.length > requiredSquads) {
+      squads.pop();
+    }
+
+    const newlyCreated = [];
+    while (minions.length < clamped) {
+      const idx = minions.length;
+      const rec = createMinionRecord(idx);
+      minions.push(rec);
+      newlyCreated.push({ rec, idx });
+    }
+
+    activeMinionCount = minions.length;
+    if (minionCountInput) {
+      minionCountInput.value = String(activeMinionCount);
+    }
+    if (typeof onMinionCountChange === 'function') {
+      onMinionCountChange(activeMinionCount);
+    }
+
+    for (const item of newlyCreated) {
+      if (token !== buildToken) return;
+      await hydrateMinionRecord(item.rec, item.idx, token);
+    }
+  }
+
+  async function refreshMinionModels() {
+    const token = ++buildToken;
+    for (let i = 0; i < minions.length; i += 1) {
+      if (token !== buildToken) return;
+      await hydrateMinionRecord(minions[i], i, token);
+    }
+  }
+
+  const startMinionCount = Math.max(
+    1,
+    Number(initialMinionCount ?? characterConfig?.starting_minions ?? 1) || 1
+  );
+  activeMinionCount = startMinionCount;
+  if (typeof onMinionCountChange === 'function') {
+    onMinionCountChange(activeMinionCount);
+  }
+  rebuildMinionsToCount(startMinionCount);
+
+  if (applyMinionCountBtn && minionCountInput) {
+    applyMinionCountBtn.addEventListener('click', () => {
+      rebuildMinionsToCount(minionCountInput.value);
+    });
+    minionCountInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        rebuildMinionsToCount(minionCountInput.value);
+      }
+    });
+  }
+
+  if (add100MinionsBtn) {
+    add100MinionsBtn.addEventListener('click', () => {
+      rebuildMinionsToCount(activeMinionCount + 100);
+    });
+  }
+
+  function stepSquadAnchors(dt, stepCounter, target, explicitRally) {
+    const squadCount = squads.length;
+    if (squadCount === 0) return;
+
+    const minSquadSep = 2.4;
+    const minSquadSepSq = minSquadSep * minSquadSep;
+    const maxNeighborChecks = squadCount > 300 ? 4 : 6;
+
+    let dirtyCount = 0;
+    for (let s = 0; s < squadCount; s += 1) {
+      const sq = squads[s];
+      const gx = Math.floor(sq.pos.x * GRID_INV_CELL);
+      const gz = Math.floor(sq.pos.z * GRID_INV_CELL);
+      const h = hashCell(gx, gz);
+      if (cellHead[h] === -1) {
+        dirtyBuckets[dirtyCount] = h;
+        dirtyCount += 1;
+      }
+      cellNext[s] = cellHead[h];
+      cellHead[h] = s;
+    }
+
+    for (let s = 0; s < squadCount; s += 1) {
+      const sq = squads[s];
+      const ang = s * 2.39996;
+      const ringRad = (explicitRally ? 1.6 : 2.8) + Math.sqrt(s + 1) * 1.1;
+      const goalX = target.x + Math.cos(ang) * ringRad;
+      const goalZ = target.z + Math.sin(ang) * ringRad;
+
+      let dirX = goalX - sq.pos.x;
+      let dirZ = goalZ - sq.pos.z;
+      const distSq = dirX * dirX + dirZ * dirZ;
+
+      if (distSq > 0.09) {
+        const invDist = 1 / Math.sqrt(distSq);
+        dirX *= invDist;
+        dirZ *= invDist;
+      } else {
+        dirX = 0;
+        dirZ = 0;
+      }
+
+      const gx = Math.floor(sq.pos.x * GRID_INV_CELL);
+      const gz = Math.floor(sq.pos.z * GRID_INV_CELL);
+      let checked = 0;
+      for (let ox = -1; ox <= 1 && checked < maxNeighborChecks; ox += 1) {
+        for (let oz = -1; oz <= 1 && checked < maxNeighborChecks; oz += 1) {
+          const h = hashCell(gx + ox, gz + oz);
+          let j = cellHead[h];
+          while (j !== -1 && checked < maxNeighborChecks) {
+            if (j !== s) {
+              checked += 1;
+              const other = squads[j];
+              const sx = sq.pos.x - other.pos.x;
+              const sz = sq.pos.z - other.pos.z;
+              const dSq = sx * sx + sz * sz;
+              if (dSq > 0.0001 && dSq < minSquadSepSq) {
+                const dLen = Math.sqrt(dSq);
+                const push = (((minSquadSep - dLen) / minSquadSep) * 2.0) / dLen;
+                dirX += sx * push;
+                dirZ += sz * push;
+              }
+            }
+            j = cellNext[j];
+          }
+        }
+      }
+
+      const steerLen = Math.hypot(dirX, dirZ);
+      if (steerLen > 0.02) {
+        const speedMult = distSq > 12 ? 1.35 : 1.0;
+        const stepSpeed = Math.min(sq.speed * speedMult, steerLen * 4.2);
+        sq.vel.x = (dirX / steerLen) * stepSpeed;
+        sq.vel.z = (dirZ / steerLen) * stepSpeed;
+        sq.pos.x += sq.vel.x * dt;
+        sq.pos.z += sq.vel.z * dt;
+        if ((s + stepCounter) % 2 === 0 || squadCount <= 250) {
+          sq.yaw = Math.atan2(sq.vel.x, sq.vel.z);
+        }
+      } else {
+        sq.vel.x *= 0.8;
+        sq.vel.z *= 0.8;
+      }
+
+      const movedSq =
+        (sq.pos.x - sq.lastGroundX) * (sq.pos.x - sq.lastGroundX) +
+        (sq.pos.z - sq.lastGroundZ) * (sq.pos.z - sq.lastGroundZ);
+      if (movedSq > 0.09 || (s + stepCounter) % 10 === 0) {
+        sq.pos.y = terrain.getGroundHeight(sq.pos.x, sq.pos.z);
+        sq.lastGroundX = sq.pos.x;
+        sq.lastGroundZ = sq.pos.z;
+      }
+    }
+
+    for (let d = 0; d < dirtyCount; d += 1) {
+      cellHead[dirtyBuckets[d]] = -1;
+    }
+  }
+
+  function step(dt, stepCounter) {
+    const count = minions.length;
+    if (count === 0) return;
+
+    elapsedTimeSec += dt;
+
+    const target = getTargetPosition();
+    const explicitRally = hasExplicitRally();
+    const flapStride = count > 3500 ? 3 : count > 1500 ? 2 : 1;
+
+    stepSquadAnchors(dt, stepCounter, target, explicitRally);
+
+    for (let i = 0; i < count; i += 1) {
+      const m = minions[i];
+      const isHero = i === 0;
+
+      if (isHero) {
+        const ang = 0.4;
+        const slotRad = explicitRally ? 0.9 : 1.65;
+        const goalX = target.x + Math.cos(ang) * slotRad;
+        const goalZ = target.z + Math.sin(ang) * slotRad;
+        const dx = goalX - m.pos.x;
+        const dz = goalZ - m.pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 0.15) {
+          const stepSpeed = Math.min(m.speed * 1.15, dist * 4.5);
+          m.vel.x = (dx / dist) * stepSpeed;
+          m.vel.z = (dz / dist) * stepSpeed;
+          m.pos.x += m.vel.x * dt;
+          m.pos.z += m.vel.z * dt;
+          m.yaw = Math.atan2(m.vel.x, m.vel.z);
+        } else {
+          m.vel.x *= 0.8;
+          m.vel.z *= 0.8;
+        }
+        m.groundY = terrain.getGroundHeight(m.pos.x, m.pos.z);
+        m.pos.y = computeMinionAltitude(m, m.groundY, elapsedTimeSec);
+
+        if (m.holder) {
+          m.holder.position.copy(m.pos);
+          m.holder.rotation.y = m.yaw;
+        }
+        if (m.morphRoot && m.isFlying) {
+          applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, Math.hypot(m.vel.x, m.vel.z), {
+            flapStride: 1,
+            stepTick: stepCounter + i,
+          });
+        }
+        if (m.glbAvatar) {
+          m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
+          if (typeof m.glbAvatar.update === 'function') {
+            m.glbAvatar.update(dt, {
+              speed: Math.hypot(m.vel.x, m.vel.z),
+              isGrounded: !m.isFlying,
+            });
+          }
+        }
+        continue;
+      }
+
+      const sq = squads[m.squadIndex];
+      if (!sq) continue;
+
+      const slot = SQUAD_FOUR_OFFSETS[m.squadSlot] || SQUAD_FOUR_OFFSETS[0];
+      const cosY = Math.cos(sq.yaw);
+      const sinY = Math.sin(sq.yaw);
+      const localX = slot.x * cosY + slot.z * sinY;
+      const localZ = -slot.x * sinY + slot.z * cosY;
+
+      const goalX = sq.pos.x + localX;
+      const goalZ = sq.pos.z + localZ;
+
+      const dx = goalX - m.pos.x;
+      const dz = goalZ - m.pos.z;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq > 0.01) {
+        const blend = Math.min(1, dt * 11);
+        m.pos.x += dx * blend;
+        m.pos.z += dz * blend;
+      }
+
+      const movedSq =
+        (m.pos.x - m.lastGroundX) * (m.pos.x - m.lastGroundX) +
+        (m.pos.z - m.lastGroundZ) * (m.pos.z - m.lastGroundZ);
+      if (movedSq > (count > 1200 ? 0.25 : 0.08) || (i + stepCounter) % 16 === 0) {
+        m.groundY = terrain.getGroundHeight(m.pos.x, m.pos.z);
+        m.lastGroundX = m.pos.x;
+        m.lastGroundZ = m.pos.z;
+      }
+
+      m.pos.y = m.isFlying
+        ? computeMinionAltitude(m, m.groundY, elapsedTimeSec)
+        : m.groundY;
+      m.yaw = sq.yaw;
+
+      if (m.holder) {
+        m.holder.position.copy(m.pos);
+        m.holder.rotation.y = m.yaw;
+      }
+      if (m.morphRoot && m.isFlying) {
+        applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, Math.hypot(sq.vel.x, sq.vel.z), {
+          flapStride,
+          stepTick: stepCounter + i,
+        });
+      }
+    }
+  }
+
+  return {
+    minions,
+    squads,
+    getActiveMinionCount: () => activeMinionCount,
+    setMinionTypeDisengaged(typeKey, disengaged = true) {
+      const normalized = String(typeKey || '').toLowerCase().trim();
+      if (!normalized) return;
+      if (disengaged) {
+        disengagedMinionTypes.add(normalized);
+      } else {
+        disengagedMinionTypes.delete(normalized);
+      }
+      return refreshMinionModels();
+    },
+    getDisengagedMinionTypes: () => Array.from(disengagedMinionTypes),
+    refreshMinionModels,
+    step,
+    dispose() {
+      buildToken += 1;
+      squads.length = 0;
+      for (const m of minions) {
+        if (m.glbAvatar && typeof m.glbAvatar.dispose === 'function') {
+          m.glbAvatar.dispose();
+        }
+        if (m.holder && m.holder.parent) {
+          m.holder.parent.remove(m.holder);
+        }
+      }
+      if (minionGroup.parent) {
+        minionGroup.parent.remove(minionGroup);
+      }
+      pyramidFallbackGeo.dispose();
+      for (const mat of pyramidFallbackMatCache.values()) {
+        mat.dispose();
+      }
+      pyramidFallbackMatCache.clear();
+    },
+  };
+}

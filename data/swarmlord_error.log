@@ -35,3 +35,9 @@ Trace:
 [2026-12-17T03:54:06+00:00] [admin/minions.php] (RuntimeException) Call to undefined function require_admin() in /var/www/html/swarmlord/admin/minions.php:23 | meta=[]
 #0 {main}
 ------------------------------------------------------------------------
+[2026-12-17T15:27:46+00:00] [admin/minions.php] (RuntimeException) Call to undefined function require_admin() in /var/www/html/swarmlord/admin/minions.php:23 | meta=[]
+#0 {main}
+------------------------------------------------------------------------
+[2026-12-17T15:27:49+00:00] [admin/minions.php] (RuntimeException) Call to undefined function require_admin() in /var/www/html/swarmlord/admin/minions.php:23 | meta=[]
+#0 {main}
+------------------------------------------------------------------------
