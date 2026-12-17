@@ -47,6 +47,7 @@ function swarmlord_default_minions_admin(): array
             'grade' => 'I',
             'source_mode' => 'procedural',
             'glb_path' => '',
+            'disengage_model' => false,
             'coat_hex' => '#5c4033',
             'accent_hex' => '#f59e0b',
             'stats' => [
@@ -66,6 +67,7 @@ function swarmlord_default_minions_admin(): array
             'grade' => 'II',
             'source_mode' => 'procedural',
             'glb_path' => '',
+            'disengage_model' => false,
             'coat_hex' => '#4b5563',
             'accent_hex' => '#ef4444',
             'stats' => [
@@ -85,6 +87,7 @@ function swarmlord_default_minions_admin(): array
             'grade' => 'III',
             'source_mode' => 'procedural',
             'glb_path' => '',
+            'disengage_model' => false,
             'coat_hex' => '#1e293b',
             'accent_hex' => '#38bdf8',
             'stats' => [
@@ -104,6 +107,7 @@ function swarmlord_default_minions_admin(): array
             'grade' => 'II',
             'source_mode' => 'procedural',
             'glb_path' => '',
+            'disengage_model' => false,
             'coat_hex' => '#3f6212',
             'accent_hex' => '#a3e635',
             'stats' => [
@@ -137,6 +141,26 @@ function swarmlord_clean_glb_path(string $path): string
         return '';
     }
     return mb_substr($clean, 0, 160);
+}
+
+function swarmlord_parse_bool(mixed $val, bool $default = false): bool
+{
+    if (is_bool($val)) {
+        return $val;
+    }
+    if (is_int($val) || is_float($val)) {
+        return (int)$val !== 0;
+    }
+    if (is_string($val)) {
+        $v = strtolower(trim($val));
+        if (in_array($v, ['1', 'true', 'yes', 'on'], true)) {
+            return true;
+        }
+        if (in_array($v, ['0', 'false', 'no', 'off', ''], true)) {
+            return false;
+        }
+    }
+    return $default;
 }
 
 function swarmlord_normalize_minion(array $raw): array
@@ -178,6 +202,8 @@ function swarmlord_normalize_minion(array $raw): array
         $sourceMode = 'procedural';
     }
 
+    $disengageModel = swarmlord_parse_bool($raw['disengage_model'] ?? false, false);
+
     $slug = preg_replace('/[^a-z0-9_]+/', '_', strtolower(trim((string)($raw['id'] ?? '')))) ?? '';
     $slug = trim($slug, '_');
     if ($slug === '') {
@@ -202,6 +228,7 @@ function swarmlord_normalize_minion(array $raw): array
         'grade' => $grade,
         'source_mode' => $sourceMode,
         'glb_path' => $glbPath,
+        'disengage_model' => $disengageModel,
         'coat_hex' => swarmlord_clean_minion_hex((string)($raw['coat_hex'] ?? '#4b5563'), '#4b5563'),
         'accent_hex' => swarmlord_clean_minion_hex((string)($raw['accent_hex'] ?? '#f59e0b'), '#f59e0b'),
         'stats' => [

@@ -24,12 +24,11 @@ if (cfg) {
     terrain,
     onDiscoveryChange: () => {
       hud.renderWorldMap(swarm.playerGroup.position.x, swarm.playerGroup.position.z);
-    }
+    },
   });
 
   const startX = Number(cfg.pos_x) || 0;
   const startZ = Number(cfg.pos_z) || 0;
-  const startingMinions = Math.max(1, Number(cfg.starting_minions ?? 1));
 
   const hud = createHudAndMap({
     mapCanvas,
@@ -46,8 +45,10 @@ if (cfg) {
     terrain,
     discoveredChunks: worldStage.discoveredChunks,
     worldSeed: terrain.seed,
-    initialDist: Math.hypot(startX, startZ)
+    initialDist: Math.hypot(startX, startZ),
   });
+
+  const minionCatalog = Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [];
 
   const swarm = createSwarmSimulation({
     scene: worldStage.scene,
@@ -56,20 +57,20 @@ if (cfg) {
     groundMeshes: worldStage.groundMeshes,
     terrain,
     initialPos: { x: startX, z: startZ },
-    initialMinionCount: startingMinions,
-    maxMinions: Math.max(startingMinions, Number(cfg.swarm_cap) || 24),
-    characterConfig: cfg,
-    minionCatalog: Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [],
-    modelsBaseUrl: './assets/models',
-    glbUrl: './assets/models/core-humanoid.glb',
-    minionGlbUrl: null,
+    initialMinionCount: Number(cfg.swarm_cap) || 20,
     minionCountInput,
     applyMinionCountBtn,
     add100MinionsBtn,
     rallyResetBtn,
+    characterConfig: cfg,
+    minionCatalog,
+    modelsBaseUrl: './assets/models',
+    glbUrl: './assets/models/core-humanoid.glb',
     onMinionCountChange: (count) => hud.setMinionReadout(count),
-    onRallyChange: (label) => hud.setRallyReadout(label)
+    onRallyChange: (label) => hud.setRallyReadout(label),
   });
+
+  window.swarmSim = swarm;
 
   worldStage.updateChunksAround(startX, startZ);
   hud.renderWorldMap(startX, startZ);
@@ -86,8 +87,8 @@ if (cfg) {
             pos_x: swarm.playerGroup.position.x,
             pos_y: swarm.playerGroup.position.y,
             pos_z: swarm.playerGroup.position.z,
-            zone: terrain.getBiomeAt(swarm.playerGroup.position.x, swarm.playerGroup.position.z).name
-          })
+            zone: terrain.getBiomeAt(swarm.playerGroup.position.x, swarm.playerGroup.position.z).name,
+          }),
         });
         const data = await res.json();
         hud.setSaveStatus(
@@ -102,6 +103,10 @@ if (cfg) {
   }
 
   const clock = new THREE.Clock();
+  let perfFrames = 0;
+  let stepMsSum = 0;
+  let chunkMsSum = 0;
+  let renderMsSum = 0;
 
   function animate() {
     requestAnimationFrame(animate);
@@ -109,12 +114,31 @@ if (cfg) {
     const dt = Math.min(rawDt, 0.05);
 
     hud.updateFps(rawDt);
+
+    const t0 = performance.now();
     swarm.step(dt);
+    const t1 = performance.now();
     worldStage.updateChunksAround(swarm.playerGroup.position.x, swarm.playerGroup.position.z);
+    const t2 = performance.now();
     worldStage.updateSunTarget(swarm.playerGroup.position);
     hud.updateTelemetry(swarm.playerGroup.position, swarm.getActiveMinionCount());
-
     worldStage.renderer.render(worldStage.scene, worldStage.camera);
+    const t3 = performance.now();
+
+    stepMsSum += t1 - t0;
+    chunkMsSum += t2 - t1;
+    renderMsSum += t3 - t2;
+    perfFrames += 1;
+
+    if (perfFrames >= 60) {
+      console.log(
+        `[SwarmPerf n=${swarm.getActiveMinionCount()}] step=${(stepMsSum / perfFrames).toFixed(2)}ms | chunks=${(chunkMsSum / perfFrames).toFixed(2)}ms | render=${(renderMsSum / perfFrames).toFixed(2)}ms`
+      );
+      perfFrames = 0;
+      stepMsSum = 0;
+      chunkMsSum = 0;
+      renderMsSum = 0;
+    }
   }
 
   animate();

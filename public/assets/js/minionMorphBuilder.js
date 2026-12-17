@@ -1,10 +1,12 @@
+// File: public/assets/js/minionMorphBuilder.js
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const gltfLoader = new GLTFLoader();
 const glbCache = new Map();
-const geoCache = new Map();
-const matCache = new Map();
+const materialCache = new Map();
+const mergedMorphCache = new Map();
 
 export function gradeFromLevel(level = 1) {
   const lv = Math.max(1, Number(level) || 1);
@@ -23,26 +25,30 @@ export function gradeRankFromSpec(spec = {}) {
   return gradeRankFromSpec({ grade: gradeFromLevel(spec.level ?? 1) });
 }
 
-function getCachedGeometry(key, factory) {
-  if (geoCache.has(key)) return geoCache.get(key);
-  const geo = factory();
-  geoCache.set(key, geo);
-  return geo;
+function normalizedSubType(spec = {}) {
+  const raw = spec?.sub_type ?? spec?.subType ?? spec?.type ?? '';
+  return String(raw).toLowerCase().trim();
 }
 
-function getCachedMaterial(hex, role = 'coat') {
-  const cleanHex = String(hex || (role === 'accent' ? '#f59e0b' : '#4b5563')).toLowerCase();
-  const key = `${role}:${cleanHex}`;
-  if (matCache.has(key)) return matCache.get(key);
+export function isFlyingMinionSpec(spec = {}) {
+  const sub = normalizedSubType(spec);
+  const type = String(spec?.type || '').toLowerCase().trim();
+  const idOrName = `${String(spec?.id || '')} ${String(spec?.name || '')}`.toLowerCase();
+  return sub === 'crow' || type === 'crow' || idOrName.includes('crow');
+}
 
-  const mat = new THREE.MeshStandardMaterial({
-    color: cleanHex,
-    roughness: role === 'accent' ? 0.42 : 0.58,
-    metalness: role === 'accent' ? 0.32 : 0.16,
-    flatShading: true,
-  });
-  matCache.set(key, mat);
-  return mat;
+function seededUnitFloat(seed = 1) {
+  const s = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export function getFlightAltitudeOffset(spec = {}, seed = 0) {
+  if (!isFlyingMinionSpec(spec)) return 0;
+  const rank = gradeRankFromSpec(spec);
+  const r = seededUnitFloat(seed + rank * 19.37);
+  const minLift = 0.85 + (rank - 1) * 0.12;
+  const maxLift = 1.65 + (rank - 1) * 0.18;
+  return minLift + r * (maxLift - minLift);
 }
 
 function resolveGlbUrl(glbPath, modelsBaseUrl = './assets/models') {
@@ -72,192 +78,501 @@ async function loadCachedGlb(url) {
   return promise;
 }
 
+function getCachedStandardMaterial(hex, fallbackHex, roughness, metalness) {
+  const cleanHex = String(hex || fallbackHex).toLowerCase().trim();
+  const key = `${cleanHex}|${roughness}|${metalness}`;
+  let mat = materialCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: cleanHex,
+      roughness,
+      metalness,
+      flatShading: true,
+    });
+    materialCache.set(key, mat);
+  }
+  return mat;
+}
+
 function applyColorsToHierarchy(root, coatMat, accentMat) {
   let meshIdx = 0;
   root.traverse((child) => {
     if (!child.isMesh) return;
     child.castShadow = false;
-    child.receiveShadow = true;
+    child.receiveShadow = false;
     child.material = meshIdx % 4 === 0 ? accentMat : coatMat;
     meshIdx += 1;
   });
 }
 
-function addLegPair(group, zPos, yPos, spreadX, length, radius, mat, tiltZ = 0.35) {
-  const geo = getCachedGeometry(
-    `leg:${radius.toFixed(3)}:${length.toFixed(3)}`,
-    () => new THREE.CylinderGeometry(radius * 0.72, radius, length, 4)
+function normalizeForMerge(sourceGeo, matrix) {
+  const geo = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo.clone();
+  if (!geo.getAttribute('normal')) {
+    geo.computeVertexNormals();
+  }
+  if (matrix) {
+    geo.applyMatrix4(matrix);
+  }
+  for (const attrName of Object.keys(geo.attributes)) {
+    if (attrName !== 'position' && attrName !== 'normal') {
+      geo.deleteAttribute(attrName);
+    }
+  }
+  return geo;
+}
+
+function pushTransformedPart(bucket, baseGeo, {
+  pos = [0, 0, 0],
+  rot = [0, 0, 0],
+  scale = [1, 1, 1],
+}) {
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(rot[0], rot[1], rot[2], 'XYZ')
   );
+  const vecPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
+  const vecScale = new THREE.Vector3(scale[0], scale[1], scale[2]);
+  mat4.compose(vecPos, quat, vecScale);
+
+  const normalized = normalizeForMerge(baseGeo, mat4);
+  baseGeo.dispose();
+  bucket.push(normalized);
+}
+
+function pushLegPairParts(bucket, zPos, yPos, spreadX, length, radius, tiltZ = 0.35) {
   [-1, 1].forEach((side) => {
-    const leg = new THREE.Mesh(geo, mat);
-    leg.position.set(side * spreadX, yPos, zPos);
-    leg.rotation.z = -side * tiltZ;
-    leg.rotation.x = 0.2;
-    group.add(leg);
+    pushTransformedPart(
+      bucket,
+      new THREE.CylinderGeometry(radius * 0.75, radius, length, 5),
+      {
+        pos: [side * spreadX, yPos, zPos],
+        rot: [0.2, 0, -side * tiltZ],
+      }
+    );
   });
 }
 
-function addHornPair(group, xPos, yPos, zPos, length, radius, mat, flareOut = 0.35) {
-  const geo = getCachedGeometry(
-    `horn:${radius.toFixed(3)}:${length.toFixed(3)}`,
-    () => new THREE.ConeGeometry(radius, length, 4)
-  );
+function pushHornPairParts(bucket, xPos, yPos, zPos, length, radius, flareOut = 0.35) {
   [-1, 1].forEach((side) => {
-    const horn = new THREE.Mesh(geo, mat);
-    horn.position.set(side * xPos, yPos, zPos);
-    horn.rotation.x = Math.PI * 0.36;
-    horn.rotation.z = -side * flareOut;
-    group.add(horn);
+    pushTransformedPart(
+      bucket,
+      new THREE.ConeGeometry(radius, length, 5),
+      {
+        pos: [side * xPos, yPos, zPos],
+        rot: [Math.PI * 0.36, 0, -side * flareOut],
+      }
+    );
   });
 }
 
-function buildProceduralMinion(spec, coatMat, accentMat) {
-  const group = new THREE.Group();
-  const type = String(spec.type || 'vermin').toLowerCase();
-  const subType = String(spec.sub_type || 'bug').toLowerCase();
-  const role = String(spec.role || 'attack').toLowerCase();
-  const rank = gradeRankFromSpec(spec);
+function getCrowWingGeometries(role, rank) {
+  const cacheKey = `crow_wings_v2|${role}|${rank}`;
+  if (mergedMorphCache.has(cacheKey)) {
+    return mergedMorphCache.get(cacheKey);
+  }
 
-  const gradeScale = 0.78 + (rank - 1) * 0.24;
+  const roleWidthMult = role === 'defense' ? 1.2 : role === 'support' ? 1.05 : 1.0;
+  const innerSpan = (0.16 + rank * 0.032) * roleWidthMult;
+  const outerSpan = (0.18 + rank * 0.048) * roleWidthMult;
+  const wingBucket = rank >= 3 ? 'accent' : 'coat';
+
+  const buildSingleWing = (side) => {
+    const coatParts = [];
+    const accentParts = [];
+    const target = wingBucket === 'accent' ? accentParts : coatParts;
+
+    // Wing extends outward along +side * X from shoulder pivot (0, 0, 0)
+    pushTransformedPart(
+      target,
+      new THREE.BoxGeometry(innerSpan, 0.032 + rank * 0.005, 0.18 + rank * 0.015),
+      {
+        pos: [side * (innerSpan * 0.5), 0, 0.01],
+        rot: [0.05, -side * 0.12, 0],
+      }
+    );
+
+    pushTransformedPart(
+      target,
+      new THREE.ConeGeometry(0.08 + rank * 0.012, outerSpan, 4),
+      {
+        pos: [
+          side * (innerSpan + outerSpan * 0.36),
+          0.015 + rank * 0.008,
+          -0.055 - rank * 0.012,
+        ],
+        rot: [0, -side * (Math.PI * 0.5 + 0.28), -side * (Math.PI * 0.5 - 0.1)],
+        scale: [1.25, 1, 0.35],
+      }
+    );
+
+    const mergedCoat = coatParts.length > 0 ? mergeGeometries(coatParts, false) : null;
+    const mergedAccent = accentParts.length > 0 ? mergeGeometries(accentParts, false) : null;
+    for (const part of coatParts) part.dispose();
+    for (const part of accentParts) part.dispose();
+    return { coatGeo: mergedCoat, accentGeo: mergedAccent };
+  };
+
+  const result = {
+    left: buildSingleWing(-1),
+    right: buildSingleWing(1),
+  };
+  mergedMorphCache.set(cacheKey, result);
+  return result;
+}
+
+function getMergedMorphGeometries(type, subType, role, rank) {
+  const key = `${type}|${subType}|${role}|${rank}`;
+  if (mergedMorphCache.has(key)) {
+    return mergedMorphCache.get(key);
+  }
+
+  const coatParts = [];
+  const accentParts = [];
   const roleWidthMult = role === 'defense' ? 1.2 : role === 'support' ? 1.05 : 1.0;
 
   if (type === 'snake') {
-    const segments = 3 + rank * 2;
-    const segGeo = getCachedGeometry('snake_seg_octa', () => new THREE.OctahedronGeometry(0.1, 0));
+    const segments = 5 + rank * 2;
     for (let i = 0; i < segments; i += 1) {
       const t = i / Math.max(1, segments - 1);
       const swell = Math.sin(t * Math.PI) * (0.04 + rank * 0.015);
-      const rad = Math.max(0.035, (0.11 - t * 0.06 + swell) * roleWidthMult);
-      const seg = new THREE.Mesh(segGeo, i % 3 === 0 ? accentMat : coatMat);
+      const rad = Math.max(0.03, (0.11 - t * 0.065 + swell) * roleWidthMult);
       const waveX = Math.sin(t * Math.PI * 2.2) * (0.12 + rank * 0.025);
       const liftY = 0.09 + Math.cos(t * Math.PI * 1.4) * (0.04 * rank);
-      seg.position.set(waveX, liftY, -t * (0.52 + rank * 0.09));
-      seg.scale.set(rad * 11.5, rad * 8.5, rad * 13.5);
-      group.add(seg);
+      const targetBucket = i % 3 === 0 ? accentParts : coatParts;
+
+      pushTransformedPart(
+        targetBucket,
+        new THREE.OctahedronGeometry(rad, 0),
+        {
+          pos: [waveX, liftY, -t * (0.55 + rank * 0.1)],
+          scale: [1.15, 0.85, 1.35],
+        }
+      );
     }
 
-    const headGeo = getCachedGeometry('snake_head', () => new THREE.ConeGeometry(0.12, 0.26, 5));
-    const head = new THREE.Mesh(headGeo, coatMat);
-    head.rotation.x = Math.PI * 0.5;
-    head.position.set(0, 0.14 + rank * 0.02, 0.14);
-    head.scale.setScalar(0.9 + rank * 0.08);
-    group.add(head);
+    pushTransformedPart(
+      coatParts,
+      new THREE.ConeGeometry(0.11 + rank * 0.015, 0.24 + rank * 0.03, 5),
+      {
+        pos: [0, 0.14 + rank * 0.02, 0.14],
+        rot: [Math.PI * 0.5, 0, 0],
+      }
+    );
 
     if (rank >= 2 || subType === 'viper' || subType === 'wyrm') {
-      addHornPair(group, 0.055, 0.11 + rank * 0.015, 0.24, 0.11 + rank * 0.02, 0.018, accentMat, 0.22);
+      pushHornPairParts(
+        accentParts,
+        0.055,
+        0.11 + rank * 0.015,
+        0.24,
+        0.11 + rank * 0.02,
+        0.018,
+        0.22
+      );
     }
     if (rank >= 3 || subType === 'hooded') {
-      const hoodGeo = getCachedGeometry('snake_hood', () => new THREE.BoxGeometry(0.28, 0.2, 0.035));
-      const hood = new THREE.Mesh(hoodGeo, accentMat);
-      hood.position.set(0, 0.17 + rank * 0.02, 0.08);
-      hood.scale.setScalar(0.85 + rank * 0.08);
-      group.add(hood);
+      pushTransformedPart(
+        accentParts,
+        new THREE.BoxGeometry(0.24 + rank * 0.04, 0.18 + rank * 0.02, 0.04),
+        {
+          pos: [0, 0.17 + rank * 0.02, 0.08],
+        }
+      );
     }
     if (rank >= 4 || subType === 'wyrm') {
-      const spikeGeo = getCachedGeometry('snake_spike', () => new THREE.ConeGeometry(0.035, 0.14, 4));
-      for (let s = 0; s < 3; s += 1) {
-        const spike = new THREE.Mesh(spikeGeo, accentMat);
-        spike.position.set(0, 0.2 + rank * 0.02, 0.02 - s * 0.18);
-        spike.rotation.x = -0.35;
-        group.add(spike);
+      for (let s = 0; s < 4; s += 1) {
+        pushTransformedPart(
+          accentParts,
+          new THREE.ConeGeometry(0.035, 0.14, 5),
+          {
+            pos: [0, 0.2 + rank * 0.02, 0.02 - s * 0.14],
+            rot: [-0.35, 0, 0],
+          }
+        );
       }
     }
   } else if (subType === 'crow') {
-    const bodyGeo = getCachedGeometry('crow_body', () => new THREE.OctahedronGeometry(0.18, 0));
-    const body = new THREE.Mesh(bodyGeo, coatMat);
-    body.scale.set(0.95 * roleWidthMult, 1.05 * roleWidthMult, 1.35 * roleWidthMult);
-    body.position.set(0, 0.22, 0);
-    group.add(body);
+    pushTransformedPart(
+      coatParts,
+      new THREE.OctahedronGeometry(0.165 * roleWidthMult, 0),
+      {
+        pos: [0, 0.21, -0.02],
+        rot: [-0.22, 0, 0],
+        scale: [0.92, 0.95, 1.38],
+      }
+    );
 
-    const beakGeo = getCachedGeometry('crow_beak', () => new THREE.ConeGeometry(0.05, 0.2, 4));
-    const beak = new THREE.Mesh(beakGeo, accentMat);
-    beak.rotation.x = Math.PI * 0.5;
-    beak.position.set(0, 0.26, 0.26);
-    group.add(beak);
+    pushTransformedPart(
+      coatParts,
+      new THREE.OctahedronGeometry(0.095 * roleWidthMult, 0),
+      {
+        pos: [0, 0.30, 0.16],
+        rot: [0.12, 0, 0],
+        scale: [0.95, 0.95, 1.15],
+      }
+    );
 
-    const wingGeo = getCachedGeometry('crow_wing', () => new THREE.BoxGeometry(0.36, 0.035, 0.24));
-    [-1, 1].forEach((side) => {
-      const wing = new THREE.Mesh(wingGeo, rank >= 3 ? accentMat : coatMat);
-      wing.position.set(side * (0.24 + rank * 0.03), 0.25 + rank * 0.02, 0.02);
-      wing.scale.x = 0.75 + rank * 0.18;
-      wing.rotation.z = side * (0.28 + rank * 0.08);
-      group.add(wing);
-    });
+    pushTransformedPart(
+      accentParts,
+      new THREE.ConeGeometry(0.036 + rank * 0.006, 0.16 + rank * 0.02, 5),
+      {
+        pos: [0, 0.285, 0.29],
+        rot: [Math.PI * 0.56, 0, 0],
+        scale: [0.85, 1, 1.15],
+      }
+    );
 
-    addLegPair(group, 0.02, 0.08, 0.09, 0.14, 0.018, accentMat, 0.1);
+    pushTransformedPart(
+      accentParts,
+      new THREE.ConeGeometry(0.09 + rank * 0.012, 0.24 + rank * 0.03, 4),
+      {
+        pos: [0, 0.18, -0.27],
+        rot: [-Math.PI * 0.44, 0, 0],
+        scale: [1.25, 1, 0.35],
+      }
+    );
 
-    if (rank >= 3) {
-      addHornPair(group, 0.04, 0.34, 0.12, 0.12, 0.02, accentMat, 0.15);
-    }
-  } else if (subType === 'rat') {
-    const torsoGeo = getCachedGeometry('rat_torso', () => new THREE.OctahedronGeometry(0.19, 0));
-    const torso = new THREE.Mesh(torsoGeo, coatMat);
-    torso.scale.set(1.05 * roleWidthMult, 0.9 * roleWidthMult, 1.45 * roleWidthMult);
-    torso.position.set(0, 0.18, 0);
-    group.add(torso);
-
-    const snoutGeo = getCachedGeometry('rat_snout', () => new THREE.ConeGeometry(0.075, 0.18, 5));
-    const snout = new THREE.Mesh(snoutGeo, coatMat);
-    snout.rotation.x = Math.PI * 0.5;
-    snout.position.set(0, 0.18, 0.26);
-    group.add(snout);
-
-    const tailGeo = getCachedGeometry('rat_tail', () => new THREE.CylinderGeometry(0.012, 0.025, 0.38, 4));
-    const tail = new THREE.Mesh(tailGeo, accentMat);
-    tail.rotation.x = Math.PI * 0.38;
-    tail.position.set(0, 0.2, -0.34);
-    group.add(tail);
-
-    addLegPair(group, 0.12, 0.08, 0.13, 0.14, 0.022, coatMat, 0.35);
-    addLegPair(group, -0.11, 0.09, 0.14, 0.16, 0.026, coatMat, 0.35);
+    pushLegPairParts(accentParts, 0.01, 0.075, 0.08, 0.13, 0.016, 0.12);
 
     if (rank >= 2) {
-      addHornPair(group, 0.035, 0.14, 0.33, 0.09 + rank * 0.015, 0.015, accentMat, 0.08);
+      pushHornPairParts(
+        accentParts,
+        0.035,
+        0.35 + rank * 0.01,
+        0.13,
+        0.09 + rank * 0.02,
+        0.016,
+        0.16
+      );
+    }
+    if (rank >= 4) {
+      pushTransformedPart(
+        accentParts,
+        new THREE.ConeGeometry(0.03, 0.14, 4),
+        {
+          pos: [0, 0.38, 0.12],
+          rot: [-0.45, 0, 0],
+        }
+      );
+    }
+  } else if (subType === 'rat') {
+    pushTransformedPart(
+      coatParts,
+      new THREE.OctahedronGeometry(0.18 * roleWidthMult, 0),
+      {
+        pos: [0, 0.18, 0],
+        scale: [1.05, 0.9, 1.45],
+      }
+    );
+
+    pushTransformedPart(
+      coatParts,
+      new THREE.ConeGeometry(0.07, 0.18, 5),
+      {
+        pos: [0, 0.18, 0.26],
+        rot: [Math.PI * 0.5, 0, 0],
+      }
+    );
+
+    pushTransformedPart(
+      accentParts,
+      new THREE.CylinderGeometry(0.012, 0.025, 0.36 + rank * 0.04, 5),
+      {
+        pos: [0, 0.2, -0.34],
+        rot: [Math.PI * 0.38, 0, 0],
+      }
+    );
+
+    pushLegPairParts(coatParts, 0.12, 0.08, 0.13, 0.14, 0.022, 0.35);
+    pushLegPairParts(coatParts, -0.11, 0.09, 0.14, 0.16, 0.026, 0.35);
+
+    if (rank >= 2) {
+      pushHornPairParts(accentParts, 0.035, 0.14, 0.33, 0.09 + rank * 0.015, 0.015, 0.08);
     }
     if (rank >= 3) {
-      const ridgeGeo = getCachedGeometry('rat_ridge', () => new THREE.ConeGeometry(0.035, 0.11, 4));
-      for (let r = 0; r < Math.min(3, rank - 1); r += 1) {
-        const ridge = new THREE.Mesh(ridgeGeo, accentMat);
-        ridge.position.set(0, 0.31, 0.08 - r * 0.11);
-        ridge.rotation.x = -0.25;
-        group.add(ridge);
+      for (let r = 0; r < rank - 1; r += 1) {
+        pushTransformedPart(
+          accentParts,
+          new THREE.ConeGeometry(0.035, 0.11, 5),
+          {
+            pos: [0, 0.31, 0.08 - r * 0.11],
+            rot: [-0.25, 0, 0],
+          }
+        );
       }
     }
   } else {
-    // Default vermin sub-type: bug
-    const thoraxGeo = getCachedGeometry('bug_thorax', () => new THREE.OctahedronGeometry(0.17, 0));
-    const thorax = new THREE.Mesh(thoraxGeo, coatMat);
-    thorax.scale.set(1.1 * roleWidthMult, 0.85 * roleWidthMult, 1.2 * roleWidthMult);
-    thorax.position.set(0, 0.17, 0.06);
-    group.add(thorax);
+    pushTransformedPart(
+      coatParts,
+      new THREE.OctahedronGeometry(0.16 * roleWidthMult, 0),
+      {
+        pos: [0, 0.17, 0.06],
+        scale: [1.1, 0.85, 1.2],
+      }
+    );
 
-    const abdomenGeo = getCachedGeometry('bug_abdomen', () => new THREE.OctahedronGeometry(0.2, 0));
-    const abdomen = new THREE.Mesh(abdomenGeo, rank >= 3 ? accentMat : coatMat);
-    abdomen.scale.set(1.15 * roleWidthMult, 0.9 * roleWidthMult, 1.35 * roleWidthMult);
-    abdomen.position.set(0, 0.19, -0.18);
-    group.add(abdomen);
+    const abdomenBucket = rank >= 3 ? accentParts : coatParts;
+    pushTransformedPart(
+      abdomenBucket,
+      new THREE.OctahedronGeometry(0.19 * roleWidthMult, 0),
+      {
+        pos: [0, 0.19, -0.18],
+        scale: [1.15, 0.9, 1.35],
+      }
+    );
 
-    const legPairs = rank >= 3 ? 3 : 2;
+    const legPairs = rank >= 3 ? 4 : rank >= 2 ? 3 : 2;
     for (let p = 0; p < legPairs; p += 1) {
-      const zOff = 0.12 - p * 0.14;
-      addLegPair(group, zOff, 0.08, 0.15, 0.15 + rank * 0.015, 0.016, coatMat, 0.55);
+      const zOff = 0.12 - p * 0.11;
+      pushLegPairParts(coatParts, zOff, 0.08, 0.15, 0.15 + rank * 0.015, 0.016, 0.55);
     }
 
     if (rank >= 2) {
-      addHornPair(group, 0.07, 0.14, 0.25, 0.15 + rank * 0.02, 0.022, accentMat, 0.35);
+      pushHornPairParts(accentParts, 0.07, 0.14, 0.25, 0.15 + rank * 0.02, 0.022, 0.35);
     }
     if (rank >= 4) {
-      addHornPair(group, 0.04, 0.28, 0.18, 0.22, 0.028, accentMat, 0.18);
+      pushHornPairParts(accentParts, 0.04, 0.28, 0.18, 0.22, 0.028, 0.18);
     }
+  }
+
+  const mergedCoat = coatParts.length > 0 ? mergeGeometries(coatParts, false) : null;
+  const mergedAccent = accentParts.length > 0 ? mergeGeometries(accentParts, false) : null;
+
+  for (const part of coatParts) part.dispose();
+  for (const part of accentParts) part.dispose();
+
+  const result = { coatGeo: mergedCoat, accentGeo: mergedAccent };
+  mergedMorphCache.set(key, result);
+  return result;
+}
+
+function attachWingPivot(parentGroup, wingParts, coatMat, accentMat, xPos, yPos, zPos, side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(xPos, yPos, zPos);
+
+  if (wingParts.coatGeo) {
+    const mCoat = new THREE.Mesh(wingParts.coatGeo, coatMat);
+    mCoat.castShadow = false;
+    mCoat.receiveShadow = false;
+    pivot.add(mCoat);
+  }
+  if (wingParts.accentGeo) {
+    const mAcc = new THREE.Mesh(wingParts.accentGeo, accentMat);
+    mAcc.castShadow = false;
+    mAcc.receiveShadow = false;
+    pivot.add(mAcc);
+  }
+
+  parentGroup.add(pivot);
+  return { pivot, side };
+}
+
+function buildProceduralMinion(spec, coatMat, accentMat, motionSeed = 0) {
+  const group = new THREE.Group();
+  const type = String(spec.type || 'vermin').toLowerCase();
+  const subType = normalizedSubType(spec) || 'bug';
+  const role = String(spec.role || 'attack').toLowerCase();
+  const rank = gradeRankFromSpec(spec);
+  const gradeScale = 0.78 + (rank - 1) * 0.24;
+
+  const { coatGeo, accentGeo } = getMergedMorphGeometries(type, subType, role, rank);
+
+  if (coatGeo) {
+    const coatMesh = new THREE.Mesh(coatGeo, coatMat);
+    coatMesh.castShadow = false;
+    coatMesh.receiveShadow = false;
+    group.add(coatMesh);
+  }
+
+  if (accentGeo) {
+    const accentMesh = new THREE.Mesh(accentGeo, accentMat);
+    accentMesh.castShadow = false;
+    accentMesh.receiveShadow = false;
+    group.add(accentMesh);
+  }
+
+  if (isFlyingMinionSpec(spec)) {
+    const wings = getCrowWingGeometries(role, rank);
+    const roleWidthMult = role === 'defense' ? 1.2 : role === 'support' ? 1.05 : 1.0;
+    const shoulderX = 0.1 * roleWidthMult;
+    const shoulderY = 0.24 + rank * 0.012;
+    const shoulderZ = 0.02;
+
+    const leftWing = attachWingPivot(
+      group,
+      wings.left,
+      coatMat,
+      accentMat,
+      -shoulderX,
+      shoulderY,
+      shoulderZ,
+      -1
+    );
+    const rightWing = attachWingPivot(
+      group,
+      wings.right,
+      coatMat,
+      accentMat,
+      shoulderX,
+      shoulderY,
+      shoulderZ,
+      1
+    );
+
+    const n1 = seededUnitFloat(motionSeed * 3.17 + 1.1);
+    const n2 = seededUnitFloat(motionSeed * 7.41 + 2.7);
+    const n3 = seededUnitFloat(motionSeed * 11.83 + 4.3);
+    const n4 = seededUnitFloat(motionSeed * 17.29 + 6.9);
+
+    group.userData.wingPivots = [leftWing, rightWing];
+    group.userData.flapPhaseOffset = n1 * Math.PI * 2;
+    group.userData.flapRateScale = 0.72 + n2 * 0.56;
+    group.userData.flapAmpScale = 0.8 + n3 * 0.45;
+    group.userData.flapAsymmetry = (n4 - 0.5) * 0.14;
+    group.userData.glideCycleOffset = n3 * Math.PI * 2;
   }
 
   group.scale.multiplyScalar(gradeScale);
   return group;
 }
 
+export function applyMinionFlightMotion(object3d, timeSec, speed = 0, options = {}) {
+  if (!object3d) return;
+  const wingPivots = object3d.userData?.wingPivots;
+  if (!Array.isArray(wingPivots) || wingPivots.length === 0) return;
+
+  const stride = Math.max(1, Number(options.flapStride) || 1);
+  const stepTick = Math.max(0, Number(options.stepTick) || 0);
+  if (stride > 1 && stepTick % stride !== 0) return;
+
+  const phaseOffset = Number(object3d.userData?.flapPhaseOffset) || 0;
+  const rateScale = Number(object3d.userData?.flapRateScale) || 1;
+  const ampScale = Number(object3d.userData?.flapAmpScale) || 1;
+  const asymmetry = Number(object3d.userData?.flapAsymmetry) || 0;
+  const glideOffset = Number(object3d.userData?.glideCycleOffset) || 0;
+
+  const speedBoost = Math.min(1.5, Math.max(0, speed) * 0.12);
+  const baseFreq = (9.0 + speedBoost * 3.5) * rateScale;
+  const phase = timeSec * baseFreq + phaseOffset;
+
+  const glideEnv = 0.65 + 0.35 * Math.sin(timeSec * 1.9 + glideOffset);
+  const primaryWave = Math.sin(phase) + 0.15 * Math.sin(phase * 2);
+  const flapAmp = (0.52 + speedBoost * 0.12) * ampScale * glideEnv;
+
+  for (let i = 0; i < wingPivots.length; i += 1) {
+    const w = wingPivots[i];
+    if (w?.pivot) {
+      const sideBias = w.side < 0 ? asymmetry : -asymmetry;
+      // Right wing (+X) lifts up with +Z rotation; left wing (-X) lifts up with -Z rotation
+      w.pivot.rotation.z = w.side * primaryWave * flapAmp + sideBias;
+    }
+  }
+}
+
 export async function createMinionMorphMesh(spec = {}, options = {}) {
-  const coatMat = getCachedMaterial(spec.coat_hex, 'coat');
-  const accentMat = getCachedMaterial(spec.accent_hex, 'accent');
+  const coatMat = getCachedStandardMaterial(spec.coat_hex, '#4b5563', 0.55, 0.2);
+  const accentMat = getCachedStandardMaterial(spec.accent_hex, '#f59e0b', 0.4, 0.35);
+  const motionSeed = Number(options.motionSeed ?? spec.slot ?? spec.index ?? 0) || 0;
 
   if (String(spec.source_mode || 'procedural').toLowerCase() === 'glb') {
     const glbUrl = resolveGlbUrl(spec.glb_path, options.modelsBaseUrl);
@@ -275,5 +590,5 @@ export async function createMinionMorphMesh(spec = {}, options = {}) {
     }
   }
 
-  return buildProceduralMinion(spec, coatMat, accentMat);
+  return buildProceduralMinion(spec, coatMat, accentMat, motionSeed);
 }

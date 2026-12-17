@@ -9,6 +9,7 @@
         "grade": "I",
         "source_mode": "procedural",
         "glb_path": "",
+        "disengage_model": false,
         "coat_hex": "#5c4033",
         "accent_hex": "#f59e0b",
         "stats": {
@@ -28,6 +29,7 @@
         "grade": "II",
         "source_mode": "procedural",
         "glb_path": "",
+        "disengage_model": false,
         "coat_hex": "#4b5563",
         "accent_hex": "#ef4444",
         "stats": {
@@ -47,6 +49,7 @@
         "grade": "III",
         "source_mode": "procedural",
         "glb_path": "",
+        "disengage_model": false,
         "coat_hex": "#1e293b",
         "accent_hex": "#38bdf8",
         "stats": {
@@ -66,6 +69,7 @@
         "grade": "II",
         "source_mode": "procedural",
         "glb_path": "",
+        "disengage_model": false,
         "coat_hex": "#3f6212",
         "accent_hex": "#a3e635",
         "stats": {
