@@ -1,50 +1,51 @@
+// File: public/assets/js/avatarFactory.js
 import * as THREE from 'three';
 import { loadHumanoidTemplate, buildNormalizedRig } from './rigNormalizer.js';
 
 const DEFAULT_APPEARANCE = {
   archetype: 'Swarmlord',
   scale: 1.0,
-  tintHex: null,       // Primary coat/tint hex (e.g. char.coat_hex)
-  accentHex: null,     // Secondary accent hex (e.g. char.accent_hex)
-  morality: 0,         // Negative = dark/corrupt tint, positive = bright/sanctified tint
+  tintHex: null,
+  accentHex: null,
+  morality: 0,
   idleClip: 'Idle_A',
   moveClip: 'Walk',
+  jumpClip: null,
 };
 
-function resolveTintColor(appearance) {
-  if (appearance.tintHex) {
-    try {
-      return new THREE.Color(appearance.tintHex);
-    } catch {
-      return new THREE.Color(0xffffff);
+function resolveJumpClipName(animationsByName, preferredClip) {
+  if (preferredClip && animationsByName.has(preferredClip)) {
+    return preferredClip;
+  }
+  const candidates = [
+    'Jump_air',
+    'Jump_Air',
+    'Jump_Loop',
+    'Jump',
+    'Jump_Start',
+    'jump_air',
+    'jump',
+  ];
+  for (const name of candidates) {
+    if (animationsByName.has(name)) {
+      return name;
     }
   }
-
-  const targetTint = new THREE.Color(0xffffff);
-  if (typeof appearance.morality === 'number' && appearance.morality !== 0) {
-    const clamped = Math.max(-100, Math.min(100, appearance.morality)) / 100;
-    if (clamped < 0) {
-      targetTint.lerp(new THREE.Color(0xb982ff), Math.min(0.45, Math.abs(clamped) * 0.45));
-    } else {
-      targetTint.lerp(new THREE.Color(0xffe49e), Math.min(0.35, clamped * 0.35));
+  for (const key of animationsByName.keys()) {
+    if (String(key).toLowerCase().includes('jump')) {
+      return key;
     }
   }
-  return targetTint;
+  return null;
 }
 
-/**
- * Creates a modular Avatar controller that works identically in a roster/ragdoll
- * preview scene, character editor, and in the main 3D world.
- */
 export async function createAvatarInstance(options = {}) {
-  const gltf = await loadHumanoidTemplate(options.glbUrl || './core-humanoid.glb');
+  const gltf = await loadHumanoidTemplate(options.glbUrl || './assets/models/core-humanoid.glb');
   const rig = buildNormalizedRig(gltf, {
     castShadow: options.castShadow ?? true,
     receiveShadow: options.receiveShadow ?? true,
   });
 
-  // Clone material(s) per avatar instance when tinting so one character's look
-  // never mutates another character's shared material.
   const clonedMaterials = new Map();
   for (const mesh of rig.meshes) {
     if (Array.isArray(mesh.material)) {
@@ -65,14 +66,17 @@ export async function createAvatarInstance(options = {}) {
   let currentAction = null;
   let currentClipName = null;
   let state = { ...DEFAULT_APPEARANCE, ...options };
+  let resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
 
-  // Lightweight spring/impulse overlay for character-select preview reactions
-  // without breaking skeletal animation playback.
   const impulseVel = { pitch: 0, roll: 0, armL: 0, armR: 0 };
   const impulsePos = { pitch: 0, roll: 0, armL: 0, armR: 0 };
 
-  function playAnimation(clipName, { loop = true, fadeDuration = 0.2 } = {}) {
-    if (!clipName || clipName === currentClipName) return currentAction;
+  function playAnimation(clipName, { loop = true, fadeDuration = 0.15, restart = false } = {}) {
+    if (!clipName) return null;
+    if (!restart && clipName === currentClipName && currentAction?.isRunning()) {
+      return currentAction;
+    }
+
     const clip = rig.animationsByName.get(clipName) || rig.animationsByName.get('Idle_A');
     if (!clip) return null;
 
@@ -91,13 +95,34 @@ export async function createAvatarInstance(options = {}) {
     return currentAction;
   }
 
+  function triggerJumpAnimation() {
+    resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
+    if (!resolvedJumpClip) return null;
+    return playAnimation(resolvedJumpClip, {
+      loop: false,
+      fadeDuration: 0.08,
+      restart: true,
+    });
+  }
+
   function applyAppearance(nextAppearance = {}) {
     state = { ...state, ...nextAppearance };
+    resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
 
     const uniformScale = Number(state.scale) || 1.0;
     rig.avatarRoot.scale.setScalar(uniformScale);
 
-    const targetTint = resolveTintColor(state);
+    const targetTint = new THREE.Color(0xffffff);
+    if (state.tintHex) {
+      targetTint.set(state.tintHex);
+    } else if (typeof state.morality === 'number' && state.morality !== 0) {
+      const clamped = Math.max(-100, Math.min(100, state.morality)) / 100;
+      if (clamped < 0) {
+        targetTint.lerp(new THREE.Color(0xb982ff), Math.min(0.45, Math.abs(clamped) * 0.45));
+      } else {
+        targetTint.lerp(new THREE.Color(0xffe49e), Math.min(0.35, clamped * 0.35));
+      }
+    }
 
     for (const mat of clonedMaterials.values()) {
       if (mat.color) {
@@ -107,10 +132,6 @@ export async function createAvatarInstance(options = {}) {
     }
 
     playAnimation(state.idleClip || 'Idle_A', { loop: true, fadeDuration: 0.15 });
-  }
-
-  function getAppearance() {
-    return { ...state };
   }
 
   function triggerPreviewImpulse(strength = 1.0) {
@@ -125,22 +146,29 @@ export async function createAvatarInstance(options = {}) {
     rig.avatarRoot.rotation.set(0, yaw, 0);
   }
 
-  function update(dt, { speed = 0, isGrounded = true } = {}) {
+  function update(dt, { speed = 0, isGrounded = true, isJumping = false } = {}) {
     const safeDt = Math.min(dt, 0.05);
     rig.mixer.update(safeDt);
 
-    // Choose locomotion/idle clip automatically if speed is passed
-    if (!isGrounded) {
-      playAnimation('Jump_air', { loop: true, fadeDuration: 0.12 });
+    if (!isGrounded || isJumping) {
+      if (resolvedJumpClip) {
+        const isOneShot = currentClipName === resolvedJumpClip && currentAction && !currentAction.loop;
+        if (!isOneShot || !currentAction.isRunning()) {
+          playAnimation(resolvedJumpClip, {
+            loop: !isOneShot,
+            fadeDuration: 0.08,
+            restart: false,
+          });
+        }
+      }
     } else if (speed > 4.5 && rig.animationsByName.has('Sprint')) {
-      playAnimation('Sprint', { loop: true, fadeDuration: 0.15 });
+      playAnimation('Sprint', { loop: true, fadeDuration: 0.12 });
     } else if (speed > 0.15) {
-      playAnimation(state.moveClip || 'Walk', { loop: true, fadeDuration: 0.15 });
+      playAnimation(state.moveClip || 'Walk', { loop: true, fadeDuration: 0.12 });
     } else {
-      playAnimation(state.idleClip || 'Idle_A', { loop: true, fadeDuration: 0.2 });
+      playAnimation(state.idleClip || 'Idle_A', { loop: true, fadeDuration: 0.16 });
     }
 
-    // Damped spring settle for preview ragdoll/selection impulses
     const stiffness = 28;
     const damping = 5.5;
     for (const key of ['pitch', 'roll', 'armL', 'armR']) {
@@ -179,9 +207,10 @@ export async function createAvatarInstance(options = {}) {
     bones: rig.bones,
     mixer: rig.mixer,
     animations: rig.animations,
+    jumpClipName: resolvedJumpClip,
     playAnimation,
+    triggerJumpAnimation,
     applyAppearance,
-    getAppearance,
     triggerPreviewImpulse,
     setWorldTransform,
     update,

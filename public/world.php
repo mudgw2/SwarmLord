@@ -1,4 +1,5 @@
 <?php
+// File: public/world.php
 declare(strict_types=1);
 
 /**
@@ -7,7 +8,6 @@ declare(strict_types=1);
  * hydrates window.SWARMLORD_WORLD_CONFIG and window.SWARMLORD_MINIONS,
  * and mounts the modular Three.js world.
  */
-
 $error = '';
 $activeChar = null;
 $worldJson = 'null';
@@ -16,6 +16,7 @@ $minionsJson = '[]';
 try {
     $charsFile = __DIR__ . '/../includes/characters.php';
     $minionsFile = __DIR__ . '/../includes/minions.php';
+    $layoutFile = __DIR__ . '/../includes/layout.php';
 
     if (!is_file($charsFile)) {
         throw new RuntimeException('Missing includes/characters.php at ' . $charsFile);
@@ -25,10 +26,14 @@ try {
     if (is_file($minionsFile)) {
         require_once $minionsFile;
     }
+    if (is_file($layoutFile)) {
+        require_once $layoutFile;
+    }
 
-    ensure_data_store();
+    if (function_exists('ensure_data_store')) {
+        ensure_data_store();
+    }
 
-    // Enforce authentication before loading character or world state.
     $user = require_login();
     $chars = get_characters_for_account((string)($user['id'] ?? ''));
 
@@ -37,7 +42,6 @@ try {
         ? find_character_by_id($activeCharId)
         : null;
 
-    // Ensure the loaded character belongs to the logged-in account.
     if (!$activeChar || (string)($activeChar['account_id'] ?? '') !== (string)($user['id'] ?? '')) {
         if (!empty($chars)) {
             $activeChar = $chars[0];
@@ -48,14 +52,14 @@ try {
         }
     }
 
-    $catalogMinions = function_exists('swarmlord_load_minions') ? swarmlord_load_minions() : [];
-
     $worldJson = json_encode(
         $activeChar,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     );
+
+    $minionsList = function_exists('swarmlord_load_minions') ? swarmlord_load_minions() : [];
     $minionsJson = json_encode(
-        $catalogMinions,
+        $minionsList,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     );
 } catch (Throwable $e) {
@@ -64,12 +68,14 @@ try {
     } else {
         @error_log('[Swarmlord public/world.php] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     }
-    $error = 'World initialization failed: ' . $e->getMessage() . ' (details written to data/swarmlord_error.log if writable).';
+    $error = 'World initialization failed: ' . $e->getMessage();
 }
 
 $escape = static fn(string $value): string => function_exists('h')
     ? h($value)
     : htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+$initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
 ?>
 <!doctype html>
 <html lang="en" data-bs-theme="dark">
@@ -78,160 +84,182 @@ $escape = static fn(string $value): string => function_exists('h')
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — 3D World</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/css/swarmlord.css" rel="stylesheet">
   <style>
     html, body {
-      height: 100%;
       margin: 0;
-      background: #0b0e14;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      background: #0b0f17;
+      color: #f8fafc;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
-    .world-shell {
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
+
+    .world-topbar {
+      background: rgba(15, 23, 42, 0.94);
+      border: 0 !important;
+      border-bottom: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
+
     .world-viewport-wrap {
       position: relative;
-      flex: 1 1 auto;
-      min-height: 0;
-      background: #090d14;
+      width: 100vw;
+      height: calc(100vh - 52px);
+      overflow: hidden;
+      background: #0b0f17;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
+
     #world-canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      display: block;
+      cursor: crosshair;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
+
     .world-fps-badge {
       position: absolute;
-      top: 0.75rem;
-      left: 0.75rem;
-      z-index: 5;
-      background: rgba(15, 19, 28, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #ffc107;
-      padding: 0.25rem 0.6rem;
-      border-radius: 0.375rem;
-      font-size: 0.8rem;
-      font-weight: 600;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      padding: 4px 10px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #34d399;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85rem;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
+
     .world-overlay-hud {
       position: absolute;
-      top: 0.75rem;
-      right: 0.75rem;
-      z-index: 5;
-      width: 260px;
-      max-width: calc(100% - 1.5rem);
+      top: 14px;
+      right: 14px;
+      width: 300px;
+      max-width: calc(100vw - 28px);
+      z-index: 20;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
     }
-    .world-map-box {
-      position: absolute;
-      bottom: 0.75rem;
-      right: 0.75rem;
-      z-index: 5;
-      width: 220px;
-      background: rgba(15, 19, 28, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 0.5rem;
-      padding: 0.5rem;
+
+    .world-overlay-hud .card,
+    .world-overlay-hud .card-header,
+    .world-overlay-hud .card-body,
+    .world-topbar .form-control,
+    .world-topbar .input-group-text,
+    .world-topbar .btn,
+    .world-topbar .badge,
+    .alert {
+      border: 0 !important;
+      border-top: 0 !important;
+      border-right: 0 !important;
+      border-bottom: 0 !important;
+      border-left: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      outline: 0 !important;
     }
-    #world-map-canvas {
-      width: 100%;
-      height: 140px;
-      display: block;
-      background: #070a0f;
-      border-radius: 0.25rem;
+
+    .world-overlay-hud .card {
+      background: rgba(15, 23, 42, 0.88) !important;
+      color: #f8fafc !important;
+    }
+
+    .world-overlay-hud .card-header {
+      background: rgba(30, 41, 59, 0.92) !important;
+      color: #fbbf24 !important;
+    }
+
+    .world-overlay-hud .hud-muted {
+      color: #e2e8f0 !important;
     }
   </style>
 </head>
 <body>
-<?php if ($error !== '' || !$activeChar): ?>
-  <div class="container py-5">
-    <div class="alert alert-danger shadow">
-      <h2 class="h5">Unable to Enter World</h2>
-      <p class="mb-3"><?= $escape($error !== '' ? $error : 'No active character available.') ?></p>
-      <a href="roster.php" class="btn btn-warning btn-sm text-dark fw-semibold">Back to Character Roster</a>
+  <div class="world-topbar px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <span class="fw-bold fs-5 text-light"><?= $escape((string)($activeChar['name'] ?? 'Swarmlord')) ?></span>
+      <span class="badge bg-info text-dark ms-1">
+        <?= $escape((string)($activeChar['archetype'] ?? 'Broodbinder')) ?> · Lv. <?= (int)($activeChar['level'] ?? 1) ?>
+      </span>
+      <span class="text-light small ms-2">
+        Zone: <strong><?= $escape((string)($activeChar['zone'] ?? 'Frontier')) ?></strong> ·
+        Seed: <strong>#<?= (int)($activeChar['world_seed'] ?? 0) ?></strong> ·
+        Morality: <strong><?= (int)($activeChar['morality'] ?? 0) ?></strong>
+      </span>
     </div>
-  </div>
-<?php else: ?>
-  <div class="world-shell">
-    <div class="bg-dark border-bottom border-secondary px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div>
-        <span class="fw-bold fs-5 text-light"><?= $escape((string)($activeChar['name'] ?? 'Unnamed')) ?></span>
-        <span class="badge bg-info text-dark ms-1">
-          <?= $escape((string)($activeChar['archetype'] ?? 'Vermin Shepherd')) ?> · Lv. <?= (int)($activeChar['level'] ?? 1) ?>
-        </span>
-        <span class="text-light-emphasis small ms-2">
-          Zone: <strong class="text-light"><?= $escape((string)($activeChar['zone'] ?? 'Ashen Hollow')) ?></strong> ·
-          Seed: <strong class="text-warning">#<?= (int)($activeChar['world_seed'] ?? 1337) ?></strong> ·
-          Morality: <strong class="text-light"><?= (int)($activeChar['morality'] ?? 0) ?></strong>
-        </span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="input-group input-group-sm" style="width: 185px;">
+        <span class="input-group-text bg-secondary text-light">Minions</span>
+        <input
+          type="number"
+          id="minion-count-input"
+          class="form-control bg-black text-light"
+          min="1"
+          max="5000"
+          value="<?= $initialCount ?>"
+        />
+        <button type="button" class="btn btn-outline-info" id="apply-minion-count-btn">Set</button>
       </div>
-
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="input-group input-group-sm" style="width: 175px;">
-          <span class="input-group-text bg-secondary text-light border-secondary">Minions</span>
-          <input
-            type="number"
-            id="minion-count-input"
-            class="form-control bg-black text-light border-secondary"
-            min="1"
-            max="5000"
-            value="<?= max(1, min(5000, (int)($activeChar['starting_minions'] ?? 1))) ?>"
-          >
-          <button type="button" class="btn btn-outline-info" id="apply-minion-count-btn">Set</button>
-        </div>
-        <button type="button" class="btn btn-outline-warning btn-sm" id="add-100-minions-btn">+100</button>
-        <button type="button" class="btn btn-outline-success btn-sm" id="rally-reset-btn">Rally to Player</button>
-        <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark" id="save-progress-btn">Save Position</button>
-        <a href="roster.php" class="btn btn-outline-light btn-sm">Switch Character</a>
-      </div>
-    </div>
-
-    <div class="world-viewport-wrap" id="world-stage">
-      <canvas id="world-canvas"></canvas>
-
-      <div class="world-fps-badge shadow" id="hud-fps">FPS: --</div>
-
-      <div class="world-overlay-hud">
-        <div class="card bg-dark bg-opacity-90 border-secondary mb-2 shadow">
-          <div class="card-header py-2 fw-semibold small">Live Telemetry</div>
-          <div class="card-body py-2 small text-light-emphasis">
-            <div class="mb-1">Position: <strong class="text-warning" id="hud-pos">(0.0, 0.0)</strong></div>
-            <div class="mb-1">Active Minions: <strong class="text-warning" id="hud-minions">0 / 0</strong></div>
-            <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
-            <div class="mb-1">
-              Chunks Mapped: <strong class="text-info" id="hud-chunks">0</strong>
-              <div class="text-secondary" style="font-size: 0.72rem;" id="hud-map-seed">
-                Seed: #<?= (int)($activeChar['world_seed'] ?? 1337) ?>
-              </div>
-            </div>
-            <div class="text-info mt-1" id="save-status">Ready</div>
-          </div>
-        </div>
-
-        <div class="card bg-dark bg-opacity-90 border-secondary shadow">
-          <div class="card-header py-2 fw-semibold small">Controls</div>
-          <div class="card-body py-2 small text-light-emphasis">
-            <ul class="mb-0 ps-3">
-              <li><strong>WASD / Arrows:</strong> Move character</li>
-              <li><strong>Drag Mouse / Q &amp; E:</strong> Orbit camera</li>
-              <li><strong>Scroll:</strong> Zoom · <strong>Left Click:</strong> Rally swarm</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      <div class="world-map-box shadow">
-        <div class="d-flex justify-content-between align-items-center small mb-1">
-          <span class="fw-semibold text-light">World Map</span>
-          <span class="text-secondary" style="font-size: 0.72rem;" id="hud-zone">
-            <?= $escape((string)($activeChar['zone'] ?? 'Ashen Hollow')) ?>
-          </span>
-        </div>
-        <canvas id="world-map-canvas"></canvas>
-      </div>
+      <button type="button" class="btn btn-outline-warning btn-sm" id="add-100-minions-btn">+100</button>
+      <button type="button" class="btn btn-outline-success btn-sm" id="rally-reset-btn">Rally to Player</button>
+      <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark" id="save-progress-btn">Save Position</button>
+      <a href="roster.php" class="btn btn-outline-light btn-sm">Switch Character</a>
     </div>
   </div>
 
+  <div class="world-viewport-wrap" id="world-stage">
+    <canvas id="world-canvas"></canvas>
+
+    <div class="world-fps-badge" id="hud-fps">FPS: --</div>
+
+    <div class="world-overlay-hud">
+      <div class="card mb-2">
+        <div class="card-header py-2 fw-semibold small">Live Telemetry</div>
+        <div class="card-body py-2 small hud-muted">
+          <div class="mb-1">Position: <strong class="text-warning" id="hud-pos">(0.0, 0.0)</strong></div>
+          <div class="mb-1">Active Minions: <strong class="text-warning" id="hud-minions">0 / 0</strong></div>
+          <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
+          <div class="text-info mt-1" id="save-status">Ready</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header py-2 fw-semibold small">Controls</div>
+        <div class="card-body py-2 small hud-muted">
+          <ul class="mb-0 ps-3">
+            <li><strong>WASD / Arrows:</strong> Move character</li>
+            <li><strong>Drag Mouse / Q &amp; E:</strong> Orbit camera</li>
+            <li><strong>Scroll:</strong> Zoom · <strong>Left Click:</strong> Rally swarm</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <?php if ($error !== ''): ?>
+      <div class="alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 2000;">
+        <?= $escape($error) ?>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <script>
+    window.SWARMLORD_WORLD_CONFIG = <?= $worldJson ?>;
+    window.SWARMLORD_MINIONS = <?= $minionsJson ?>;
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -240,13 +268,6 @@ $escape = static fn(string $value): string => function_exists('h')
       }
     }
   </script>
-  <script>
-    window.SWARMLORD_WORLD_CONFIG = <?= $worldJson ?>;
-    window.SWARMLORD_MINIONS = <?= $minionsJson ?>;
-  </script>
-  <script type="module" src="assets/js/world3d.js"></script>
-<?php endif; ?>
-
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="./assets/js/world3d.js"></script>
 </body>
 </html>
