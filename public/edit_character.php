@@ -47,6 +47,7 @@ try {
     }
 
     if ($character && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        swarmlord_require_csrf();
         $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'save_customization' && function_exists('update_character_customization')) {
@@ -175,6 +176,7 @@ $weaponGearOptions = [
       </div>
     <?php else: ?>
       <form method="post">
+<?= swarmlord_csrf_field() ?>
         <input type="hidden" name="action" value="save_customization">
         <input type="hidden" name="character_id" value="<?= esc((string)($character['id'] ?? '')) ?>">
 

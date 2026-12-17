@@ -16,6 +16,8 @@ function current_user(): ?array
         }
         foreach (read_json_store(SWARMLORD_ACCOUNTS_FILE) as $acct) {
             if ((string)($acct['id'] ?? '') === $userId) {
+                if (strtolower((string)($acct['status'] ?? 'active')) !== 'active') { unset($_SESSION['user_id']); return null; }
+                if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0) $acct['role'] = 'player';
                 return $acct;
             }
         }
@@ -48,7 +50,7 @@ function autologin_test_account(): array
             return ['ok' => false, 'error' => 'Auto-login is disabled in config.php.'];
         }
         foreach (read_json_store(SWARMLORD_ACCOUNTS_FILE) as $acct) {
-            if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0) {
+            if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0 && strtolower((string)($acct['status'] ?? 'active')) === 'active' && ($acct['role'] ?? 'player') !== 'admin') {
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = $acct['id'];
                 return ['ok' => true, 'user' => $acct];
@@ -61,6 +63,32 @@ function autologin_test_account(): array
     }
 }
 
+function dev_quick_login_test_account(): array
+{
+    try {
+        if (!defined('SWARMLORD_DEV_QUICK_LOGIN_ENABLED') || SWARMLORD_DEV_QUICK_LOGIN_ENABLED !== true) {
+            return ['ok' => false, 'error' => 'Development quick login is disabled. Enable SWARMLORD_DEV_QUICK_LOGIN_ENABLED in config/config.php for local testing.'];
+        }
+        foreach (read_json_store(SWARMLORD_ACCOUNTS_FILE) as $acct) {
+            if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) !== 0) {
+                continue;
+            }
+            if (strtolower((string)($acct['status'] ?? 'active')) !== 'active') {
+                return ['ok' => false, 'error' => 'The test account is inactive.'];
+            }
+            // This shortcut can never grant administrator privileges.
+            $acct['role'] = 'player';
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = (string)($acct['id'] ?? '');
+            return ['ok' => true, 'user' => $acct];
+        }
+        return ['ok' => false, 'error' => 'Test account not found.'];
+    } catch (Throwable $e) {
+        log_swarmlord_error('dev_quick_login_test_account', $e);
+        return ['ok' => false, 'error' => 'Development quick login failed; see application logs.'];
+    }
+}
+
 function login_user(string $username, string $password): array
 {
     try {
@@ -70,9 +98,11 @@ function login_user(string $username, string $password): array
         }
         foreach (read_json_store(SWARMLORD_ACCOUNTS_FILE) as $acct) {
             if (strcasecmp((string)($acct['username'] ?? ''), $username) === 0) {
+                if (strtolower((string)($acct['status'] ?? 'active')) !== 'active') return ['ok' => false, 'error' => 'This account is inactive.'];
                 if (password_verify($password, (string)($acct['password_hash'] ?? ''))) {
                     session_regenerate_id(true);
                     $_SESSION['user_id'] = $acct['id'];
+                    if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0) $acct['role'] = 'player';
                     return ['ok' => true, 'user' => $acct];
                 }
             }
@@ -120,4 +150,10 @@ function register_account(string $username, string $password, string $email = ''
         log_swarmlord_error('register_account', $e, ['username' => $username]);
         return ['ok' => false, 'error' => 'Registration error logged.'];
     }
+}
+function require_admin_login(): array
+{
+    $user = require_login();
+    if (($user['role'] ?? '') !== 'admin') { http_response_code(403); exit('Forbidden'); }
+    return $user;
 }

@@ -140,7 +140,7 @@ function swarmlord_clean_glb_path(string $path): string
     if (!preg_match('/\.(glb|gltf)$/i', $clean)) {
         return '';
     }
-    return mb_substr($clean, 0, 160);
+    return swarmlord_mb_substr($clean, 0, 160);
 }
 
 function swarmlord_parse_bool(mixed $val, bool $default = false): bool
@@ -220,7 +220,7 @@ function swarmlord_normalize_minion(array $raw): array
 
     return [
         'id' => $slug,
-        'name' => mb_substr($name, 0, 48),
+        'name' => swarmlord_mb_substr($name, 0, 48),
         'type' => $type,
         'sub_type' => $subType,
         'role' => $role,

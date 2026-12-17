@@ -8,25 +8,7 @@ $baseDir = is_file(__DIR__ . '/../includes/characters.php')
 require_once $baseDir . '/includes/characters.php';
 require_once $baseDir . '/includes/layout.php';
 
-if (!function_exists('require_admin')) {
-    function require_admin(): array
-    {
-        if (function_exists('current_user')) {
-            $u = current_user();
-            if (is_array($u) && (($u['role'] ?? '') === 'admin')) {
-                return $u;
-            }
-        }
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            @session_start();
-        }
-        if (!empty($_SESSION['user']) && is_array($_SESSION['user']) && (($_SESSION['user']['role'] ?? '') === 'admin')) {
-            return $_SESSION['user'];
-        }
-        http_response_code(403);
-        exit('Forbidden');
-    }
-}
+if (!function_exists('require_admin')) { function require_admin(): array { return require_admin_login(); } }
 
 if (!defined('ACCOUNTS_FILE')) {
     define('ACCOUNTS_FILE', defined('SWARMLORD_ACCOUNTS_FILE') ? SWARMLORD_ACCOUNTS_FILE : ($baseDir . '/data/accounts.json'));
@@ -178,6 +160,7 @@ $msg = '';
 $err = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    swarmlord_require_csrf();
     $action = $_POST['action'] ?? '';
     if ($action === 'toggle_account_status') {
         $acctId = (string)($_POST['account_id'] ?? '');
@@ -308,11 +291,13 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                 </td>
                 <td class="text-end">
                   <form method="post" class="d-inline">
+<?= swarmlord_csrf_field() ?>
                     <input type="hidden" name="action" value="toggle_role" />
                     <input type="hidden" name="account_id" value="<?= h((string)($a['id'] ?? '')) ?>" />
                     <button type="submit" class="btn btn-sm btn-outline-info">Toggle Role</button>
                   </form>
                   <form method="post" class="d-inline">
+<?= swarmlord_csrf_field() ?>
                     <input type="hidden" name="action" value="toggle_account_status" />
                     <input type="hidden" name="account_id" value="<?= h((string)($a['id'] ?? '')) ?>" />
                     <button type="submit" class="btn btn-sm btn-outline-warning">
@@ -348,6 +333,7 @@ render_header('Admin Backend', 'admin', $publicPrefix);
             <?php foreach ($characters as $c): ?>
               <tr>
                 <form method="post">
+<?= swarmlord_csrf_field() ?>
                   <input type="hidden" name="action" value="update_character_admin" />
                   <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
                   <td class="fw-semibold"><?= h((string)($c['name'] ?? '')) ?></td>
@@ -371,6 +357,7 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                     <button type="submit" class="btn btn-sm btn-success">Update</button>
                 </form>
                     <form method="post" class="d-inline" onsubmit="return confirm('Delete character?');">
+<?= swarmlord_csrf_field() ?>
                       <input type="hidden" name="action" value="delete_character_admin" />
                       <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
                       <button type="submit" class="btn btn-sm btn-outline-danger">Del</button>

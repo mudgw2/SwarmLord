@@ -8,6 +8,7 @@ $error = '';
 $info = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    swarmlord_require_csrf();
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'login') {
@@ -20,6 +21,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             exit;
         }
         $error = (string)($res['error'] ?? 'Login failed.');
+    } elseif ($action === 'dev_quick_login') {
+        $res = dev_quick_login_test_account();
+        if (!empty($res['ok'])) {
+            header('Location: roster.php');
+            exit;
+        }
+        $error = (string)($res['error'] ?? 'Development quick login failed.');
     } elseif ($action === 'autologin' || $action === 'test_login') {
         $res = autologin_test_account();
         if (!empty($res['ok'])) {
@@ -141,6 +149,7 @@ render_header('Landing & Account Login', 'landing', '');
           <div class="tab-content">
             <div class="tab-pane fade show active" id="tab-login">
               <form method="post">
+<?= swarmlord_csrf_field() ?>
                 <input type="hidden" name="action" value="login">
                 <div class="mb-2">
                   <label class="form-label small">Username</label>
@@ -156,6 +165,7 @@ render_header('Landing & Account Login', 'landing', '');
 
             <div class="tab-pane fade" id="tab-register">
               <form method="post">
+<?= swarmlord_csrf_field() ?>
                 <input type="hidden" name="action" value="register">
                 <div class="mb-2">
                   <label class="form-label small">New Username</label>
@@ -170,9 +180,21 @@ render_header('Landing & Account Login', 'landing', '');
             </div>
           </div>
 
+          <?php if (defined('SWARMLORD_DEV_QUICK_LOGIN_ENABLED') && SWARMLORD_DEV_QUICK_LOGIN_ENABLED): ?>
+            <hr class="my-3 border-secondary">
+            <form method="post">
+<?= swarmlord_csrf_field() ?>
+              <input type="hidden" name="action" value="dev_quick_login">
+              <button type="submit" class="btn btn-outline-success btn-sm w-100">
+                DEV QUICK LOGIN — <?= h((string)SWARMLORD_TEST_USERNAME) ?> (Player)
+              </button>
+            </form>
+          <?php endif; ?>
+
           <?php if (defined('SWARMLORD_AUTOLOGIN_ENABLED') && SWARMLORD_AUTOLOGIN_ENABLED): ?>
             <hr class="my-3 border-secondary">
             <form method="post">
+<?= swarmlord_csrf_field() ?>
               <input type="hidden" name="action" value="autologin">
               <button type="submit" class="btn btn-outline-success btn-sm w-100">
                 Auto-Login (Dev Test Account: <?= h((string)(defined('SWARMLORD_TEST_USERNAME') ? SWARMLORD_TEST_USERNAME : 'testlord')) ?>)
@@ -185,14 +207,7 @@ render_header('Landing & Account Login', 'landing', '');
   </div>
 </div>
 
-<script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-    }
-  }
-</script>
+
 <script>
   window.SWARMLORD_SHOWCASE_CHAR = <?= json_encode($showcaseChar, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
   window.SWARMLORD_OBJECTS = <?= json_encode($objectsList, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
