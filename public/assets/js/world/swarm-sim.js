@@ -47,6 +47,8 @@ export function createSwarmSimulation({
   minionGlbUrl = './assets/models/core-humanoid.glb',
   initialDisengagedTypes = [],
 }) {
+  characterConfig = characterConfig || {};
+  if (!characterConfig.gear || typeof characterConfig.gear !== 'object') characterConfig.gear = {};
   const morality = Number(characterConfig?.morality ?? 0);
   const coatHex = String(characterConfig?.coat_hex || '#4b5563');
   const accentHex = String(characterConfig?.accent_hex || '#f59e0b');
@@ -83,6 +85,7 @@ export function createSwarmSimulation({
 
   let playerAvatar = null;
   let playerBuildToken = 0;
+  let playerGearRefreshToken = 0;
 
   createAvatarInstance({
     glbUrl,
@@ -95,7 +98,7 @@ export function createSwarmSimulation({
     castShadow: true,
     receiveShadow: true,
   })
-    .then((inst) => {
+    .then(async (inst) => {
       const token = ++playerBuildToken;
       if (token !== playerBuildToken) {
         inst.dispose?.();
@@ -112,7 +115,7 @@ export function createSwarmSimulation({
           moveClip: 'Walk',
         });
       }
-      attachPlayerGear(playerAvatar, characterConfig);
+      await attachPlayerGear(playerAvatar, characterConfig);
       playerGroup.remove(fallbackMesh);
       fallbackMesh.geometry.dispose();
       fallbackMesh.material.dispose();
@@ -732,6 +735,29 @@ export function createSwarmSimulation({
     },
     getDisengagedMinionTypes: () => Array.from(disengagedMinionTypes),
     refreshMinionModels,
+    async refreshPlayerGear(nextCharacterConfig = null) {
+      if (nextCharacterConfig && typeof nextCharacterConfig === 'object') {
+        // Mutate the same config object captured by the player build promise so
+        // changes made before GLB loading completes are not lost.
+        if (nextCharacterConfig.gear && typeof nextCharacterConfig.gear === 'object') {
+          characterConfig.gear = { ...nextCharacterConfig.gear };
+        }
+        if (Array.isArray(nextCharacterConfig.inventory)) {
+          characterConfig.inventory = [...nextCharacterConfig.inventory];
+        }
+      }
+      const refreshToken = ++playerGearRefreshToken;
+      if (!playerAvatar) return true; // initial build reads the latest shared config
+      await attachPlayerGear(playerAvatar, characterConfig);
+      if (refreshToken !== playerGearRefreshToken) return false;
+      playerAvatar.root.updateMatrixWorld(true);
+      // Emit a deterministic event so other views can observe the exact state
+      // that was applied to the live world rig.
+      window.dispatchEvent(new CustomEvent('swarmlord:player-gear-updated', {
+        detail: { gear: { ...(characterConfig.gear || {}) } },
+      }));
+      return true;
+    },
     step,
     dispose() {
       buildToken += 1;

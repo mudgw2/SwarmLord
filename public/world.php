@@ -17,6 +17,7 @@ $objectsJson = '[]';
 try {
     $charsFile = __DIR__ . '/../includes/characters.php';
     $minionsFile = __DIR__ . '/../includes/minions.php';
+    $objectsFile = __DIR__ . '/../includes/objects.php';
     $layoutFile = __DIR__ . '/../includes/layout.php';
 
     if (!is_file($charsFile)) {
@@ -24,11 +25,12 @@ try {
     }
 
     require_once $charsFile;
-    require_once __DIR__ . '/../includes/object_catalog.php';
     if (is_file($minionsFile)) {
         require_once $minionsFile;
     }
-    // Do not include legacy includes/objects.php: it is an admin page controller.
+    if (is_file($objectsFile)) {
+        require_once $objectsFile;
+    }
     if (is_file($layoutFile)) {
         require_once $layoutFile;
     }
@@ -277,7 +279,6 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
 
   <script>
     window.SWARMLORD_WORLD_CONFIG = <?= $worldJson ?>;
-    window.SWARMLORD_CSRF_TOKEN = <?= json_encode(swarmlord_csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.SWARMLORD_MINIONS = <?= $minionsJson ?>;
     window.SWARMLORD_OBJECTS_CATALOG = <?= $objectsJson ?>;
   </script>
@@ -297,11 +298,14 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       characterConfig: window.SWARMLORD_WORLD_CONFIG,
       catalog: window.SWARMLORD_OBJECTS_CATALOG,
       onGearChange({ characterConfig }) {
-        if (typeof window.SWARMLORD_REFRESH_PLAYER_GEAR === 'function') {
-          window.SWARMLORD_REFRESH_PLAYER_GEAR(characterConfig);
-        } else if (window.SWARMLORD_SIM && typeof window.SWARMLORD_SIM.refreshPlayerGear === 'function') {
-          window.SWARMLORD_SIM.refreshPlayerGear(characterConfig);
+        const refresh = window.SWARMLORD_REFRESH_PLAYER_GEAR;
+        if (typeof refresh === 'function') {
+          Promise.resolve(refresh(characterConfig)).catch((error) => {
+            console.error('[Swarmlord] Player gear refresh failed:', error);
+          });
+          return;
         }
+        console.error('[Swarmlord] Player gear refresh bridge is not ready; equipment was changed in the inventory UI but the world avatar was not refreshed.');
       },
     });
   </script>

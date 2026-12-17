@@ -71,6 +71,10 @@ if (cfg) {
   });
 
   window.swarmSim = swarm;
+  // Explicit bridge used by Inventory & Gear. This avoids relying on legacy
+  // globals or guessing which simulation alias is active.
+  window.SWARMLORD_REFRESH_PLAYER_GEAR = (nextCharacterConfig) =>
+    swarm.refreshPlayerGear(nextCharacterConfig);
 
   worldStage.updateChunksAround(startX, startZ);
   hud.renderWorldMap(startX, startZ);
@@ -81,7 +85,7 @@ if (cfg) {
       try {
         const res = await fetch('api/save_character.php', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': String(window.SWARMLORD_CSRF_TOKEN || '') },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: cfg.id,
             pos_x: swarm.playerGroup.position.x,
