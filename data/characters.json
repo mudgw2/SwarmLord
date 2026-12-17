@@ -1,0 +1,50 @@
+[
+    {
+        "id": "minion_1",
+        "name": "First Thrall",
+        "role": "starter",
+        "max_hp": 26,
+        "damage": 7,
+        "speed": 7.2
+    },
+    {
+        "id": "char_bc070d6f7e",
+        "account_id": "acct_player_1",
+        "name": "Viziel",
+        "archetype": "Broodbinder",
+        "level": 1,
+        "xp": 0,
+        "morality": 0,
+        "world_seed": 1234,
+        "zone": "Ashen Hollow",
+        "pos_x": 0,
+        "pos_y": 0,
+        "pos_z": 0,
+        "coat_hex": "#a84815",
+        "accent_hex": "#78919b",
+        "gear": {
+            "head": "hood_cloth",
+            "torso": "tunic_cloth",
+            "legs": "trousers_cloth",
+            "weapon": "staff_wood"
+        },
+        "stats": {
+            "hp": 100,
+            "max_hp": 100,
+            "attack": 12,
+            "defense": 8,
+            "minion_hp": 26,
+            "minion_damage": 7
+        },
+        "starting_minions": 1,
+        "swarm_cap": 24,
+        "starting_minion": {
+            "id": "minion_1",
+            "name": "First Thrall",
+            "role": "starter",
+            "max_hp": 26,
+            "damage": 7,
+            "speed": 7.2
+        }
+    }
+]

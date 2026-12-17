@@ -1,0 +1,37 @@
+[2026-12-17T02:22:58+00:00] [public/roster.php] (RuntimeException) Function ensure_data_store() is not defined after loading characters.php. in /var/www/html/swarmlord/public/roster.php:118 | GET /swarmlord/public/roster.php | meta={"ensure_data_store_exists":false,"require_login_exists":false,"config_path":"/var/www/html/swarmlord/config/config.php","config_is_file":true,"auth_path":"/var/www/html/swarmlord/includes/auth.php","auth_is_file":true}
+Trace:
+#0 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:28:33+00:00] [public/roster.php] (Error) Call to undefined function get_characters_for_account() in /var/www/html/swarmlord/includes/characters.php:63 | GET /swarmlord/public/roster.php | meta=[]
+Trace:
+#0 /var/www/html/swarmlord/public/roster.php(76): require_once()
+#1 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:38:18+00:00] [public/roster.php] (Error) Call to undefined function get_characters_for_account() in /var/www/html/swarmlord/includes/characters.php:63 | meta=[]
+#0 /var/www/html/swarmlord/public/roster.php(13): require_once()
+#1 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:38:18+00:00] [public/roster.php] (RuntimeException) Call to undefined function get_characters_for_account() in /var/www/html/swarmlord/public/roster.php:64 | meta=[]
+#0 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:48:32+00:00] [get_characters_for_account] (TypeError) {closure}(): Argument #1 ($c) must be of type array, string given in /var/www/html/swarmlord/includes/characters.php:16 | meta={"account_id":"acct_player_1"}
+#0 [internal function]: {closure}()
+#1 /var/www/html/swarmlord/includes/characters.php(14): array_filter()
+#2 /var/www/html/swarmlord/public/roster.php(152): get_characters_for_account()
+#3 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:48:44+00:00] [get_characters_for_account] (TypeError) {closure}(): Argument #1 ($c) must be of type array, string given in /var/www/html/swarmlord/includes/characters.php:16 | meta={"account_id":"acct_player_1"}
+#0 [internal function]: {closure}()
+#1 /var/www/html/swarmlord/includes/characters.php(14): array_filter()
+#2 /var/www/html/swarmlord/public/roster.php(152): get_characters_for_account()
+#3 {main}
+------------------------------------------------------------------------
+[2026-12-17T02:48:44+00:00] [get_characters_for_account] (TypeError) {closure}(): Argument #1 ($c) must be of type array, string given in /var/www/html/swarmlord/includes/characters.php:16 | meta={"account_id":"acct_player_1"}
+#0 [internal function]: {closure}()
+#1 /var/www/html/swarmlord/includes/characters.php(14): array_filter()
+#2 /var/www/html/swarmlord/public/roster.php(152): get_characters_for_account()
+#3 {main}
+------------------------------------------------------------------------
+[2026-12-17T03:54:06+00:00] [admin/minions.php] (RuntimeException) Call to undefined function require_admin() in /var/www/html/swarmlord/admin/minions.php:23 | meta=[]
+#0 {main}
+------------------------------------------------------------------------

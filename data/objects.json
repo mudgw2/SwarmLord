@@ -1,0 +1,107 @@
+[
+    {
+        "id": "hood_cloth",
+        "name": "Cloth Hood",
+        "slot": "head",
+        "model_key": "hood_cloth",
+        "coat_hex": "#3b5978",
+        "accent_hex": "#38bdf8",
+        "stats": {
+            "attack": 0,
+            "defense": 2,
+            "max_hp": 5,
+            "speed": 0.1,
+            "swarm_cap": 0
+        }
+    },
+    {
+        "id": "helm_iron",
+        "name": "Iron Helm",
+        "slot": "head",
+        "model_key": "helm_iron",
+        "coat_hex": "#64748b",
+        "accent_hex": "#eab308",
+        "stats": {
+            "attack": 1,
+            "defense": 6,
+            "max_hp": 15,
+            "speed": -0.2,
+            "swarm_cap": 0
+        }
+    },
+    {
+        "id": "tunic_cloth",
+        "name": "Cloth Tunic",
+        "slot": "torso",
+        "model_key": "tunic_cloth",
+        "coat_hex": "#3b5978",
+        "accent_hex": "#38bdf8",
+        "stats": {
+            "attack": 0,
+            "defense": 4,
+            "max_hp": 10,
+            "speed": 0.1,
+            "swarm_cap": 0
+        }
+    },
+    {
+        "id": "plate_carapace",
+        "name": "Carapace Plate",
+        "slot": "torso",
+        "model_key": "plate_carapace",
+        "coat_hex": "#475569",
+        "accent_hex": "#f59e0b",
+        "stats": {
+            "attack": 1,
+            "defense": 10,
+            "max_hp": 25,
+            "speed": -0.3,
+            "swarm_cap": 1
+        }
+    },
+    {
+        "id": "trousers_cloth",
+        "name": "Cloth Trousers",
+        "slot": "legs",
+        "model_key": "trousers_cloth",
+        "coat_hex": "#3b5978",
+        "accent_hex": "#38bdf8",
+        "stats": {
+            "attack": 0,
+            "defense": 3,
+            "max_hp": 8,
+            "speed": 0.2,
+            "swarm_cap": 0
+        }
+    },
+    {
+        "id": "staff_wood",
+        "name": "Gnarled Staff",
+        "slot": "weapon",
+        "model_key": "staff_wood",
+        "coat_hex": "#6d4c41",
+        "accent_hex": "#38bdf8",
+        "stats": {
+            "attack": 4,
+            "defense": 0,
+            "max_hp": 0,
+            "speed": 0,
+            "swarm_cap": 3
+        }
+    },
+    {
+        "id": "blade_bone",
+        "name": "Bone Blade",
+        "slot": "weapon",
+        "model_key": "blade_bone",
+        "coat_hex": "#94a3b8",
+        "accent_hex": "#ef4444",
+        "stats": {
+            "attack": 7,
+            "defense": 1,
+            "max_hp": 0,
+            "speed": 0.2,
+            "swarm_cap": 0
+        }
+    }
+]
