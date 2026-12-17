@@ -3,6 +3,7 @@ import { createAvatarInstance } from '../avatarFactory.js';
 import { createMinionMorphMesh, gradeFromLevel } from '../minionMorphBuilder.js';
 
 export const MAX_TEST_MINIONS = 5000;
+const MAX_HERO_MINIONS = 36;
 
 function findRigBone(root, candidateNames) {
   if (!root) return null;
@@ -451,14 +452,31 @@ export function createSwarmSimulation({
     sub_type: starterMinionCfg.sub_type || matchedCatalogStarter?.sub_type || 'bug',
     role: starterMinionCfg.role || matchedCatalogStarter?.role || 'attack',
     level: Number(starterMinionCfg.level ?? matchedCatalogStarter?.level ?? characterConfig?.level ?? 1) || 1,
-    grade: starterMinionCfg.grade || matchedCatalogStarter?.grade || gradeFromLevel(starterMinionCfg.level ?? characterConfig?.level ?? 1),
+    grade:
+      starterMinionCfg.grade ||
+      matchedCatalogStarter?.grade ||
+      gradeFromLevel(starterMinionCfg.level ?? characterConfig?.level ?? 1),
     source_mode: starterMinionCfg.source_mode || matchedCatalogStarter?.source_mode || 'procedural',
     glb_path: starterMinionCfg.glb_path || matchedCatalogStarter?.glb_path || '',
     coat_hex: starterMinionCfg.coat_hex || matchedCatalogStarter?.coat_hex || coatHex,
-    accent_hex: starterMinionCfg.accent_hex || starterMinionCfg.tint_hex || matchedCatalogStarter?.accent_hex || accentHex,
+    accent_hex:
+      starterMinionCfg.accent_hex ||
+      starterMinionCfg.tint_hex ||
+      matchedCatalogStarter?.accent_hex ||
+      accentHex,
     stats: {
-      hp: Number(starterMinionCfg.max_hp ?? matchedCatalogStarter?.stats?.hp ?? characterConfig?.stats?.minion_hp ?? 26),
-      attack: Number(starterMinionCfg.damage ?? matchedCatalogStarter?.stats?.attack ?? characterConfig?.stats?.minion_damage ?? 7),
+      hp: Number(
+        starterMinionCfg.max_hp ??
+          matchedCatalogStarter?.stats?.hp ??
+          characterConfig?.stats?.minion_hp ??
+          26
+      ),
+      attack: Number(
+        starterMinionCfg.damage ??
+          matchedCatalogStarter?.stats?.attack ??
+          characterConfig?.stats?.minion_damage ??
+          7
+      ),
       defense: Number(matchedCatalogStarter?.stats?.defense ?? 3),
       speed: Number(starterMinionCfg.speed ?? matchedCatalogStarter?.stats?.speed ?? 7.2),
     },
@@ -486,66 +504,112 @@ export function createSwarmSimulation({
   const minionGroup = new THREE.Group();
   scene.add(minionGroup);
 
+  const bulkGeo = new THREE.OctahedronGeometry(0.24, 0);
+  bulkGeo.scale(1.05, 0.82, 1.35);
+  const bulkMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.58,
+    metalness: 0.16,
+    flatShading: true,
+  });
+  const bulkInstanced = new THREE.InstancedMesh(bulkGeo, bulkMat, MAX_TEST_MINIONS);
+  bulkInstanced.castShadow = false;
+  bulkInstanced.receiveShadow = false;
+  bulkInstanced.frustumCulled = false;
+  bulkInstanced.count = 0;
+  minionGroup.add(bulkInstanced);
+
   const minions = [];
   let activeMinionCount = 0;
   let buildToken = 0;
+  let stepCounter = 0;
+  const tmpColor = new THREE.Color();
 
-  async function buildMinionRecord(index) {
+  function applyBulkColors() {
+    for (let i = 0; i < minions.length; i += 1) {
+      const m = minions[i];
+      const hex = m.role === 'starter' ? m.spec.accent_hex : m.spec.coat_hex;
+      tmpColor.set(hex || coatHex);
+      bulkInstanced.setColorAt(i, tmpColor);
+    }
+    if (bulkInstanced.instanceColor) {
+      bulkInstanced.instanceColor.needsUpdate = true;
+    }
+  }
+
+  function createBaseMinionRecord(index) {
     const spec = resolveSwarmSpec(index);
     const isStarter = index === 0;
+    const isHero = index < MAX_HERO_MINIONS;
     const ang = index * 2.39996;
     const rad = isStarter ? 1.5 : 1.8 + Math.sqrt(index + 1) * 0.55;
     const mx = playerGroup.position.x + Math.cos(ang) * rad;
     const mz = playerGroup.position.z + Math.sin(ang) * rad;
+    const my = terrain.getGroundHeight(mx, mz);
 
-    const holder = new THREE.Group();
-    holder.position.set(mx, terrain.getGroundHeight(mx, mz), mz);
-    holder.rotation.y = ang;
-    minionGroup.add(holder);
-
-    const rec = {
+    return {
       id: spec.id || (isStarter ? 'minion_starter_1' : `minion_${index + 1}`),
       slot: index + 1,
-      role: isStarter ? 'starter' : (spec.role || 'swarm'),
+      role: isStarter ? 'starter' : spec.role || 'swarm',
       spec,
+      isHero,
       hp: Number(spec.stats?.hp ?? 26),
       maxHp: Number(spec.stats?.hp ?? 26),
       damage: Number(spec.stats?.attack ?? 7),
       speed: Number(spec.stats?.speed ?? 7.2),
-      pos: holder.position,
+      pos: new THREE.Vector3(mx, my, mz),
+      lastGroundX: mx,
+      lastGroundZ: mz,
       vel: new THREE.Vector3(),
       yaw: ang,
-      holder,
+      scaleFactor: isStarter ? 1.45 : 1.05,
+      holder: null,
       glbAvatar: null,
     };
+  }
 
-    if (minionGlbUrl && spec.source_mode !== 'procedural') {
+  async function hydrateHeroRecord(rec, index, token) {
+    if (!rec.isHero || rec.holder) return;
+    const isStarter = index === 0;
+
+    const holder = new THREE.Group();
+    holder.position.copy(rec.pos);
+    holder.rotation.y = rec.yaw;
+    minionGroup.add(holder);
+    rec.holder = holder;
+
+    if (minionGlbUrl && rec.spec.source_mode !== 'procedural') {
       try {
         const inst = await createAvatarInstance({
           glbUrl: minionGlbUrl,
           archetype: characterConfig?.archetype || 'Broodbinder',
           morality: Number(characterConfig?.morality ?? 0),
-          tintHex: spec.coat_hex,
-          accentHex: spec.accent_hex,
+          tintHex: rec.spec.coat_hex,
+          accentHex: rec.spec.accent_hex,
           idleClip: 'Idle_A',
           moveClip: 'Walk',
           castShadow: false,
-          receiveShadow: true,
+          receiveShadow: false,
         });
-        inst.root.scale.setScalar(isStarter ? 0.58 : 0.48);
+        if (token !== buildToken || !rec.holder) {
+          inst.dispose?.();
+          return;
+        }
+        inst.root.scale.setScalar(isStarter ? 0.58 : 0.46);
         rec.glbAvatar = inst;
         holder.add(inst.root);
-        return rec;
+        return;
       } catch (_) {}
     }
 
-    const morphMesh = await createMinionMorphMesh(spec, { modelsBaseUrl });
+    const morphMesh = await createMinionMorphMesh(rec.spec, { modelsBaseUrl });
+    if (token !== buildToken || !rec.holder) {
+      return;
+    }
     if (morphMesh) {
-      morphMesh.scale.multiplyScalar(isStarter ? 1.45 : 1.15);
+      morphMesh.scale.multiplyScalar(isStarter ? 1.45 : 1.05);
       holder.add(morphMesh);
     }
-
-    return rec;
   }
 
   async function rebuildMinionsToCount(targetCount) {
@@ -562,31 +626,37 @@ export function createSwarmSimulation({
       }
     }
 
+    const newHeroRecords = [];
     while (minions.length < clamped) {
       const idx = minions.length;
-      const rec = await buildMinionRecord(idx);
-      if (token !== buildToken) {
-        if (rec?.glbAvatar && typeof rec.glbAvatar.dispose === 'function') {
-          rec.glbAvatar.dispose();
-        }
-        if (rec?.holder && rec.holder.parent) {
-          rec.holder.parent.remove(rec.holder);
-        }
-        return;
-      }
+      const rec = createBaseMinionRecord(idx);
       minions.push(rec);
+      if (rec.isHero) {
+        newHeroRecords.push({ rec, idx });
+      }
     }
 
     activeMinionCount = minions.length;
+    bulkInstanced.count = activeMinionCount;
+    applyBulkColors();
+
     if (minionCountInput) {
       minionCountInput.value = String(activeMinionCount);
     }
     if (typeof onMinionCountChange === 'function') {
       onMinionCountChange(activeMinionCount);
     }
+
+    for (const item of newHeroRecords) {
+      if (token !== buildToken) return;
+      await hydrateHeroRecord(item.rec, item.idx, token);
+    }
   }
 
-  const startMinionCount = Math.max(1, Number(initialMinionCount ?? characterConfig?.starting_minions ?? 1) || 1);
+  const startMinionCount = Math.max(
+    1,
+    Number(initialMinionCount ?? characterConfig?.starting_minions ?? 1) || 1
+  );
   activeMinionCount = startMinionCount;
   if (typeof onMinionCountChange === 'function') {
     onMinionCountChange(activeMinionCount);
@@ -679,13 +749,13 @@ export function createSwarmSimulation({
     { passive: false }
   );
 
+  const dummy = new THREE.Object3D();
   const moveVec = new THREE.Vector3();
   const forwardVec = new THREE.Vector3();
   const rightVec = new THREE.Vector3();
-  const desiredDir = new THREE.Vector3();
-  const sepVec = new THREE.Vector3();
 
   function step(dt) {
+    stepCounter += 1;
     if (keys.has('q')) camYaw += 1.6 * dt;
     if (keys.has('e')) camYaw -= 1.6 * dt;
 
@@ -720,73 +790,104 @@ export function createSwarmSimulation({
     const targetX = hasExplicitRally ? rallyPoint.x : playerGroup.position.x;
     const targetZ = hasExplicitRally ? rallyPoint.z : playerGroup.position.z;
     const stopRadius = hasExplicitRally ? 1.5 : 2.4;
+    const stopRadiusSq = stopRadius * stopRadius;
 
     const count = minions.length;
     activeMinionCount = count;
 
-    const maxNeighborChecks = Math.min(count - 1, 24);
-    const stride = maxNeighborChecks > 0 ? Math.max(1, Math.floor((count - 1) / maxNeighborChecks)) : 1;
+    const maxNeighborChecks = count > 500 ? 8 : Math.min(count - 1, 14);
+    const stride =
+      maxNeighborChecks > 0 ? Math.max(1, Math.floor((count - 1) / maxNeighborChecks)) : 1;
     const minSep = 0.85;
     const minSepSq = minSep * minSep;
+    const blendFactor = Math.min(1, 6 * dt);
+    const brakeFactor = Math.min(1, 8 * dt);
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count; i += 1) {
       const m = minions[i];
       const dx = targetX - m.pos.x;
       const dz = targetZ - m.pos.z;
-      const distToTarget = Math.hypot(dx, dz);
+      const distSq = dx * dx + dz * dz;
 
-      desiredDir.set(0, 0, 0);
-      if (distToTarget > stopRadius) {
-        desiredDir.x += (dx / distToTarget) * 1.45;
-        desiredDir.z += (dz / distToTarget) * 1.45;
+      let dirX = 0;
+      let dirZ = 0;
+      if (distSq > stopRadiusSq) {
+        const invDist = 1.45 / Math.sqrt(distSq);
+        dirX += dx * invDist;
+        dirZ += dz * invDist;
       }
 
-      sepVec.set(0, 0, 0);
-      let checked = 0;
-      for (let offset = 1; offset < count && checked < maxNeighborChecks; offset += stride) {
-        const j = (i + offset) % count;
-        checked += 1;
-        const other = minions[j];
-        const ox = m.pos.x - other.pos.x;
-        const oz = m.pos.z - other.pos.z;
-        const dSq = ox * ox + oz * oz;
-        if (dSq > 0.0001 && dSq < minSepSq) {
-          const dLen = Math.sqrt(dSq);
-          const push = (minSep - dLen) / minSep;
-          sepVec.x += (ox / dLen) * push * 2.2;
-          sepVec.z += (oz / dLen) * push * 2.2;
+      const skipBulkSep = count > 500 && !m.isHero && (i + stepCounter) % 2 === 1;
+      if (!skipBulkSep && maxNeighborChecks > 0) {
+        let checked = 0;
+        for (let offset = 1; offset < count && checked < maxNeighborChecks; offset += stride) {
+          const j = (i + offset) % count;
+          checked += 1;
+          const other = minions[j];
+          const ox = m.pos.x - other.pos.x;
+          const oz = m.pos.z - other.pos.z;
+          const dSq = ox * ox + oz * oz;
+          if (dSq > 0.0001 && dSq < minSepSq) {
+            const dLen = Math.sqrt(dSq);
+            const push = ((minSep - dLen) / minSep) * 2.2 / dLen;
+            dirX += ox * push;
+            dirZ += oz * push;
+          }
         }
       }
 
-      desiredDir.x += sepVec.x;
-      desiredDir.z += sepVec.z;
-
       const maxSpeed = m.speed || 7.2;
-      if (desiredDir.lengthSq() > 0.001) {
-        desiredDir.normalize();
-        m.vel.x = THREE.MathUtils.lerp(m.vel.x, desiredDir.x * maxSpeed, 6 * dt);
-        m.vel.z = THREE.MathUtils.lerp(m.vel.z, desiredDir.z * maxSpeed, 6 * dt);
+      const dirLenSq = dirX * dirX + dirZ * dirZ;
+      if (dirLenSq > 0.001) {
+        const scale = maxSpeed / Math.sqrt(dirLenSq);
+        const goalVx = dirX * scale;
+        const goalVz = dirZ * scale;
+        m.vel.x += (goalVx - m.vel.x) * blendFactor;
+        m.vel.z += (goalVz - m.vel.z) * blendFactor;
       } else {
-        m.vel.x = THREE.MathUtils.lerp(m.vel.x, 0, 8 * dt);
-        m.vel.z = THREE.MathUtils.lerp(m.vel.z, 0, 8 * dt);
+        m.vel.x += (0 - m.vel.x) * brakeFactor;
+        m.vel.z += (0 - m.vel.z) * brakeFactor;
       }
 
       m.pos.x += m.vel.x * dt;
       m.pos.z += m.vel.z * dt;
-      m.pos.y = terrain.getGroundHeight(m.pos.x, m.pos.z);
 
-      const horizSpeed = Math.hypot(m.vel.x, m.vel.z);
-      if (horizSpeed > 0.22) {
+      const movedSq =
+        (m.pos.x - m.lastGroundX) * (m.pos.x - m.lastGroundX) +
+        (m.pos.z - m.lastGroundZ) * (m.pos.z - m.lastGroundZ);
+      if (movedSq > 0.04 || (i + stepCounter) % 6 === 0) {
+        m.pos.y = terrain.getGroundHeight(m.pos.x, m.pos.z);
+        m.lastGroundX = m.pos.x;
+        m.lastGroundZ = m.pos.z;
+      }
+
+      const speedSq = m.vel.x * m.vel.x + m.vel.z * m.vel.z;
+      if (speedSq > 0.0484) {
         m.yaw = Math.atan2(m.vel.x, m.vel.z);
       }
 
-      m.holder.position.copy(m.pos);
-      m.holder.rotation.y = m.yaw;
-
-      if (m.glbAvatar) {
-        m.glbAvatar.update(dt, { speed: horizSpeed, isGrounded: true });
+      if (m.holder) {
+        m.holder.visible = true;
+        m.holder.position.copy(m.pos);
+        m.holder.rotation.y = m.yaw;
+        if (m.glbAvatar) {
+          m.glbAvatar.update(dt, { speed: Math.sqrt(speedSq), isGrounded: true });
+        }
+        dummy.position.set(0, -100, 0);
+        dummy.scale.set(0.0001, 0.0001, 0.0001);
+        dummy.updateMatrix();
+        bulkInstanced.setMatrixAt(i, dummy.matrix);
+      } else {
+        dummy.position.set(m.pos.x, m.pos.y + 0.18 * m.scaleFactor, m.pos.z);
+        dummy.rotation.set(0, m.yaw, 0);
+        dummy.scale.setScalar(m.scaleFactor);
+        dummy.updateMatrix();
+        bulkInstanced.setMatrixAt(i, dummy.matrix);
       }
     }
+
+    bulkInstanced.count = count;
+    bulkInstanced.instanceMatrix.needsUpdate = true;
 
     const horizDist = Math.cos(camPitch) * camDist;
     const vertDist = Math.sin(camPitch) * camDist;
@@ -811,6 +912,8 @@ export function createSwarmSimulation({
           m.glbAvatar.dispose();
         }
       }
+      bulkGeo.dispose();
+      bulkMat.dispose();
     },
   };
 }
