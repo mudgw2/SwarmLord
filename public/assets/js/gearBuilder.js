@@ -1,6 +1,23 @@
 // File: public/assets/js/gearBuilder.js
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const gltfLoader = new GLTFLoader();
+const gltfCache = new Map();
+
+async function loadGearScene(url) {
+  if (!url) return null;
+  const key = String(url);
+  if (!gltfCache.has(key)) {
+    const pending = gltfLoader.loadAsync(key).then((gltf) => gltf.scene).catch((error) => {
+      gltfCache.delete(key);
+      throw error;
+    });
+    gltfCache.set(key, pending);
+  }
+  return gltfCache.get(key);
+}
 
 function makeGearMaterials(coatHex = '#3b5978', accentHex = '#38bdf8') {
   const coatMat = new THREE.MeshStandardMaterial({
@@ -172,6 +189,14 @@ export async function createHybridGearMesh(options = {}) {
     accentHex = '#38bdf8',
     gltfScene = null,
   } = options;
+
+  if (!gltfScene && glbUrl) {
+    try {
+      gltfScene = await loadGearScene(glbUrl);
+    } catch (error) {
+      console.warn(`[Swarmlord] GLB load failed for ${glbUrl}; using procedural gear fallback.`, error);
+    }
+  }
 
   if (gltfScene) {
     let hasSkinned = false;

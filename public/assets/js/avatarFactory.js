@@ -134,6 +134,22 @@ export async function createAvatarInstance(options = {}) {
     playAnimation(state.idleClip || 'Idle_A', { loop: true, fadeDuration: 0.15 });
   }
 
+  // Render-only pose helper. It freezes the preview rig in the supplied
+  // authored standing pose instead of leaving it in the GLB bind/T-pose.
+  function setStaticPose(clipName = 'Idle_A', timeSeconds = 0.35) {
+    rig.mixer.stopAllAction();
+    currentAction = null;
+    currentClipName = null;
+    const action = playAnimation(clipName, { loop: false, fadeDuration: 0, restart: true });
+    if (action) {
+      action.paused = false;
+      rig.mixer.update(Math.max(0, Number(timeSeconds) || 0));
+      action.paused = true;
+      action.enabled = true;
+    }
+    rig.avatarRoot.updateMatrixWorld(true);
+  }
+
   function triggerPreviewImpulse(strength = 1.0) {
     impulseVel.pitch += (Math.random() - 0.5) * 4.0 * strength;
     impulseVel.roll += (Math.random() - 0.5) * 4.0 * strength;
@@ -209,6 +225,7 @@ export async function createAvatarInstance(options = {}) {
     animations: rig.animations,
     jumpClipName: resolvedJumpClip,
     playAnimation,
+    setStaticPose,
     triggerJumpAnimation,
     applyAppearance,
     triggerPreviewImpulse,

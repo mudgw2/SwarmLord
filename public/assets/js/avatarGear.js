@@ -166,7 +166,9 @@ function resolveGearSpec(slot, itemId, charCfg) {
     pos: [0, 0, 0],
     rot: [0, 0, 0],
     scale: 1.0,
-    centerBounds: true,
+    // Weapon GLBs are authored around their grip/origin. Centering their
+    // bounding box moves the grip away from the hand and causes bad fitting.
+    centerBounds: slot !== 'weapon',
     targetHeight: null,
     ...normalizedObj,
     ...(catalogEntry || {}),
@@ -328,13 +330,16 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
   ].filter(Boolean);
 
   if (legSpec.glbUrl) {
-    for (let i = 0; i < legBones.length; i += 1) {
-      if (tokenRef.cancelled) return;
-      const node = await buildGlbGearNode(legSpec, { castShadow: true, receiveShadow: false });
-      if (tokenRef.cancelled || !node) continue;
-      node.name = `swarmlord_trouser_glb_${i}`;
-      legBones[i].add(node);
-    }
+    // A trousers/greaves GLB represents one complete item. Attaching the full
+    // model to each thigh/calf bone creates four overlapping copies. Attach it
+    // once to the pelvis/hips so the garment follows the character as a unit.
+    if (tokenRef.cancelled) return;
+    const node = await buildGlbGearNode(legSpec, { castShadow: true, receiveShadow: false });
+    if (tokenRef.cancelled || !node) return;
+    node.name = 'swarmlord_gear_legs';
+    const pelvis = rigBones.pelvis || rigBones.hips ||
+      findRigBone(boneSearchRoot, ['pelvis', 'hips', 'mixamorigHips', 'root']);
+    (pelvis || boneSearchRoot).add(node);
     return;
   }
 

@@ -124,12 +124,14 @@ if (canvas) {
         modelKey: catalogHit.model_key || catalogHit.id,
         coatHex: catalogHit.coat_hex || null,
         accentHex: catalogHit.accent_hex || null,
+        glbUrl: catalogHit.glb_url || null,
       };
     }
     return {
       modelKey: strVal,
       coatHex: null,
       accentHex: null,
+      glbUrl: null,
     };
   }
 
@@ -155,6 +157,7 @@ if (canvas) {
       const mesh = await createHybridGearMesh({
         slot,
         modelKey: itemSpec.modelKey,
+        glbUrl: itemSpec.glbUrl,
         coatHex: itemSpec.coatHex || charCoat,
         accentHex: itemSpec.accentHex || charAccent,
         modelsBaseUrl: './assets/models',

@@ -103,5 +103,33 @@
             "speed": 0.2,
             "swarm_cap": 0
         }
+    },
+    {
+        "id": "iron_sword",
+        "name": "Iron Sword",
+        "slot": "weapon",
+        "model_key": "iron_sword",
+        "glb_url": "./assets/models/gear/iron_sword.glb",
+        "coat_hex": "#8b98a5",
+        "accent_hex": "#b87333",
+        "stats": {
+            "attack": 8,
+            "defense": 1,
+            "max_hp": 0,
+            "speed": 0,
+            "swarm_cap": 0
+        },
+        "center_bounds": false,
+        "target_height": 0.68,
+        "pos": [
+            0,
+            0.15,
+            0
+        ],
+        "rot": [
+            0,
+            0,
+            0
+        ]
     }
 ]

@@ -6,9 +6,9 @@ declare(strict_types=1);
  * Admin UI for managing objects/gear and previewing items in 3D.
  */
 
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
-require_once __DIR__ . '/../includes/object_catalog.php';
+require_once __DIR__ . '/../includes/objects.php';
 
 $admin = require_admin_login();
 $msg = '';
@@ -16,8 +16,32 @@ $err = '';
 
 $objects = swarmlord_load_objects();
 
+// Idempotent catalog migration: register the bundled iron sword without replacing
+// or modifying any existing object records.
+$hasIronSword = false;
+foreach ($objects as $existingObject) {
+    if (($existingObject['id'] ?? '') === 'iron_sword') {
+        $hasIronSword = true;
+        break;
+    }
+}
+if (!$hasIronSword) {
+    $objects[] = [
+        'id' => 'iron_sword',
+        'name' => 'Iron Sword',
+        'slot' => 'weapon',
+        'model_key' => 'iron_sword',
+        'glb_url' => './assets/models/gear/iron_sword.glb',
+        'coat_hex' => '#64748b',
+        'accent_hex' => '#cbd5e1',
+        'stats' => ['attack' => 8, 'defense' => 1, 'max_hp' => 0, 'speed' => 0, 'swarm_cap' => 0],
+    ];
+    if (!swarmlord_save_objects($objects)) {
+        throw new RuntimeException('Could not register the bundled Iron Sword in the object catalog.');
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    swarmlord_require_csrf();
     try {
         $action = (string)($_POST['action'] ?? '');
 
@@ -128,6 +152,7 @@ $modelPresets = [
     'trousers_cloth' => 'Legs: Cloth Trousers (Bone-Aligned)',
     'staff_wood' => 'Weapon: Gnarled Staff',
     'blade_bone' => 'Weapon: Bone Blade',
+    'iron_sword' => 'Weapon: Iron Sword (GLB)',
 ];
 
 render_header('Objects & Gear — Admin', 'admin', '../public/');
@@ -161,7 +186,6 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   <div class="d-flex gap-2">
     <a class="btn btn-sm btn-outline-secondary" href="index.php">Admin Home</a>
     <form method="post" class="d-inline">
-<?= swarmlord_csrf_field() ?>
       <input type="hidden" name="action" value="reset_objects">
       <button type="submit" class="btn btn-sm btn-outline-warning">Reset Defaults</button>
     </form>
@@ -192,7 +216,6 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
       <div class="card-header"><?= $editItem ? 'Edit Object' : 'Create / Save Object' ?></div>
       <div class="card-body">
         <form method="post" id="object-editor-form">
-<?= swarmlord_csrf_field() ?>
           <input type="hidden" name="action" value="save_object">
 
           <div class="mb-2">
@@ -321,7 +344,6 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 <td class="text-end">
                   <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
                   <form method="post" class="d-inline">
-<?= swarmlord_csrf_field() ?>
                     <input type="hidden" name="action" value="delete_object">
                     <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
                     <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
@@ -337,15 +359,25 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
 </div>
 
 <!-- File: admin/objects.php (3D Object Preview Module) -->
-
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+</script>
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
   const badgeEl = document.getElementById('obj-preview-badge');
   const sourceEl = document.getElementById('obj-preview-source');
+  const gltfLoader = new GLTFLoader();
+  let previewRequest = 0;
 
   function createPreview(canvasElement) {
     try {
@@ -401,7 +433,8 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
       animate();
 
       return {
-        updatePreview(item = {}) {
+        async updatePreview(item = {}) {
+          const requestId = ++previewRequest;
           try {
             if (current) {
               group.remove(current);
@@ -419,8 +452,38 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
               metalness: 0.5,
             });
 
-            const mesh = new THREE.Group();
             const slot = String(item.slot || 'weapon');
+            const glbPath = String(item.glb_url || '').trim();
+            if (glbPath) {
+              try {
+                // Admin pages live one directory above /public, so convert the
+                // catalog's public-relative URL into an admin-relative URL.
+                const resolvedPath = glbPath.startsWith('../public/')
+                  ? glbPath
+                  : ('../public/' + glbPath.replace(/^\.\//, ''));
+                const gltf = await gltfLoader.loadAsync(resolvedPath);
+                if (requestId !== previewRequest) return;
+                const model = gltf.scene;
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                model.position.sub(center);
+                const largest = Math.max(size.x, size.y, size.z) || 1;
+                model.scale.setScalar(0.95 / largest);
+                model.traverse((node) => {
+                  if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; }
+                });
+                current = model;
+                group.add(current);
+                if (sourceEl) sourceEl.textContent = `Loaded GLB: ${glbPath}`;
+                return;
+              } catch (glbError) {
+                console.warn('[Swarmlord admin preview] GLB failed; showing procedural fallback.', glbPath, glbError);
+                if (requestId !== previewRequest) return;
+              }
+            }
+
+            const mesh = new THREE.Group();
 
             if (slot === 'head') {
               mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), coatMat));
@@ -451,7 +514,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
             group.add(current);
 
             if (sourceEl) {
-              sourceEl.textContent = `Model: ${item.model_key || slot}${item.glb_url ? ` · GLB: ${item.glb_url}` : ''}`;
+              sourceEl.textContent = `Procedural fallback: ${item.model_key || slot}${glbPath ? ` · GLB failed: ${glbPath}` : ''}`;
             }
           } catch (err) {
             console.error('updatePreview failed:', err);

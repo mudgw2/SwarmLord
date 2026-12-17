@@ -1,4 +1,133 @@
 // File: public/assets/js/inventoryGearUi.js
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { createAvatarInstance } from './avatarFactory.js';
+import { attachPlayerGear } from './avatarGear.js';
+
+const gltfLoader = new GLTFLoader();
+const previewAssetCache = new Map();
+let previewRenderer = null;
+let previewScene = null;
+let previewCamera = null;
+
+function fitObjectToPreview(object) {
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  object.position.sub(center);
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  object.scale.multiplyScalar(1.55 / maxDim);
+}
+
+function ensurePreviewRenderer() {
+  if (previewRenderer) return;
+  // One shared WebGL context for every inventory thumbnail. Creating a renderer
+  // for every item repeatedly exhausts the browser's WebGL context limit and
+  // can cause the actual world renderer/background to be lost.
+  const surface = document.createElement('canvas');
+  previewRenderer = new THREE.WebGLRenderer({ canvas: surface, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  previewRenderer.setPixelRatio(1);
+  previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  previewScene = new THREE.Scene();
+  previewScene.add(new THREE.HemisphereLight(0xffffff, 0x303044, 2.1));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(3, 4, 5);
+  previewScene.add(key);
+  previewCamera = new THREE.PerspectiveCamera(34, 1, 0.01, 100);
+  previewCamera.position.set(2.4, 1.8, 3.2);
+  previewCamera.lookAt(0, 0, 0);
+}
+
+async function getPreviewAsset(url, kind) {
+  if (url) {
+    if (!previewAssetCache.has(url)) {
+      previewAssetCache.set(url, gltfLoader.loadAsync(url).then(g => g.scene).catch(() => null));
+    }
+    const model = await previewAssetCache.get(url);
+    if (model) return model.clone(true);
+  }
+  return makeProceduralPreview(kind);
+}
+
+function drawObjectToCanvas(canvas, object) {
+  ensurePreviewRenderer();
+  const width = Number(canvas.width) || 112;
+  const height = Number(canvas.height) || 92;
+  previewRenderer.setSize(width, height, false);
+  previewCamera.aspect = width / height;
+  previewCamera.updateProjectionMatrix();
+  // SkeletonUtils preserves skinned meshes and their bone bindings; Object3D.clone()
+  // alone leaves cloned humanoid previews with broken skinning.
+  const clone = skeletonClone(object);
+  fitObjectToPreview(clone);
+  while (previewScene.children.length > 2) previewScene.remove(previewScene.children[2]);
+  previewScene.add(clone);
+  previewRenderer.render(previewScene, previewCamera);
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.drawImage(previewRenderer.domElement, 0, 0, width, height);
+  previewScene.remove(clone);
+}
+
+// Render the dedicated preview rig itself instead of cloning an already-cloned
+// skinned rig. This avoids duplicate/stale bone bindings and preserves its pose.
+function drawAvatarToCanvas(canvas, avatarRoot) {
+  ensurePreviewRenderer();
+  const width = Number(canvas.width) || 220;
+  const height = Number(canvas.height) || 300;
+  previewRenderer.setSize(width, height, false);
+  previewCamera.aspect = width / height;
+  previewCamera.fov = 30;
+  previewCamera.near = 0.01;
+  previewCamera.far = 100;
+  previewCamera.updateProjectionMatrix();
+
+  while (previewScene.children.length > 2) previewScene.remove(previewScene.children[2]);
+  avatarRoot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(avatarRoot);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const heightWorld = Math.max(size.y, 0.1);
+  const distance = (heightWorld * 0.5) / Math.tan(THREE.MathUtils.degToRad(previewCamera.fov * 0.5)) * 1.22;
+  previewCamera.position.set(center.x + heightWorld * 0.12, center.y + heightWorld * 0.08, center.z + distance);
+  previewCamera.lookAt(center.x, center.y, center.z);
+  previewScene.add(avatarRoot);
+  previewRenderer.render(previewScene, previewCamera);
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.drawImage(previewRenderer.domElement, 0, 0, width, height);
+  previewScene.remove(avatarRoot);
+  // Restore the item-thumbnail camera defaults.
+  previewCamera.fov = 34;
+  previewCamera.position.set(2.4, 1.8, 3.2);
+  previewCamera.lookAt(0, 0, 0);
+  previewCamera.updateProjectionMatrix();
+}
+
+async function renderModelPreview(canvas, modelUrl, fallbackKind = 'gear') {
+  if (!canvas || canvas.dataset.previewStarted) return;
+  canvas.dataset.previewStarted = '1';
+  try {
+    const object = await getPreviewAsset(modelUrl, fallbackKind);
+    if (canvas.isConnected) drawObjectToCanvas(canvas, object);
+  } catch (err) {
+    canvas.classList.add('preview-unavailable');
+    console.warn('[inventoryGearUi] Preview render failed:', err);
+  }
+}
+
+function makeProceduralPreview(kind) {
+  const group = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa6b2, metalness: 0.72, roughness: 0.32 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x79543b, roughness: 0.8 });
+  if (kind === 'weapon') {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.25, 0.035), metal); blade.position.y = 0.55; group.add(blade);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 8), wood); grip.position.y = -0.28; group.add(grip);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.09), metal); guard.position.y = -0.04; group.add(guard);
+  } else {
+    const shape = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.9, 0.28), metal); group.add(shape);
+  }
+  return group;
+}
 
 const STORAGE_KEY = 'swarmlord_inv_gear_layout_v1';
 
@@ -33,14 +162,13 @@ function normalizeCatalog(rawCatalog) {
   return list;
 }
 
-function defaultInventoryIds(catalog, charCfg) {
-  if (Array.isArray(charCfg?.inventory)) {
-    return charCfg.inventory
-      .map((entry) => (typeof entry === 'string' ? entry : entry?.id))
-      .filter(Boolean);
-  }
-  // Seed backpack with available catalog items so you can test swapping right away
-  return catalog.map((item) => item.id);
+function defaultInventoryIds(catalog, charCfg, equipped) {
+  const equippedIds = new Set(Object.values(equipped || {}).filter((id) => id && id !== 'none'));
+  const source = Array.isArray(charCfg?.inventory)
+    ? charCfg.inventory.map((entry) => (typeof entry === 'string' ? entry : entry?.id)).filter(Boolean)
+    : catalog.map((item) => item.id);
+  // Equipped objects belong only in their equipment slots, never in the backpack grid.
+  return [...new Set(source)].filter((id) => !equippedIds.has(id));
 }
 
 function defaultEquippedGear(charCfg) {
@@ -124,7 +252,7 @@ export function initInventoryGearUI({
   const catalogMap = new Map(catalogList.map((item) => [item.id, item]));
 
   let equipped = defaultEquippedGear(charCfg);
-  let inventory = defaultInventoryIds(catalogList, charCfg);
+  let inventory = defaultInventoryIds(catalogList, charCfg, equipped);
   let activeFilter = 'all';
   let isOpen = false;
   let topZ = 1600;
@@ -184,6 +312,7 @@ export function initInventoryGearUI({
             <div class="sl-equip-col sl-equip-left" data-role="equip-left"></div>
             <div class="sl-equip-center">
               <div class="sl-avatar-badge">
+                <canvas class="sl-avatar-preview" data-role="avatar-preview" width="220" height="300" aria-label="3D character preview"></canvas>
                 <div class="sl-avatar-name">${escapeHtml(String(charCfg.name || 'Avatar'))}</div>
                 <div class="sl-avatar-meta">Lv. <span data-role="char-level">${Number(charCfg.level ?? 1)}</span> · Swarm Cap <span data-role="char-swarm-cap">${Number(charCfg.swarm_cap ?? 24)}</span></div>
                 <div class="sl-swatches">
@@ -229,6 +358,46 @@ export function initInventoryGearUI({
   const equipSummaryEl = root.querySelector('[data-role="equipped-summary"]');
   const invGridEl = root.querySelector('[data-role="inventory-grid"]');
   const tooltipEl = root.querySelector('[data-role="tooltip"]');
+  const avatarPreviewEl = root.querySelector('[data-role="avatar-preview"]');
+  let avatarPreviewInstance = null;
+  let avatarPreviewToken = 0;
+  async function refreshAvatarPreview() {
+    const token = ++avatarPreviewToken;
+    try {
+      if (!avatarPreviewInstance) {
+        avatarPreviewInstance = await createAvatarInstance({
+          glbUrl: './assets/models/core-humanoid.glb',
+          castShadow: false,
+          receiveShadow: false,
+          tintHex: charCfg.coat_hex || null,
+          idleClip: 'Idle_Subtle',
+        });
+      }
+      if (token !== avatarPreviewToken) return;
+      // Pass the exact same object records used by the inventory grid into the
+      // shared gear loader. This ensures custom GLBs (including iron_sword.glb)
+      // are selected rather than procedural/model-key approximations.
+      const previewConfig = {
+        ...charCfg,
+        objectsCatalog: catalogList,
+        gear: { ...equipped },
+      };
+      avatarPreviewInstance.applyAppearance({
+        tintHex: charCfg.coat_hex || null,
+        idleClip: 'Idle_Subtle',
+      });
+      // Rest_Pose is the arms-out rest/bind pose, not a neutral standing pose.
+      avatarPreviewInstance.setStaticPose?.('Idle_Subtle', 0.5);
+      await attachPlayerGear(avatarPreviewInstance, previewConfig);
+      if (token !== avatarPreviewToken || !avatarPreviewEl.isConnected) return;
+      avatarPreviewInstance.root.updateMatrixWorld(true);
+      drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
+    } catch (err) {
+      console.warn('[inventoryGearUi] Avatar preview failed:', err);
+      avatarPreviewEl.classList.add('preview-unavailable');
+    }
+  }
+  refreshAvatarPreview();
 
   function bringToFront(el) {
     topZ += 1;
@@ -253,8 +422,25 @@ export function initInventoryGearUI({
     if (typeof cfg.height === 'number') el.style.height = `${cfg.height}px`;
   }
 
+  function centerInventoryWindow() {
+    // Ignore legacy saved window coordinates: the inventory must open centered
+    // in the current viewport, regardless of its previous drag position.
+    winEl.style.left = '50%';
+    winEl.style.top = '50%';
+    winEl.style.transform = 'translate(-50%, -50%)';
+  }
+
   function applyAllSavedGeometry() {
-    applySavedPanelGeometry(winEl, 'window');
+    // Preserve a user's chosen window size, but never restore stale screen coords.
+    const windowCfg = savedLayout.window || {};
+    winEl.style.left = '50%';
+    winEl.style.top = '50%';
+    winEl.style.transform = 'translate(-50%, -50%)';
+    if (typeof windowCfg.width === 'number') winEl.style.width = `${windowCfg.width}px`;
+    else winEl.style.width = '';
+    if (typeof windowCfg.height === 'number') winEl.style.height = `${windowCfg.height}px`;
+    else winEl.style.height = '';
+
     root.querySelectorAll('.sl-panel[data-panel-id]').forEach((panel) => {
       applySavedPanelGeometry(panel, panel.dataset.panelId);
     });
@@ -493,6 +679,7 @@ export function initInventoryGearUI({
       <button
         type="button"
         class="sl-equip-slot ${item ? 'is-equipped' : 'is-empty'}"
+        ${item ? 'draggable="true"' : ''}
         data-equip-slot="${escapeHtml(slot)}"
         data-item-id="${item ? escapeHtml(item.id) : ''}"
         title="${escapeHtml(label)}${item ? ': ' + escapeHtml(item.name) + ' (click to unequip)' : ' (empty)'}"
@@ -539,6 +726,7 @@ export function initInventoryGearUI({
             draggable="true"
             data-inv-item-id="${escapeHtml(item.id)}"
           >
+            <canvas class="sl-item-preview" width="112" height="92" data-preview-url="${escapeHtml(item.glb_url || '')}" data-preview-kind="${escapeHtml(item.slot || 'gear')}" aria-hidden="true"></canvas>
             <span class="sl-cell-name">${escapeHtml(item.name)}</span>
             <span class="sl-cell-slot">${escapeHtml(item.slot || 'gear')}</span>
           </button>
@@ -549,12 +737,16 @@ export function initInventoryGearUI({
     }
 
     invGridEl.innerHTML = cells.join('');
+    invGridEl.querySelectorAll('canvas.sl-item-preview').forEach((canvas) => {
+      renderModelPreview(canvas, canvas.dataset.previewUrl || '', canvas.dataset.previewKind || 'gear');
+    });
   }
 
   function renderAll() {
     renderStats();
     renderEquipment();
     renderInventoryGrid();
+    refreshAvatarPreview();
   }
 
   // Click / drag interactions on Equipment & Inventory
@@ -566,6 +758,9 @@ export function initInventoryGearUI({
       } else if (actionBtn.dataset.action === 'reset-layout') {
         savedLayout = {};
         persistLayout();
+        winEl.style.width = '';
+        winEl.style.height = '';
+        centerInventoryWindow();
         root.querySelectorAll('.sl-panel[data-panel-id]').forEach((panel) => {
           panel.style.position = '';
           panel.style.flex = '';
@@ -600,16 +795,20 @@ export function initInventoryGearUI({
   // HTML5 drag-and-drop from inventory cell onto equipment slot
   root.addEventListener('dragstart', (e) => {
     const cell = e.target.closest('[data-inv-item-id]');
-    if (!cell) return;
-    e.dataTransfer.setData('text/plain', cell.dataset.invItemId);
+    const equippedSlot = e.target.closest('[data-equip-slot][data-item-id]');
+    const itemId = cell?.dataset.invItemId || equippedSlot?.dataset.itemId;
+    if (!itemId) { e.preventDefault(); return; }
+    e.dataTransfer.setData('text/plain', itemId);
+    e.dataTransfer.setData('application/x-swarmlord-source', cell ? 'inventory' : 'equipment');
     e.dataTransfer.effectAllowed = 'move';
   });
 
   root.addEventListener('dragover', (e) => {
     const slotEl = e.target.closest('[data-equip-slot]');
-    if (slotEl) {
+    const grid = e.target.closest('[data-role="inventory-grid"]');
+    if (slotEl || grid) {
       e.preventDefault();
-      slotEl.classList.add('is-drag-over');
+      slotEl?.classList.add('is-drag-over');
     }
   });
 
@@ -622,13 +821,22 @@ export function initInventoryGearUI({
 
   root.addEventListener('drop', (e) => {
     const slotEl = e.target.closest('[data-equip-slot]');
-    if (!slotEl) return;
+    const grid = e.target.closest('[data-role="inventory-grid"]');
+    const itemId = e.dataTransfer.getData('text/plain');
+    if (grid && itemId) {
+      e.preventDefault();
+      const source = e.dataTransfer.getData('application/x-swarmlord-source');
+      if (source === 'equipment') {
+        const slot = DEFAULT_SLOTS.find(key => equipped[key] === itemId);
+        if (slot) unequipSlot(slot);
+      }
+      return;
+    }
+    if (!slotEl || !itemId) return;
     e.preventDefault();
     slotEl.classList.remove('is-drag-over');
-    const itemId = e.dataTransfer.getData('text/plain');
-    if (itemId) {
-      equipItem(itemId);
-    }
+    const item = catalogMap.get(itemId);
+    if (item && item.slot === slotEl.dataset.equipSlot) equipItem(itemId);
   });
 
   // Item hover tooltips
@@ -651,6 +859,7 @@ export function initInventoryGearUI({
     root.hidden = !isOpen;
     hideTooltip();
     if (isOpen) {
+      centerInventoryWindow();
       bringToFront(winEl);
       renderAll();
     }

@@ -414,3 +414,213 @@
   color: #cbd5e1;
   margin-top: 5px;
 }
+/* Borderless inventory presentation */
+.sl-inv-window,
+.sl-panel,
+.sl-panel-header,
+.sl-equip-center,
+.sl-equip-active-list,
+.sl-stat-group-title,
+.sl-stat-row,
+.sl-equip-slot,
+.sl-inv-cell,
+.sl-tab {
+  border: 0 !important;
+  outline: 0;
+}
+
+.sl-inv-window { border-radius: 10px; }
+.sl-panel { background: rgba(25, 23, 34, 0.72); }
+.sl-panel-header { background: transparent; }
+.sl-panel-body { scrollbar-color: rgba(148, 163, 184, .45) transparent; }
+.sl-stat-group-title { padding-bottom: 5px; }
+.sl-stat-row { border-bottom: 0; }
+.sl-equip-slot { background: rgba(15, 13, 22, .46); border-radius: 7px; }
+.sl-equip-slot.is-equipped { background: rgba(234, 179, 8, .10); box-shadow: inset 0 0 0 1px rgba(234, 179, 8, .5); }
+.sl-equip-center { background: radial-gradient(ellipse at center, rgba(56,189,248,.10), rgba(15,13,22,.25) 72%); padding: 4px; }
+.sl-equip-active-list { background: rgba(15,13,22,.55); }
+.sl-tab { background: rgba(15,13,22,.45); border-radius: 5px; }
+.sl-tab.is-active { background: rgba(59,89,120,.8); box-shadow: inset 0 -2px #7dd3fc; }
+.sl-inv-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 7px; }
+.sl-inv-cell { min-width: 0; aspect-ratio: 1 / 1.12; background: rgba(15,13,22,.28); border-radius: 7px; transition: background .15s ease, transform .15s ease; }
+.sl-inv-cell.has-item { background: rgba(40,36,52,.62); }
+.sl-inv-cell.has-item:hover { background: rgba(65,57,83,.78); transform: translateY(-2px); }
+.sl-item-preview { display: block; width: 100%; max-width: 112px; height: 76px; object-fit: contain; pointer-events: none; }
+.sl-avatar-preview { display: block; width: min(100%, 220px); height: min(42vh, 300px); margin: -4px auto 4px; }
+.sl-avatar-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
+.sl-avatar-name { margin-top: 0; }
+.sl-cell-name { max-width: 100%; overflow-wrap: anywhere; }
+.sl-resize-handle { opacity: .35; }
+.sl-inv-topbar { border-bottom: 0 !important; }
+
+/* Reliable drag/drop affordances for inventory and equipped items. */
+.sl-inv-cell[draggable="true"],
+.sl-equip-slot[draggable="true"] { cursor: grab; -webkit-user-drag: element; }
+.sl-inv-cell[draggable="true"]:active,
+.sl-equip-slot[draggable="true"]:active { cursor: grabbing; }
+.sl-equip-slot.is-drag-over { outline: 2px solid rgba(96, 165, 250, .95); background: rgba(59, 130, 246, .18); }
+.sl-inv-grid { min-height: 100%; }
+.sl-avatar-preview { background: transparent; }
+
+
+/* Stable Inventory & Gear rebuild (layout v2) */
+#sl-inv-gear-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 25000 !important;
+  pointer-events: none !important;
+  isolation: isolate;
+}
+#sl-inv-gear-overlay[hidden] { display:none !important; }
+#sl-inv-gear-overlay .sl-inv-window {
+  position: fixed !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(1180px, calc(100vw - 32px)) !important;
+  height: min(760px, calc(100vh - 32px)) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: calc(100vh - 16px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
+  background: #191722 !important;
+  border: 1px solid rgba(151,140,177,.22) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 24px 80px rgba(0,0,0,.58) !important;
+}
+#sl-inv-gear-overlay .sl-inv-topbar {
+  flex: 0 0 48px !important;
+  min-height: 48px !important;
+  cursor: default !important;
+  padding: 8px 14px !important;
+  border: 0 !important;
+}
+#sl-inv-gear-overlay .sl-inv-columns {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: grid !important;
+  grid-template-columns: minmax(205px,.85fr) minmax(330px,1.15fr) minmax(300px,1.1fr) !important;
+  gap: 12px !important;
+  padding: 12px !important;
+  overflow: hidden !important;
+}
+#sl-inv-gear-overlay .sl-panel {
+  position: relative !important;
+  inset: auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex: initial !important;
+  transform: none !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: rgba(30,28,40,.55) !important;
+  box-shadow: none !important;
+}
+#sl-inv-gear-overlay .sl-panel-header {
+  min-height: 38px !important;
+  flex: 0 0 38px !important;
+  cursor: default !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 6px 8px !important;
+}
+#sl-inv-gear-overlay .sl-panel-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  padding: 10px !important;
+}
+#sl-inv-gear-overlay .sl-equip-layout {
+  display: grid !important;
+  grid-template-columns: minmax(76px,.72fr) minmax(130px,1.4fr) minmax(76px,.72fr) !important;
+  gap: 8px !important;
+  align-items: stretch !important;
+  height: 100% !important;
+}
+#sl-inv-gear-overlay .sl-equip-center {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: radial-gradient(ellipse at center,rgba(66,58,83,.24),rgba(15,13,22,.18)) !important;
+}
+#sl-inv-gear-overlay .sl-avatar-badge {
+  width: 100% !important;
+  max-width: 250px !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  position: relative !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
+}
+#sl-inv-gear-overlay canvas.sl-avatar-preview {
+  display: block !important;
+  width: min(100%,220px) !important;
+  height: min(42vh,300px) !important;
+  min-height: 170px !important;
+  object-fit: contain !important;
+  background: transparent !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+#sl-inv-gear-overlay .sl-equip-col { min-width:0 !important; }
+#sl-inv-gear-overlay .sl-equip-slot {
+  width:100% !important;
+  min-width:0 !important;
+  min-height:72px !important;
+  border:0 !important;
+  border-radius:8px !important;
+  background:rgba(13,12,19,.42) !important;
+  cursor:pointer !important;
+}
+#sl-inv-gear-overlay .sl-equip-slot.is-equipped { background:rgba(70,58,35,.42) !important; }
+#sl-inv-gear-overlay .sl-inv-grid {
+  display:grid !important;
+  grid-template-columns:repeat(auto-fill,minmax(88px,1fr)) !important;
+  gap:9px !important;
+  align-content:start !important;
+  min-height:100% !important;
+}
+#sl-inv-gear-overlay .sl-inv-cell {
+  min-width:0 !important;
+  aspect-ratio:1 / 1.12 !important;
+  border:0 !important;
+  border-radius:8px !important;
+  background:rgba(45,41,57,.5) !important;
+  cursor:pointer !important;
+  overflow:hidden !important;
+}
+#sl-inv-gear-overlay .sl-inv-cell.has-item { background:rgba(53,48,67,.72) !important; }
+#sl-inv-gear-overlay .sl-item-preview {
+  display:block !important;
+  width:100% !important;
+  height:72px !important;
+  background:transparent !important;
+  pointer-events:none !important;
+}
+#sl-inv-gear-overlay .sl-tooltip { z-index:25010 !important; }
+@media (max-width: 900px) {
+  #sl-inv-gear-overlay .sl-inv-window { width:calc(100vw - 16px) !important; height:calc(100vh - 16px) !important; }
+  #sl-inv-gear-overlay .sl-inv-columns { grid-template-columns:minmax(150px,.8fr) minmax(250px,1.2fr) !important; overflow:auto !important; }
+  #sl-inv-gear-overlay .sl-panel-inventory { grid-column:1 / -1 !important; min-height:230px !important; }
+}
+@media (max-width: 620px) {
+  #sl-inv-gear-overlay .sl-inv-columns { display:flex !important; flex-direction:column !important; overflow:auto !important; }
+  #sl-inv-gear-overlay .sl-panel { min-height:220px !important; flex:none !important; }
+  #sl-inv-gear-overlay .sl-panel-equipment { min-height:390px !important; }
+}
