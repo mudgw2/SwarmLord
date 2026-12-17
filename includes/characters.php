@@ -114,7 +114,7 @@ function swarmlord_hydrate_character(array $c): array
     $c['xp'] = max(0, (int)($c['xp'] ?? 0));
     $c['morality'] = $morality;
     $c['world_seed'] = (int)($c['world_seed'] ?? 0);
-    $c['zone'] = mb_substr(trim((string)($c['zone'] ?? 'Ashen Hollow')) ?: 'Ashen Hollow', 0, 48);
+    $c['zone'] = swarmlord_mb_substr(trim((string)($c['zone'] ?? 'Ashen Hollow')) ?: 'Ashen Hollow', 0, 48);
     $c['pos_x'] = is_numeric($c['pos_x'] ?? null) ? (float)$c['pos_x'] : 0.0;
     $c['pos_y'] = is_numeric($c['pos_y'] ?? null) ? (float)$c['pos_y'] : 0.0;
     $c['pos_z'] = is_numeric($c['pos_z'] ?? null) ? (float)$c['pos_z'] : 0.0;
@@ -147,7 +147,7 @@ function swarmlord_hydrate_character(array $c): array
     $c['swarm_cap'] = max($c['starting_minions'], (int)($c['swarm_cap'] ?? $defaults['swarm_cap']));
     $c['starting_minion'] = [
         'id' => trim((string)($minionIn['id'] ?? 'minion_1')) ?: 'minion_1',
-        'name' => mb_substr(trim((string)($minionIn['name'] ?? 'First Thrall')) ?: 'First Thrall', 0, 32),
+        'name' => swarmlord_mb_substr(trim((string)($minionIn['name'] ?? 'First Thrall')) ?: 'First Thrall', 0, 32),
         'role' => trim((string)($minionIn['role'] ?? 'starter')) ?: 'starter',
         'max_hp' => $minionHp,
         'damage' => $minionDamage,
@@ -224,7 +224,7 @@ function create_character_for_account(
         $newChar = swarmlord_hydrate_character([
             'id' => 'char_' . bin2hex(random_bytes(5)),
             'account_id' => $accountId,
-            'name' => mb_substr($name, 0, 32),
+            'name' => swarmlord_mb_substr($name, 0, 32),
             'archetype' => $payload['archetype'],
             'level' => 1,
             'xp' => 0,
@@ -276,7 +276,7 @@ function update_character_customization(
                 $hydrated = swarmlord_hydrate_character($c);
 
                 if (isset($updates['name']) && trim((string)$updates['name']) !== '') {
-                    $hydrated['name'] = mb_substr(trim((string)$updates['name']), 0, 32);
+                    $hydrated['name'] = swarmlord_mb_substr(trim((string)$updates['name']), 0, 32);
                 }
                 if (isset($updates['archetype'])) {
                     $hydrated['archetype'] = (string)$updates['archetype'];
@@ -294,17 +294,17 @@ function update_character_customization(
                     foreach (['head', 'torso', 'legs', 'weapon'] as $slot) {
                         if (isset($updates['gear'][$slot])) {
                             $val = trim((string)$updates['gear'][$slot]);
-                            $hydrated['gear'][$slot] = $val !== '' ? mb_substr($val, 0, 40) : 'none';
+                            $hydrated['gear'][$slot] = $val !== '' ? swarmlord_mb_substr($val, 0, 40) : 'none';
                         }
                     }
                 }
                 if (is_array($updates['starting_minion'] ?? null)) {
                     $sm = $updates['starting_minion'];
                     if (isset($sm['name']) && trim((string)$sm['name']) !== '') {
-                        $hydrated['starting_minion']['name'] = mb_substr(trim((string)$sm['name']), 0, 32);
+                        $hydrated['starting_minion']['name'] = swarmlord_mb_substr(trim((string)$sm['name']), 0, 32);
                     }
                     if (isset($sm['role']) && trim((string)$sm['role']) !== '') {
-                        $hydrated['starting_minion']['role'] = mb_substr(trim((string)$sm['role']), 0, 24);
+                        $hydrated['starting_minion']['role'] = swarmlord_mb_substr(trim((string)$sm['role']), 0, 24);
                     }
                     if (isset($sm['max_hp']) && is_numeric($sm['max_hp'])) {
                         $hpVal = max(1, min(9999, (int)$sm['max_hp']));
@@ -366,7 +366,7 @@ function update_character_position(
                 $c['pos_x'] = round($x, 2);
                 $c['pos_y'] = round($y, 2);
                 $c['pos_z'] = round($z, 2);
-                $c['zone'] = mb_substr(trim($zone) ?: (string)($c['zone'] ?? 'Ashen Hollow'), 0, 48);
+                $c['zone'] = swarmlord_mb_substr(trim($zone) ?: (string)($c['zone'] ?? 'Ashen Hollow'), 0, 48);
                 $updated = true;
                 break;
             }

@@ -1,0 +1,7 @@
+Options -Indexes
+<FilesMatch "(?i)\.(json|log|zip|sql|bak|tmp|ini|env)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "(?i)^(\.htaccess|\.htpasswd)$">
+    Require all denied
+</FilesMatch>

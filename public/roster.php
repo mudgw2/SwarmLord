@@ -12,8 +12,12 @@ try {
     require_once __DIR__ . '/../config/config.php';
     require_once __DIR__ . '/../includes/auth.php';
     require_once __DIR__ . '/../includes/characters.php';
-    if (is_file(__DIR__ . '/../includes/objects.php')) {
-        require_once __DIR__ . '/../includes/objects.php';
+    require_once __DIR__ . '/../includes/object_catalog.php';
+    // Object catalog is read directly from data/objects.json below.
+    // includes/objects.php is a legacy admin page controller, not a library;
+    // including it here rendered the admin UI inside the roster response.
+    if (is_file(__DIR__ . '/../includes/layout.php')) {
+        require_once __DIR__ . '/../includes/layout.php';
     }
 
     if (!function_exists('ensure_data_store')) {
@@ -24,6 +28,7 @@ try {
     $user = require_login();
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        swarmlord_require_csrf();
         $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'create_character' && function_exists('create_character_for_account')) {
@@ -99,7 +104,11 @@ try {
     }
     $error = 'Roster error logged: ' . $e->getMessage();
 }
-?>
+
+if (function_exists('render_header')) {
+    render_header('Character Roster', 'roster', '');
+} else {
+    ?>
 <!doctype html>
 <html lang="en" data-bs-theme="dark">
 <head>
@@ -107,13 +116,25 @@ try {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — Character Roster</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="bg-dark text-light p-3 p-md-4">
+    <?php
+}
+?>
   <style>
     body { min-height: 100vh; background: #0d1118; }
     #preview-canvas { width: 100%; height: 420px; border-radius: 0.5rem; background: #141b26; display: block; }
     .char-item.active { border-color: #ffc107 !important; background: rgba(255, 193, 7, 0.12) !important; }
   </style>
-</head>
-<body class="p-3 p-md-4">
+
   <div class="container-fluid" style="max-width: 1280px;">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <div>
@@ -125,6 +146,7 @@ try {
       <div class="d-flex gap-2">
         <a href="index.php" class="btn btn-outline-secondary btn-sm">Account / Entry</a>
         <form method="post" class="d-inline">
+<?= swarmlord_csrf_field() ?>
           <input type="hidden" name="action" value="logout">
           <button type="submit" class="btn btn-outline-danger btn-sm">Log Out</button>
         </form>
@@ -151,6 +173,7 @@ try {
               </div>
               <div class="d-flex flex-wrap gap-2">
                 <form method="post" id="edit-character-form" class="d-inline">
+<?= swarmlord_csrf_field() ?>
                   <input type="hidden" name="action" value="edit_character">
                   <input type="hidden" name="character_id" id="edit-character-id" value="<?= h($selectedId) ?>">
                   <button type="submit" class="btn btn-outline-info fw-semibold px-3" id="edit-character-btn" <?= empty($chars) ? 'disabled' : '' ?>>
@@ -158,6 +181,7 @@ try {
                   </button>
                 </form>
                 <form method="post" id="enter-world-form" class="d-inline">
+<?= swarmlord_csrf_field() ?>
                   <input type="hidden" name="action" value="enter_world">
                   <input type="hidden" name="character_id" id="enter-character-id" value="<?= h($selectedId) ?>">
                   <button type="submit" class="btn btn-warning fw-bold text-dark px-4" id="enter-world-btn" <?= empty($chars) ? 'disabled' : '' ?>>
@@ -201,6 +225,7 @@ try {
           <div class="card-header fw-semibold">Create New Character</div>
           <div class="card-body">
             <form method="post">
+<?= swarmlord_csrf_field() ?>
               <input type="hidden" name="action" value="create_character">
               <div class="mb-2">
                 <label class="form-label small">Name</label>
@@ -287,14 +312,10 @@ try {
       }
     })();
   </script>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
-  <script type="module" src="assets/js/preview3d.js"></script>
-</body>
-</html>
+  <script type="module" src="./assets/js/preview3d.js"></script>
+<?php
+if (function_exists('render_footer')) {
+    render_footer();
+} else {
+    echo '</body></html>';
+}

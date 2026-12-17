@@ -6,59 +6,29 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 const gltfCache = new Map();
 const loader = new GLTFLoader();
 
-/**
- * Frozen baseline configuration for procedural gear.
- * Keep these dimensions and offsets stable so procedural gear never drifts or resizes unexpectedly.
- */
-export const GEAR_BASELINE = Object.freeze({
-  enableProceduralFallback: true,
-  head: Object.freeze({
-    pos: Object.freeze([0, 0.03, 0.01]),
-    rot: Object.freeze([0, 0, 0]),
-    scale: 1.0,
-    capRadius: 0.11,
-    crestSize: Object.freeze([0.024, 0.07, 0.14]),
-    crestPos: Object.freeze([0, 0.11, 0]),
-  }),
-  torso: Object.freeze({
-    pos: Object.freeze([0, 0.02, 0]),
-    rot: Object.freeze([0, 0, 0]),
-    scale: 1.0,
-    chestSize: Object.freeze([0.24, 0.22, 0.15]),
-    accentSize: Object.freeze([0.25, 0.035, 0.16]),
-    accentPos: Object.freeze([0, -0.08, 0]),
-  }),
-  legs: Object.freeze({
-    thighTopRadius: 0.068,
-    thighBotRadius: 0.055,
-    shinTopRadius: 0.054,
-    shinBotRadius: 0.043,
-    kneeBandSize: Object.freeze([0.1, 0.022, 0.1]),
-  }),
-  weapon: Object.freeze({
-    pos: Object.freeze([0.01, 0.02, 0.075]),
-    rot: Object.freeze([Math.PI * 0.32, 0.15, 0]),
-    scale: 1.0,
-    gripLength: 0.12,
-    gripRadius: 0.015,
-    bladeRadius: 0.028,
-    bladeLength: 0.42,
-  }),
-});
+// Set to false once your .glb gear assets are in place if you want strict GLB-only mode
+export const USE_FALLBACK_GEAR_WHEN_NO_GLB = true;
 
 /**
- * Register external .glb overrides here by itemId or slot name.
- * When a valid glbUrl is present, it replaces the procedural baseline for that item/slot.
+ * Map item IDs (or slot defaults) to external .glb paths and local fit overrides.
+ * Example:
+ * 'helm_iron': {
+ *   glbUrl: './assets/models/gear/helm_iron.glb',
+ *   pos: [0, 0.05, 0],
+ *   rot: [0, 0, 0],
+ *   scale: 1.0,
+ *   targetHeight: 0.24,
+ * }
  */
 export const GEAR_GLB_CATALOG = {
-  // Add .glb gear entries here as files become available
+  // Add external .glb entries here or supply glb_url via data/objects.json
 };
 
 function loadGearGlbCached(url) {
   if (!url) return Promise.resolve(null);
   if (!gltfCache.has(url)) {
     const promise = loader.loadAsync(url).catch((err) => {
-      console.warn(`[avatarGear] Failed to load GLB "${url}", using baseline:`, err);
+      console.warn(`[avatarGear] Failed to load GLB "${url}":`, err);
       return null;
     });
     gltfCache.set(url, promise);
@@ -119,12 +89,53 @@ export function clearPreviousGear(avatarInst) {
   }
 }
 
+function findObjectCatalogRecord(cleanId, lowerId, charCfg) {
+  const sources = [
+    charCfg?.objectsCatalog,
+    charCfg?.objects_catalog,
+    charCfg?.objects,
+    typeof window !== 'undefined' ? window.SWARMLORD_OBJECTS_CATALOG : null,
+  ];
+
+  for (const src of sources) {
+    if (!src) continue;
+    if (Array.isArray(src)) {
+      const hit = src.find((row) => {
+        if (!row || typeof row !== 'object') return false;
+        const rid = String(row.id || '').trim();
+        const rkey = String(row.model_key || '').trim();
+        return (
+          rid === cleanId ||
+          rid.toLowerCase() === lowerId ||
+          rkey === cleanId ||
+          rkey.toLowerCase() === lowerId
+        );
+      });
+      if (hit) return hit;
+    } else if (typeof src === 'object') {
+      if (src[cleanId]) return src[cleanId];
+      if (src[lowerId]) return src[lowerId];
+    }
+  }
+  return null;
+}
+
+function extractUrl(entry) {
+  if (!entry) return '';
+  if (typeof entry === 'string') return entry.trim();
+  if (typeof entry === 'object') {
+    return String(entry.glbUrl || entry.glb_url || entry.url || '').trim();
+  }
+  return '';
+}
+
 function resolveGearSpec(slot, itemId, charCfg) {
   const cleanId = String(itemId || '').trim();
   const lowerId = cleanId.toLowerCase();
   if (!cleanId || lowerId === 'none') return null;
 
   const catalogEntry = GEAR_GLB_CATALOG[cleanId] || GEAR_GLB_CATALOG[lowerId] || null;
+  const objRecord = findObjectCatalogRecord(cleanId, lowerId, charCfg);
   const customGlbMap = charCfg?.gear_models || charCfg?.gearGlb || null;
   const customEntry =
     customGlbMap && typeof customGlbMap === 'object'
@@ -132,22 +143,34 @@ function resolveGearSpec(slot, itemId, charCfg) {
       : null;
 
   const glbUrl =
-    (typeof customEntry === 'string' ? customEntry : customEntry?.glbUrl) ||
-    catalogEntry?.glbUrl ||
+    extractUrl(customEntry) ||
+    extractUrl(catalogEntry) ||
+    extractUrl(objRecord) ||
     null;
 
+  const normalizedCustom =
+    typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
+  const normalizedObj =
+    typeof objRecord === 'object' && objRecord !== null
+      ? {
+          modelKey: objRecord.model_key || objRecord.modelKey || cleanId,
+          coatHex: objRecord.coat_hex || objRecord.coatHex || null,
+          accentHex: objRecord.accent_hex || objRecord.accentHex || null,
+        }
+      : {};
+
   return {
-    slot,
     itemId: cleanId,
     lowerId,
-    glbUrl,
+    glbUrl: glbUrl || null,
     pos: [0, 0, 0],
     rot: [0, 0, 0],
     scale: 1.0,
     centerBounds: true,
     targetHeight: null,
+    ...normalizedObj,
     ...(catalogEntry || {}),
-    ...(typeof customEntry === 'object' && customEntry !== null ? customEntry : {}),
+    ...normalizedCustom,
   };
 }
 
@@ -208,77 +231,51 @@ async function buildGlbGearNode(spec, { castShadow = true, receiveShadow = false
   return pivot;
 }
 
-function makeBaselineMaterials(coatColor, accentColor) {
+function makeFallbackMaterials(coatColor, accentColor) {
   const coatMat = new THREE.MeshStandardMaterial({
     color: coatColor,
-    roughness: 0.6,
-    metalness: 0.15,
+    roughness: 0.65,
+    metalness: 0.12,
     flatShading: true,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: accentColor,
-    roughness: 0.38,
-    metalness: 0.35,
+    roughness: 0.4,
+    metalness: 0.3,
     flatShading: true,
   });
   return { coatMat, accentMat };
 }
 
-function createBaselineSlotMesh(slot, coatColor, accentColor) {
-  if (!GEAR_BASELINE.enableProceduralFallback) return null;
+function createFallbackSlotMesh(slot, itemId, coatColor, accentColor) {
+  if (!USE_FALLBACK_GEAR_WHEN_NO_GLB) return null;
+  const id = String(itemId || '').toLowerCase().trim();
+  if (!id || id === 'none') return null;
 
-  const { coatMat, accentMat } = makeBaselineMaterials(coatColor, accentColor);
+  const { coatMat, accentMat } = makeFallbackMaterials(coatColor, accentColor);
   const group = new THREE.Group();
 
   if (slot === 'head') {
-    const cfg = GEAR_BASELINE.head;
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(cfg.capRadius, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.65),
-      coatMat
-    );
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(...cfg.crestSize), accentMat);
-    crest.position.set(...cfg.crestPos);
-    group.add(cap, crest);
-
-    group.position.set(...cfg.pos);
-    group.rotation.set(...cfg.rot);
-    group.scale.setScalar(cfg.scale);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.075, 0.14), accentMat);
+    crest.position.set(0, 0.14, 0);
+    group.add(crest);
   } else if (slot === 'torso') {
-    const cfg = GEAR_BASELINE.torso;
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(...cfg.chestSize), coatMat);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(...cfg.accentSize), accentMat);
-    trim.position.set(...cfg.accentPos);
-    group.add(chest, trim);
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.03), coatMat);
+    cape.position.set(0, -0.14, -0.13);
+    cape.rotation.x = 0.14;
+    group.add(cape);
 
-    group.position.set(...cfg.pos);
-    group.rotation.set(...cfg.rot);
-    group.scale.setScalar(cfg.scale);
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), accentMat);
+    clasp.position.set(0, 0.06, -0.12);
+    group.add(clasp);
   } else if (slot === 'weapon') {
-    const cfg = GEAR_BASELINE.weapon;
-    const gripGroup = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.9, 6), coatMat);
+    shaft.position.set(0, 0.25, 0);
+    group.add(shaft);
 
-    const shaftLength = cfg.gripLength + cfg.bladeLength * 0.45;
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(cfg.gripRadius, cfg.gripRadius, shaftLength, 6),
-      coatMat
-    );
-    shaft.position.set(0, shaftLength * 0.5 - cfg.gripLength * 0.25, 0);
-
-    const blade = new THREE.Mesh(
-      new THREE.ConeGeometry(cfg.bladeRadius, cfg.bladeLength, 4),
-      accentMat
-    );
-    blade.scale.set(1.0, 1.0, 0.35);
-    blade.position.set(0, cfg.gripLength * 0.75 + cfg.bladeLength * 0.5, 0);
-
-    gripGroup.add(shaft, blade);
-    gripGroup.rotation.set(...cfg.rot);
-    group.add(gripGroup);
-
-    group.position.set(...cfg.pos);
-    group.scale.setScalar(cfg.scale);
-  } else {
-    return null;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4), accentMat);
+    tip.position.set(0, 0.75, 0);
+    group.add(tip);
   }
 
   group.traverse((child) => {
@@ -291,7 +288,7 @@ function createBaselineSlotMesh(slot, coatColor, accentColor) {
   return group;
 }
 
-function createBoneSpanSegment(startBone, endBone, radiusTop, radiusBot, material, name) {
+function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
   if (!startBone || !endBone) return null;
   startBone.updateWorldMatrix(true, false);
   endBone.updateWorldMatrix(true, false);
@@ -341,10 +338,9 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
     return;
   }
 
-  if (!GEAR_BASELINE.enableProceduralFallback) return;
+  if (!USE_FALLBACK_GEAR_WHEN_NO_GLB) return;
 
-  const { coatMat, accentMat } = makeBaselineMaterials(coatColor, accentColor);
-  const legCfg = GEAR_BASELINE.legs;
+  const { coatMat, accentMat } = makeFallbackMaterials(coatColor, accentColor);
   const sides = [
     {
       side: 'l',
@@ -362,28 +358,24 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
 
   for (const s of sides) {
     if (s.thigh && s.calf) {
-      createBoneSpanSegment(
+      createBoneSpanSleeve(
         s.thigh,
         s.calf,
-        legCfg.thighTopRadius,
-        legCfg.thighBotRadius,
+        0.072,
+        0.056,
         coatMat,
         `swarmlord_trouser_thigh_${s.side}`
       );
     }
     if (s.calf && s.foot) {
-      createBoneSpanSegment(
+      createBoneSpanSleeve(
         s.calf,
         s.foot,
-        legCfg.shinTopRadius,
-        legCfg.shinBotRadius,
+        0.055,
+        0.044,
         accentMat,
         `swarmlord_trouser_shin_${s.side}`
       );
-
-      const kneeBand = new THREE.Mesh(new THREE.BoxGeometry(...legCfg.kneeBandSize), accentMat);
-      kneeBand.name = `swarmlord_trouser_trim_${s.side}`;
-      s.calf.add(kneeBand);
     }
   }
 }
@@ -448,7 +440,7 @@ export async function attachPlayerGear(avatarInst, charCfg) {
       mesh = await buildGlbGearNode(gearSpec, { castShadow: true, receiveShadow: false });
     }
     if (!mesh) {
-      mesh = createBaselineSlotMesh(spec.slot, coatColor, accentColor);
+      mesh = createFallbackSlotMesh(spec.slot, gearSpec.itemId, coatColor, accentColor);
     }
     if (tokenRef.cancelled || !mesh) continue;
 
@@ -458,15 +450,6 @@ export async function attachPlayerGear(avatarInst, charCfg) {
     } else {
       mesh.position.set(...spec.fallbackPos);
       gearContainer.add(mesh);
-    }
-
-    if (spec.slot === 'weapon') {
-      console.info('[avatarGear] weapon attached:', {
-        boneName: spec.bone?.name || 'FALLBACK_ROOT',
-        pos: mesh.position.toArray(),
-        baselineWeaponPos: GEAR_BASELINE.weapon.pos,
-        baselineWeaponRot: GEAR_BASELINE.weapon.rot,
-      });
     }
   }
 }

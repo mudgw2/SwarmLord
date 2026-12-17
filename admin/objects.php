@@ -1,118 +1,33 @@
 <?php
 declare(strict_types=1);
 
-$__swarmlordRoot = null;
-foreach ([dirname(__DIR__), dirname(__DIR__, 2), '/var/www/html/swarmlord'] as $candidate) {
-    if (is_string($candidate) && $candidate !== '' && is_file($candidate . '/config/config.php')) {
-        $__swarmlordRoot = $candidate;
-        break;
-    }
-}
-if ($__swarmlordRoot === null) {
-    $__swarmlordRoot = dirname(__DIR__);
-}
+/**
+ * File: admin/objects.php
+ * Admin UI for managing objects/gear and previewing items in 3D.
+ */
 
-$__logFile = $__swarmlordRoot . '/data/swarmlord_error.log';
-$__logError = static function (string $context, Throwable $e) use ($__logFile): void {
-    $line = '[' . date('c') . '] [' . $context . '] ' . $e->getMessage()
-        . ' in ' . $e->getFile() . ':' . $e->getLine() . PHP_EOL;
-    $dir = dirname($__logFile);
-    if (!is_dir($dir)) {
-        @mkdir($dir, 0775, true);
-    }
-    if (is_dir($dir) && is_writable($dir)) {
-        @file_put_contents($__logFile, $line, FILE_APPEND | LOCK_EX);
-    }
-    @error_log(trim($line));
-};
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/layout.php';
+require_once __DIR__ . '/../includes/object_catalog.php';
 
-set_exception_handler(static function (Throwable $e) use ($__logError): void {
-    $__logError('uncaught_exception', $e);
-    if (!headers_sent()) {
-        http_response_code(500);
-    }
-    echo '<pre style="background:#111;color:#f87171;padding:16px;font-family:monospace;">'
-        . htmlspecialchars($e->getMessage() . ' (' . $e->getFile() . ':' . $e->getLine() . ')', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-        . '</pre>';
-});
+$admin = require_admin_login();
+$msg = '';
+$err = '';
 
-try {
-    require_once $__swarmlordRoot . '/config/config.php';
-    if (is_file($__swarmlordRoot . '/includes/auth.php')) {
-        require_once $__swarmlordRoot . '/includes/auth.php';
-    }
-    if (is_file($__swarmlordRoot . '/includes/characters.php')) {
-        require_once $__swarmlordRoot . '/includes/characters.php';
-    }
-    if (is_file($__swarmlordRoot . '/includes/layout.php')) {
-        require_once $__swarmlordRoot . '/includes/layout.php';
-    }
-    if (is_file($__swarmlordRoot . '/includes/objects.php')) {
-        require_once $__swarmlordRoot . '/includes/objects.php';
-    }
+$objects = swarmlord_load_objects();
 
-    if (!function_exists('require_admin')) {
-        function require_admin(): array
-        {
-            if (session_status() !== PHP_SESSION_ACTIVE) {
-                @session_start();
-            }
-            $user = function_exists('current_user') ? current_user() : ($_SESSION['user'] ?? null);
-            if (!is_array($user) || (($user['role'] ?? '') !== 'admin')) {
-                http_response_code(403);
-                exit('Forbidden');
-            }
-            return $user;
-        }
-    }
-
-    if (!function_exists('h')) {
-        function h(string $v): string
-        {
-            return htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
-    }
-
-    if (!function_exists('render_header')) {
-        function render_header(string $title, string $activeNav = '', string $publicPrefix = '../public/'): void
-        {
-            $p = rtrim($publicPrefix, '/') . '/';
-            echo '<!doctype html><html lang="en" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
-                . h($title)
-                . '</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg border-bottom border-secondary mb-4"><div class="container"><a class="navbar-brand" href="'
-                . h($p)
-                . 'roster.php">Swarmlord</a><div class="d-flex gap-2"><a class="btn btn-sm btn-outline-light" href="'
-                . h($p)
-                . 'roster.php">Roster</a><a class="btn btn-sm btn-outline-light" href="'
-                . h($p)
-                . 'world.php">World</a><a class="btn btn-sm btn-info text-dark" href="index.php">Admin</a></div></div></nav><main class="container pb-5">';
-        }
-    }
-
-    if (!function_exists('render_footer')) {
-        function render_footer(): void
-        {
-            echo '</main><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script></body></html>';
-        }
-    }
-
-    $admin = require_admin();
-    $msg = '';
-    $err = '';
-
-    $objects = function_exists('swarmlord_load_objects')
-        ? swarmlord_load_objects()
-        : (function_exists('get_all_objects') ? get_all_objects() : []);
-
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $action = (string)($_POST['action'] ?? 'save_object');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    swarmlord_require_csrf();
+    try {
+        $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'save_object') {
-            $rawItem = [
+            $item = swarmlord_normalize_object([
                 'id' => (string)($_POST['id'] ?? ''),
                 'name' => (string)($_POST['name'] ?? ''),
                 'slot' => (string)($_POST['slot'] ?? 'weapon'),
                 'model_key' => (string)($_POST['model_key'] ?? ''),
+                'glb_url' => trim((string)($_POST['glb_url'] ?? '')),
                 'coat_hex' => (string)($_POST['coat_hex'] ?? '#3b5978'),
                 'accent_hex' => (string)($_POST['accent_hex'] ?? '#38bdf8'),
                 'stats' => [
@@ -122,33 +37,29 @@ try {
                     'speed' => (float)($_POST['stat_speed'] ?? 0.0),
                     'swarm_cap' => (int)($_POST['stat_swarm_cap'] ?? 0),
                 ],
-            ];
-            $item = function_exists('swarmlord_normalize_object')
-                ? swarmlord_normalize_object($rawItem)
-                : (function_exists('normalize_object_record') ? normalize_object_record($rawItem) : $rawItem);
+            ]);
 
             $found = false;
             foreach ($objects as &$row) {
-                if (($row['id'] ?? '') === ($item['id'] ?? '')) {
+                if (($row['id'] ?? '') === $item['id']) {
                     $row = $item;
                     $found = true;
                     break;
                 }
             }
             unset($row);
+
             if (!$found) {
                 $objects[] = $item;
             }
 
-            if (function_exists('swarmlord_save_objects')) {
-                swarmlord_save_objects($objects);
-            } elseif (function_exists('write_json_atomic') && defined('SWARMLORD_OBJECTS_FILE')) {
-                write_json_atomic(SWARMLORD_OBJECTS_FILE, $objects);
+            if (!swarmlord_save_objects($objects)) {
+                throw new RuntimeException('Failed to write objects catalog.');
             }
 
             $msg = "Saved object {$item['name']} ({$item['id']}).";
             if (function_exists('append_audit_log')) {
-                append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_SAVE_OBJ', "{$item['id']} [{$item['slot']}]");
+                append_audit_log($admin['username'] ?? 'admin', 'ADMIN_SAVE_OBJ', "{$item['id']} [{$item['slot']}]");
             }
         } elseif ($action === 'delete_object') {
             $delId = (string)($_POST['id'] ?? '');
@@ -156,371 +67,507 @@ try {
                 $objects,
                 static fn(array $row): bool => ($row['id'] ?? '') !== $delId
             ));
-            if (function_exists('swarmlord_save_objects')) {
-                swarmlord_save_objects($objects);
-            } elseif (function_exists('write_json_atomic') && defined('SWARMLORD_OBJECTS_FILE')) {
-                write_json_atomic(SWARMLORD_OBJECTS_FILE, $objects);
+
+            if (!swarmlord_save_objects($objects)) {
+                throw new RuntimeException('Failed to write objects catalog after delete.');
             }
+
             $msg = "Deleted object {$delId}.";
             if (function_exists('append_audit_log')) {
-                append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_DEL_OBJ', "Deleted {$delId}");
+                append_audit_log($admin['username'] ?? 'admin', 'ADMIN_DEL_OBJ', "Deleted {$delId}");
             }
         } elseif ($action === 'reset_objects') {
-            $defaults = function_exists('swarmlord_default_objects_admin')
-                ? swarmlord_default_objects_admin()
-                : (function_exists('swarmlord_default_objects') ? swarmlord_default_objects() : []);
-            $objects = array_map(
-                static fn(array $r): array => function_exists('swarmlord_normalize_object') ? swarmlord_normalize_object($r) : $r,
-                $defaults
-            );
-            if (function_exists('swarmlord_save_objects')) {
-                swarmlord_save_objects($objects);
-            } elseif (function_exists('write_json_atomic') && defined('SWARMLORD_OBJECTS_FILE')) {
-                write_json_atomic(SWARMLORD_OBJECTS_FILE, $objects);
+            $objects = array_map('swarmlord_normalize_object', swarmlord_default_objects_admin());
+            if (!swarmlord_save_objects($objects)) {
+                throw new RuntimeException('Failed to reset objects catalog.');
             }
+
             $msg = 'Reset object catalog to defaults.';
             if (function_exists('append_audit_log')) {
-                append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_RESET_OBJ', 'Reset objects catalog');
+                append_audit_log($admin['username'] ?? 'admin', 'ADMIN_RESET_OBJ', 'Reset objects catalog');
             }
         }
+    } catch (Throwable $e) {
+        $err = $e->getMessage();
     }
+}
 
-    $editId = (string)($_GET['edit'] ?? '');
-    $editItem = null;
-    foreach ($objects as $row) {
-        if ((string)($row['id'] ?? '') === $editId) {
-            $editItem = $row;
-            break;
-        }
+$editId = (string)($_GET['edit'] ?? '');
+$editItem = null;
+foreach ($objects as $row) {
+    if (($row['id'] ?? '') === $editId) {
+        $editItem = $row;
+        break;
     }
+}
 
-    $formItem = $editItem ?? [
-        'id' => '',
-        'name' => '',
-        'slot' => 'weapon',
-        'model_key' => 'staff_wood',
-        'coat_hex' => '#3b5978',
-        'accent_hex' => '#38bdf8',
-        'stats' => [
-            'attack' => 0,
-            'defense' => 0,
-            'max_hp' => 0,
-            'speed' => 0.0,
-            'swarm_cap' => 0,
-        ],
-    ];
+$formItem = $editItem ?? [
+    'id' => '',
+    'name' => '',
+    'slot' => 'weapon',
+    'model_key' => 'staff_wood',
+    'glb_url' => '',
+    'coat_hex' => '#3b5978',
+    'accent_hex' => '#38bdf8',
+    'stats' => [
+        'attack' => 0,
+        'defense' => 0,
+        'max_hp' => 0,
+        'speed' => 0.0,
+        'swarm_cap' => 0,
+    ],
+];
 
-    $modelPresets = [
-        'hood_cloth' => 'Head: Cloth Hood',
-        'helm_iron' => 'Head: Iron Helm',
-        'cowl_shadow' => 'Head: Shadow Cowl',
-        'tunic_cloth' => 'Torso: Cloth Tunic',
-        'plate_carapace' => 'Torso: Carapace Plate',
-        'mantle_swarm' => 'Torso: Swarm Mantle',
-        'trousers_cloth' => 'Legs: Cloth Trousers (Bone-Aligned)',
-        'staff_wood' => 'Weapon: Gnarled Staff',
-        'blade_bone' => 'Weapon: Bone Blade',
-    ];
+$modelPresets = [
+    'hood_cloth' => 'Head: Cloth Hood',
+    'helm_iron' => 'Head: Iron Helm',
+    'cowl_shadow' => 'Head: Shadow Cowl',
+    'tunic_cloth' => 'Torso: Cloth Tunic',
+    'plate_carapace' => 'Torso: Carapace Plate',
+    'mantle_swarm' => 'Torso: Swarm Mantle',
+    'trousers_cloth' => 'Legs: Cloth Trousers (Bone-Aligned)',
+    'staff_wood' => 'Weapon: Gnarled Staff',
+    'blade_bone' => 'Weapon: Bone Blade',
+];
 
-    $scriptName = (string)($_SERVER['SCRIPT_NAME'] ?? '/swarmlord/admin/objects.php');
-    $appBase = preg_replace('#/(?:public/)?admin/objects\.php$#', '', $scriptName) ?: '/swarmlord';
-    $publicPrefix = rtrim($appBase, '/') . '/public/';
-    $previewModuleUrl = $publicPrefix . 'assets/js/adminObjectPreview.js';
-    $modelsBaseUrl = rtrim($publicPrefix, '/') . '/assets/models';
+render_header('Objects & Gear — Admin', 'admin', '../public/');
+?>
+<style>
+  .object-row { cursor: pointer; }
+  .object-row.is-selected { background-color: rgba(56, 189, 248, 0.14); }
+  .swatch-dot {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.25);
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  #admin-object-preview-canvas {
+    width: 100%;
+    height: 300px;
+    display: block;
+    border-radius: 8px;
+    background: #0f172a;
+  }
+</style>
 
-    render_header('Objects & Gear — Admin', 'admin', $publicPrefix);
-    ?>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h1 class="h3 mb-1">Objects &amp; Gear Catalog</h1>
+    <div class="text-secondary small">Manage equippable gear, model presets, colors, and stat modifiers.</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="index.php">Admin Home</a>
+    <form method="post" class="d-inline">
+<?= swarmlord_csrf_field() ?>
+      <input type="hidden" name="action" value="reset_objects">
+      <button type="submit" class="btn btn-sm btn-outline-warning">Reset Defaults</button>
+    </form>
+  </div>
+</div>
 
-    <style>
-      .admin-objects-wrap .card {
-        background: #141920;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px;
-        box-shadow: none;
-      }
-      .admin-objects-wrap .card-header {
-        background: transparent;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        color: #e2e8f0;
-        font-weight: 600;
-      }
-      .admin-objects-wrap .form-label {
-        color: #cbd5e1;
-        font-weight: 500;
-        margin-bottom: 0.25rem;
-      }
-      .admin-objects-wrap .form-control,
-      .admin-objects-wrap .form-select {
-        background-color: #0d1117;
-        color: #f1f5f9;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 6px;
-      }
-      .admin-objects-wrap .form-control:focus,
-      .admin-objects-wrap .form-select:focus {
-        background-color: #0d1117;
-        color: #ffffff;
-        border-color: #38bdf8;
-        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
-      }
-      .admin-objects-wrap .form-control-color {
-        height: 34px;
-        padding: 2px;
-        border-radius: 6px;
-      }
-      .admin-objects-wrap .table {
-        --bs-table-bg: transparent;
-        --bs-table-striped-bg: rgba(255, 255, 255, 0.02);
-        --bs-table-hover-bg: rgba(255, 255, 255, 0.05);
-        --bs-table-border-color: rgba(255, 255, 255, 0.07);
-        color: #e2e8f0;
-      }
-      .admin-objects-wrap .table th {
-        color: #f8fafc;
-        font-weight: 600;
-        font-size: 0.85rem;
-        border-bottom-width: 1px;
-      }
-      .admin-objects-wrap .table td {
-        padding-top: 0.65rem;
-        padding-bottom: 0.65rem;
-      }
-      .admin-objects-wrap .swatch-dot {
-        display: inline-block;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        vertical-align: middle;
-        border: none;
-      }
-      .admin-objects-wrap .obj-preview-box {
-        position: relative;
-        height: 230px;
-        border-radius: 8px;
-        overflow: hidden;
-        background: radial-gradient(circle at 50% 35%, #1d283a 0%, #0d1117 75%);
-      }
-      .admin-objects-wrap .obj-preview-box canvas {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-      .admin-objects-wrap tr.is-selected {
-        background: rgba(56, 189, 248, 0.08);
-      }
-    </style>
+<?php if ($msg !== ''): ?>
+  <div class="alert alert-success"><?= htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
+<?php if ($err !== ''): ?>
+  <div class="alert alert-danger"><?= htmlspecialchars($err, ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
 
-    <div class="admin-objects-wrap">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-          <h2 class="h4 mb-1 text-info">Objects &amp; Gear Manager</h2>
-          <div class="text-light-emphasis small">Assign 3D model keys, coat/accent colors, and stat modifiers to armor and weapons</div>
-        </div>
-        <div class="d-flex gap-2">
-          <a href="index.php" class="btn btn-sm btn-outline-light">Back to Admin</a>
-          <form method="post" class="d-inline" onsubmit="return confirm('Reset all objects to defaults?');">
-            <input type="hidden" name="action" value="reset_objects" />
-            <button type="submit" class="btn btn-sm btn-outline-warning">Reset Defaults</button>
-          </form>
-        </div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card bg-dark border-secondary mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span id="obj-preview-title"><?= htmlspecialchars((string)($formItem['name'] ?: 'Object Preview'), ENT_QUOTES, 'UTF-8') ?></span>
+        <span id="obj-preview-badge" class="badge bg-info text-dark"><?= htmlspecialchars((string)($formItem['slot'] ?: 'weapon'), ENT_QUOTES, 'UTF-8') ?></span>
       </div>
-
-      <?php if ($msg): ?>
-        <div class="alert alert-success py-2"><?= h($msg) ?></div>
-      <?php endif; ?>
-      <?php if ($err): ?>
-        <div class="alert alert-danger py-2"><?= h($err) ?></div>
-      <?php endif; ?>
-
-      <div class="row g-3">
-        <div class="col-lg-5">
-          <div class="card mb-3">
-            <div class="card-header d-flex justify-content-between align-items-center">
-              <span id="obj-preview-title"><?= h((string)($formItem['name'] !== '' ? $formItem['name'] : 'Object Preview')) ?></span>
-              <span id="obj-preview-badge" class="badge text-bg-dark"><?= h((string)$formItem['slot']) ?></span>
-            </div>
-            <div class="card-body">
-              <div class="obj-preview-box mb-2">
-                <canvas id="admin-object-preview-canvas"></canvas>
-              </div>
-              <div class="d-flex justify-content-between align-items-center small text-light-emphasis">
-                <span id="obj-preview-source">Model: <?= h((string)$formItem['model_key']) ?></span>
-                <span>Drag to orbit</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-              <span><?= $editItem ? 'Edit Object' : 'New Object' ?></span>
-              <?php if ($editItem): ?>
-                <a href="objects.php" class="btn btn-sm btn-outline-light">Clear</a>
-              <?php endif; ?>
-            </div>
-            <div class="card-body">
-              <form method="post" id="object-editor-form">
-                <input type="hidden" name="action" value="save_object" />
-
-                <div class="mb-2">
-                  <label class="form-label small" for="obj_id">Object ID (slug)</label>
-                  <input type="text" id="obj_id" name="id" class="form-control form-control-sm"
-                         value="<?= h((string)$formItem['id']) ?>" placeholder="e.g. helm_iron" required />
-                </div>
-
-                <div class="mb-2">
-                  <label class="form-label small" for="obj_name">Name</label>
-                  <input type="text" id="obj_name" name="name" class="form-control form-control-sm"
-                         value="<?= h((string)$formItem['name']) ?>" placeholder="e.g. Iron Helm" required />
-                </div>
-
-                <div class="row g-2 mb-2">
-                  <div class="col-6">
-                    <label class="form-label small" for="obj_slot">Slot</label>
-                    <select id="obj_slot" name="slot" class="form-select form-select-sm">
-                      <?php foreach (['head' => 'Head', 'torso' => 'Torso', 'legs' => 'Legs', 'weapon' => 'Weapon'] as $val => $label): ?>
-                        <option value="<?= h($val) ?>" <?= ($formItem['slot'] === $val) ? 'selected' : '' ?>><?= h($label) ?></option>
-                      <?php endforeach; ?>
-                    </select>
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label small" for="obj_model">3D Model Key</label>
-                    <input type="text" id="obj_model" name="model_key" list="model_presets"
-                           class="form-control form-control-sm"
-                           value="<?= h((string)$formItem['model_key']) ?>" required />
-                    <datalist id="model_presets">
-                      <?php foreach ($modelPresets as $key => $desc): ?>
-                        <option value="<?= h($key) ?>"><?= h($desc) ?></option>
-                      <?php endforeach; ?>
-                    </datalist>
-                  </div>
-                </div>
-
-                <div class="row g-2 mb-3">
-                  <div class="col-6">
-                    <label class="form-label small" for="obj_coat">Coat Color</label>
-                    <input type="color" id="obj_coat" name="coat_hex" class="form-control form-control-color w-100"
-                           value="<?= h((string)$formItem['coat_hex']) ?>" />
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label small" for="obj_accent">Accent Color</label>
-                    <input type="color" id="obj_accent" name="accent_hex" class="form-control form-control-color w-100"
-                           value="<?= h((string)$formItem['accent_hex']) ?>" />
-                  </div>
-                </div>
-
-                <div class="small fw-medium text-light-emphasis mb-1">Stat Modifiers</div>
-                <div class="row g-2 mb-3">
-                  <div class="col-4">
-                    <label class="form-label small" for="stat_attack">ATK</label>
-                    <input type="number" id="stat_attack" name="stat_attack" class="form-control form-control-sm"
-                           value="<?= (int)($formItem['stats']['attack'] ?? 0) ?>" />
-                  </div>
-                  <div class="col-4">
-                    <label class="form-label small" for="stat_defense">DEF</label>
-                    <input type="number" id="stat_defense" name="stat_defense" class="form-control form-control-sm"
-                           value="<?= (int)($formItem['stats']['defense'] ?? 0) ?>" />
-                  </div>
-                  <div class="col-4">
-                    <label class="form-label small" for="stat_max_hp">Max HP</label>
-                    <input type="number" id="stat_max_hp" name="stat_max_hp" class="form-control form-control-sm"
-                           value="<?= (int)($formItem['stats']['max_hp'] ?? 0) ?>" />
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label small" for="stat_speed">Speed</label>
-                    <input type="number" step="0.1" id="stat_speed" name="stat_speed" class="form-control form-control-sm"
-                           value="<?= h((string)($formItem['stats']['speed'] ?? 0)) ?>" />
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label small" for="stat_swarm_cap">Swarm Cap</label>
-                    <input type="number" id="stat_swarm_cap" name="stat_swarm_cap" class="form-control form-control-sm"
-                           value="<?= (int)($formItem['stats']['swarm_cap'] ?? 0) ?>" />
-                  </div>
-                </div>
-
-                <button type="submit" class="btn btn-sm btn-success w-100 fw-medium">Save Object</button>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-lg-7">
-          <div class="card">
-            <div class="table-responsive">
-              <table class="table table-striped table-hover mb-0 align-middle">
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th>Slot</th>
-                    <th>Model</th>
-                    <th>Colors</th>
-                    <th>Stats</th>
-                    <th class="text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <?php foreach ($objects as $row): ?>
-                    <?php $isSelectedRow = ($editItem && ($editItem['id'] ?? '') === ($row['id'] ?? '')); ?>
-                    <tr class="object-row <?= $isSelectedRow ? 'is-selected' : '' ?>"
-                        data-obj="<?= h((string)json_encode($row, JSON_UNESCAPED_SLASHES)) ?>"
-                        style="cursor:pointer;">
-                      <td>
-                        <div class="fw-semibold text-light"><?= h((string)($row['name'] ?? '')) ?></div>
-                        <div class="text-light-emphasis small"><?= h((string)($row['id'] ?? '')) ?></div>
-                      </td>
-                      <td><span class="badge text-bg-dark"><?= h((string)($row['slot'] ?? '')) ?></span></td>
-                      <td class="small text-light"><?= h((string)($row['model_key'] ?? '')) ?></td>
-                      <td class="text-nowrap">
-                        <span class="swatch-dot me-1" style="background:<?= h((string)($row['coat_hex'] ?? '#3b5978')) ?>;"></span>
-                        <span class="swatch-dot" style="background:<?= h((string)($row['accent_hex'] ?? '#38bdf8')) ?>;"></span>
-                      </td>
-                      <td class="small text-light">
-                        ATK <?= (int)($row['stats']['attack'] ?? 0) ?> ·
-                        DEF <?= (int)($row['stats']['defense'] ?? 0) ?> ·
-                        HP <?= (int)($row['stats']['max_hp'] ?? 0) ?> ·
-                        SPD <?= h((string)($row['stats']['speed'] ?? 0)) ?> ·
-                        CAP <?= (int)($row['stats']['swarm_cap'] ?? 0) ?>
-                      </td>
-                      <td class="text-end text-nowrap">
-                        <a href="objects.php?edit=<?= urlencode((string)($row['id'] ?? '')) ?>" class="btn btn-sm btn-outline-info">Edit</a>
-                        <form method="post" class="d-inline" onsubmit="return confirm('Delete object?');">
-                          <input type="hidden" name="action" value="delete_object" />
-                          <input type="hidden" name="id" value="<?= h((string)($row['id'] ?? '')) ?>" />
-                          <button type="submit" class="btn btn-sm btn-outline-danger">Del</button>
-                        </form>
-                      </td>
-                    </tr>
-                  <?php endforeach; ?>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+      <div class="card-body">
+        <canvas id="admin-object-preview-canvas"></canvas>
+        <div id="obj-preview-source" class="small text-secondary mt-2">Ready</div>
       </div>
     </div>
 
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-        }
-      }
-    </script>
-    <script type="module">
-      import { initAdminObjectPreview } from <?= json_encode($previewModuleUrl, JSON_UNESCAPED_SLASHES) ?>;
-      initAdminObjectPreview({
-        modelsBaseUrl: <?= json_encode($modelsBaseUrl, JSON_UNESCAPED_SLASHES) ?>
-      });
-    </script>
+    <div class="card bg-dark border-secondary">
+      <div class="card-header"><?= $editItem ? 'Edit Object' : 'Create / Save Object' ?></div>
+      <div class="card-body">
+        <form method="post" id="object-editor-form">
+<?= swarmlord_csrf_field() ?>
+          <input type="hidden" name="action" value="save_object">
 
-    <?php
-    render_footer();
-} catch (Throwable $e) {
-    $__logError('admin/objects.php', $e);
-    if (!headers_sent()) {
-        http_response_code(500);
+          <div class="mb-2">
+            <label class="form-label small" for="obj_id">ID (slug)</label>
+            <input type="text" class="form-control form-control-sm" id="obj_id" name="id"
+              value="<?= htmlspecialchars((string)$formItem['id'], ENT_QUOTES, 'UTF-8') ?>"
+              placeholder="e.g. blade_obsidian">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small" for="obj_name">Display Name</label>
+            <input type="text" class="form-control form-control-sm" id="obj_name" name="name"
+              value="<?= htmlspecialchars((string)$formItem['name'], ENT_QUOTES, 'UTF-8') ?>"
+              placeholder="e.g. Obsidian Blade">
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label small" for="obj_slot">Slot</label>
+              <select class="form-select form-select-sm" id="obj_slot" name="slot">
+                <?php foreach (['head', 'torso', 'legs', 'weapon'] as $slotOpt): ?>
+                  <option value="<?= $slotOpt ?>" <?= (($formItem['slot'] ?? 'weapon') === $slotOpt) ? 'selected' : '' ?>>
+                    <?= ucfirst($slotOpt) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="obj_model">Model Key</label>
+              <select class="form-select form-select-sm" id="obj_model" name="model_key">
+                <?php foreach ($modelPresets as $mKey => $mLabel): ?>
+                  <option value="<?= htmlspecialchars($mKey, ENT_QUOTES, 'UTF-8') ?>"
+                    <?= (($formItem['model_key'] ?? '') === $mKey) ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($mLabel, ENT_QUOTES, 'UTF-8') ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small" for="obj_glb_url">Optional GLB URL</label>
+            <input type="text" class="form-control form-control-sm" id="obj_glb_url" name="glb_url"
+              value="<?= htmlspecialchars((string)($formItem['glb_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+              placeholder="assets/models/example.glb">
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small" for="obj_coat">Coat Color</label>
+              <input type="color" class="form-control form-control-color w-100" id="obj_coat" name="coat_hex"
+                value="<?= htmlspecialchars((string)($formItem['coat_hex'] ?? '#3b5978'), ENT_QUOTES, 'UTF-8') ?>">
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="obj_accent">Accent Color</label>
+              <input type="color" class="form-control form-control-color w-100" id="obj_accent" name="accent_hex"
+                value="<?= htmlspecialchars((string)($formItem['accent_hex'] ?? '#38bdf8'), ENT_QUOTES, 'UTF-8') ?>">
+            </div>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-4">
+              <label class="form-label small" for="stat_attack">ATK</label>
+              <input type="number" class="form-control form-control-sm" id="stat_attack" name="stat_attack"
+                value="<?= (int)($formItem['stats']['attack'] ?? 0) ?>">
+            </div>
+            <div class="col-4">
+              <label class="form-label small" for="stat_defense">DEF</label>
+              <input type="number" class="form-control form-control-sm" id="stat_defense" name="stat_defense"
+                value="<?= (int)($formItem['stats']['defense'] ?? 0) ?>">
+            </div>
+            <div class="col-4">
+              <label class="form-label small" for="stat_max_hp">HP</label>
+              <input type="number" class="form-control form-control-sm" id="stat_max_hp" name="stat_max_hp"
+                value="<?= (int)($formItem['stats']['max_hp'] ?? 0) ?>">
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="stat_speed">Speed</label>
+              <input type="number" step="0.05" class="form-control form-control-sm" id="stat_speed" name="stat_speed"
+                value="<?= htmlspecialchars((string)($formItem['stats']['speed'] ?? 0.0), ENT_QUOTES, 'UTF-8') ?>">
+            </div>
+            <div class="col-6">
+              <label class="form-label small" for="stat_swarm_cap">Swarm Cap</label>
+              <input type="number" class="form-control form-control-sm" id="stat_swarm_cap" name="stat_swarm_cap"
+                value="<?= (int)($formItem['stats']['swarm_cap'] ?? 0) ?>">
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-sm w-100">Save Object</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card bg-dark border-secondary">
+      <div class="card-header">Catalog (<?= count($objects) ?>)</div>
+      <div class="table-responsive">
+        <table class="table table-dark table-hover table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Slot</th>
+              <th>Model</th>
+              <th>Colors</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($objects as $row): ?>
+              <?php
+                $rowId = (string)($row['id'] ?? '');
+                $rowJson = json_encode($row, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+              ?>
+              <tr class="object-row <?= ($rowId === $editId) ? 'is-selected' : '' ?>" data-obj="<?= htmlspecialchars((string)$rowJson, ENT_QUOTES, 'UTF-8') ?>">
+                <td>
+                  <div class="fw-semibold"><?= htmlspecialchars((string)($row['name'] ?? $rowId), ENT_QUOTES, 'UTF-8') ?></div>
+                  <div class="small text-secondary"><?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?></div>
+                </td>
+                <td><span class="badge bg-secondary"><?= htmlspecialchars((string)($row['slot'] ?? 'weapon'), ENT_QUOTES, 'UTF-8') ?></span></td>
+                <td class="small"><?= htmlspecialchars((string)($row['model_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                <td class="small">
+                  <span class="swatch-dot" style="background:<?= htmlspecialchars((string)($row['coat_hex'] ?? '#3b5978'), ENT_QUOTES, 'UTF-8') ?>"></span>
+                  <span class="swatch-dot" style="background:<?= htmlspecialchars((string)($row['accent_hex'] ?? '#38bdf8'), ENT_QUOTES, 'UTF-8') ?>"></span>
+                </td>
+                <td class="text-end">
+                  <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
+                  <form method="post" class="d-inline">
+<?= swarmlord_csrf_field() ?>
+                    <input type="hidden" name="action" value="delete_object">
+                    <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- File: admin/objects.php (3D Object Preview Module) -->
+
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  const canvasId = 'admin-object-preview-canvas';
+  const titleEl = document.getElementById('obj-preview-title');
+  const badgeEl = document.getElementById('obj-preview-badge');
+  const sourceEl = document.getElementById('obj-preview-source');
+
+  function createPreview(canvasElement) {
+    try {
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
+      camera.position.set(0, 0.4, 1.6);
+
+      const renderer = new THREE.WebGLRenderer({ canvas: canvasElement, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      const controls = new OrbitControls(camera, canvasElement);
+      controls.enableDamping = true;
+
+      scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.3));
+
+      const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.5);
+      dirLight.position.set(2, 4, 3);
+      scene.add(dirLight);
+
+      scene.add(new THREE.GridHelper(2.4, 12, 0x334155, 0x1e293b));
+
+      const group = new THREE.Group();
+      scene.add(group);
+      let current = null;
+
+      const resize = () => {
+        try {
+          const rect = canvasElement.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
+        } catch (err) {
+          console.error('Preview resize failed:', err);
+        }
+      };
+      window.addEventListener('resize', resize);
+      resize();
+
+      const animate = () => {
+        try {
+          requestAnimationFrame(animate);
+          group.rotation.y += 0.008;
+          controls.update();
+          renderer.render(scene, camera);
+        } catch (err) {
+          console.error('Preview animation loop failed:', err);
+        }
+      };
+      animate();
+
+      return {
+        updatePreview(item = {}) {
+          try {
+            if (current) {
+              group.remove(current);
+              current = null;
+            }
+
+            const coatMat = new THREE.MeshStandardMaterial({
+              color: new THREE.Color(item.coat_hex || '#3b5978'),
+              roughness: 0.45,
+              metalness: 0.25,
+            });
+            const accentMat = new THREE.MeshStandardMaterial({
+              color: new THREE.Color(item.accent_hex || '#38bdf8'),
+              roughness: 0.35,
+              metalness: 0.5,
+            });
+
+            const mesh = new THREE.Group();
+            const slot = String(item.slot || 'weapon');
+
+            if (slot === 'head') {
+              mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), coatMat));
+              const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.36), accentMat);
+              crest.position.set(0, 0.2, 0);
+              mesh.add(crest);
+            } else if (slot === 'torso') {
+              mesh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.55, 20), coatMat));
+              const trim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 20), accentMat);
+              mesh.add(trim);
+            } else if (slot === 'legs') {
+              for (const offsetX of [-0.11, 0.11]) {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.52, 14), coatMat);
+                leg.position.set(offsetX, 0, 0);
+                mesh.add(leg);
+              }
+            } else {
+              const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 14), coatMat);
+              shaft.rotation.z = Math.PI / 4;
+              mesh.add(shaft);
+              const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), accentMat);
+              tip.position.set(0.32, 0.32, 0);
+              tip.rotation.z = -Math.PI / 4;
+              mesh.add(tip);
+            }
+
+            current = mesh;
+            group.add(current);
+
+            if (sourceEl) {
+              sourceEl.textContent = `Model: ${item.model_key || slot}${item.glb_url ? ` · GLB: ${item.glb_url}` : ''}`;
+            }
+          } catch (err) {
+            console.error('updatePreview failed:', err);
+          }
+        },
+      };
+    } catch (err) {
+      console.error('createPreview failed:', err);
+      return {
+        updatePreview() {},
+      };
     }
-    echo '<pre style="background:#111;color:#f87171;padding:16px;font-family:monospace;">'
-        . htmlspecialchars($e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-        . '</pre>';
-}
+  }
+
+  let previewApi = { updatePreview() {} };
+  try {
+    const canvas = document.getElementById(canvasId);
+    if (canvas) {
+      previewApi = createPreview(canvas);
+    }
+  } catch (err) {
+    console.error('Preview initialization failed:', err);
+  }
+
+  const form = document.getElementById('object-editor-form');
+  const readFormItem = () => {
+    try {
+      return {
+        id: document.getElementById('obj_id')?.value || '',
+        name: document.getElementById('obj_name')?.value || 'Object Preview',
+        slot: document.getElementById('obj_slot')?.value || 'weapon',
+        model_key: document.getElementById('obj_model')?.value || '',
+        glb_url: document.getElementById('obj_glb_url')?.value || '',
+        coat_hex: document.getElementById('obj_coat')?.value || '#3b5978',
+        accent_hex: document.getElementById('obj_accent')?.value || '#38bdf8',
+      };
+    } catch (err) {
+      console.error('readFormItem failed:', err);
+      return {
+        id: '',
+        name: 'Object Preview',
+        slot: 'weapon',
+        model_key: '',
+        glb_url: '',
+        coat_hex: '#3b5978',
+        accent_hex: '#38bdf8',
+      };
+    }
+  };
+
+  const applyItemToForm = (item) => {
+    try {
+      const fields = {
+        obj_id: item.id || '',
+        obj_name: item.name || '',
+        obj_slot: item.slot || 'weapon',
+        obj_model: item.model_key || '',
+        obj_glb_url: item.glb_url || '',
+        obj_coat: item.coat_hex || '#3b5978',
+        obj_accent: item.accent_hex || '#38bdf8',
+      };
+      for (const [id, val] of Object.entries(fields)) {
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+      }
+    } catch (err) {
+      console.error('applyItemToForm failed:', err);
+    }
+  };
+
+  const syncUi = (item) => {
+    try {
+      if (titleEl) titleEl.textContent = item.name || 'Object Preview';
+      if (badgeEl) badgeEl.textContent = item.slot || 'weapon';
+      previewApi.updatePreview(item);
+    } catch (err) {
+      console.error('syncUi failed:', err);
+    }
+  };
+
+  form?.addEventListener('input', () => {
+    try {
+      syncUi(readFormItem());
+    } catch (err) {
+      console.error('Form input handler failed:', err);
+    }
+  });
+
+  form?.addEventListener('change', () => {
+    try {
+      syncUi(readFormItem());
+    } catch (err) {
+      console.error('Form change handler failed:', err);
+    }
+  });
+
+  document.querySelectorAll('.object-row').forEach((row) => {
+    row.addEventListener('click', (event) => {
+      try {
+        if (event.target.closest('a, button, form')) return;
+        const item = JSON.parse(row.dataset.obj || '{}');
+        document.querySelectorAll('.object-row').forEach((r) => r.classList.remove('is-selected'));
+        row.classList.add('is-selected');
+        applyItemToForm(item);
+        syncUi(item);
+      } catch (err) {
+        console.error('Object row click handler failed:', err);
+      }
+    });
+  });
+
+  try {
+    syncUi(readFormItem());
+  } catch (err) {
+    console.error('Initial preview sync failed:', err);
+  }
+</script>
+
+<?php render_footer(); ?>

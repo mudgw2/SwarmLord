@@ -27,25 +27,7 @@ try {
         ensure_data_store();
     }
 
-    if (!function_exists('require_admin')) {
-        function require_admin(): array
-        {
-            if (function_exists('current_user')) {
-                $u = current_user();
-                if (is_array($u) && (($u['role'] ?? '') === 'admin')) {
-                    return $u;
-                }
-            }
-            if (session_status() !== PHP_SESSION_ACTIVE) {
-                @session_start();
-            }
-            if (!empty($_SESSION['user']) && is_array($_SESSION['user']) && (($_SESSION['user']['role'] ?? '') === 'admin')) {
-                return $_SESSION['user'];
-            }
-            http_response_code(403);
-            exit('Forbidden');
-        }
-    }
+    if (!function_exists('require_admin')) { function require_admin(): array { return require_admin_login(); } }
 
     $adminUser = require_admin();
 
@@ -59,6 +41,7 @@ try {
     $minions = swarmlord_load_minions();
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        swarmlord_require_csrf();
         $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'save_minion') {
@@ -187,6 +170,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
           <div class="card-header fw-semibold">Create / Edit Minion Definition</div>
           <div class="card-body">
             <form method="post" id="minion-editor-form">
+<?= swarmlord_csrf_field() ?>
               <input type="hidden" name="action" value="save_minion">
               <div class="row g-2 mb-2">
                 <div class="col-6">
@@ -343,6 +327,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
                     </td>
                     <td class="text-end">
                       <form method="post" class="d-inline" onsubmit="return confirm('Delete this minion definition?');">
+<?= swarmlord_csrf_field() ?>
                         <input type="hidden" name="action" value="delete_minion">
                         <input type="hidden" name="id" value="<?= h((string)$m['id']) ?>">
                         <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
@@ -433,14 +418,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
       });
     })();
   </script>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
+  
   <script type="module">
     import { initAdminMinionPreview } from '<?= h($publicBase) ?>/assets/js/adminMinionPreview.js';
     initAdminMinionPreview({

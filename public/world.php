@@ -5,13 +5,14 @@ declare(strict_types=1);
 /**
  * Active 3D Swarm World view for Swarmlord.
  * Loads the authenticated player's selected character from session/JSON storage,
- * hydrates window.SWARMLORD_WORLD_CONFIG and window.SWARMLORD_MINIONS,
+ * hydrates window.SWARMLORD_WORLD_CONFIG, window.SWARMLORD_MINIONS, and window.SWARMLORD_OBJECTS_CATALOG,
  * and mounts the modular Three.js world.
  */
 $error = '';
 $activeChar = null;
 $worldJson = 'null';
 $minionsJson = '[]';
+$objectsJson = '[]';
 
 try {
     $charsFile = __DIR__ . '/../includes/characters.php';
@@ -23,9 +24,11 @@ try {
     }
 
     require_once $charsFile;
+    require_once __DIR__ . '/../includes/object_catalog.php';
     if (is_file($minionsFile)) {
         require_once $minionsFile;
     }
+    // Do not include legacy includes/objects.php: it is an admin page controller.
     if (is_file($layoutFile)) {
         require_once $layoutFile;
     }
@@ -62,6 +65,20 @@ try {
         $minionsList,
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
     );
+
+    $objectsList = [];
+    if (function_exists('swarmlord_load_objects')) {
+        $objectsList = swarmlord_load_objects();
+    } elseif (is_file(__DIR__ . '/../data/objects.json')) {
+        $decodedObjs = json_decode((string)file_get_contents(__DIR__ . '/../data/objects.json'), true);
+        if (is_array($decodedObjs)) {
+            $objectsList = $decodedObjs;
+        }
+    }
+    $objectsJson = json_encode(
+        $objectsList,
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
+    );
 } catch (Throwable $e) {
     if (function_exists('log_swarmlord_error')) {
         log_swarmlord_error('public/world.php', $e);
@@ -85,6 +102,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
   <title>Swarmlord — 3D World</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css" rel="stylesheet">
+  <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
@@ -244,6 +262,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
             <li><strong>WASD / Arrows:</strong> Move character</li>
             <li><strong>Drag Mouse / Q &amp; E:</strong> Orbit camera</li>
             <li><strong>Scroll:</strong> Zoom · <strong>Left Click:</strong> Rally swarm</li>
+            <li><strong>I:</strong> Toggle Inventory &amp; Gear</li>
           </ul>
         </div>
       </div>
@@ -258,7 +277,9 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
 
   <script>
     window.SWARMLORD_WORLD_CONFIG = <?= $worldJson ?>;
+    window.SWARMLORD_CSRF_TOKEN = <?= json_encode(swarmlord_csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.SWARMLORD_MINIONS = <?= $minionsJson ?>;
+    window.SWARMLORD_OBJECTS_CATALOG = <?= $objectsJson ?>;
   </script>
   <script type="importmap">
     {
@@ -269,5 +290,20 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
     }
   </script>
   <script type="module" src="./assets/js/world3d.js"></script>
+  <script type="module">
+    import { initInventoryGearUI } from './assets/js/inventoryGearUi.js';
+
+    window.SWARMLORD_INVENTORY_UI = initInventoryGearUI({
+      characterConfig: window.SWARMLORD_WORLD_CONFIG,
+      catalog: window.SWARMLORD_OBJECTS_CATALOG,
+      onGearChange({ characterConfig }) {
+        if (typeof window.SWARMLORD_REFRESH_PLAYER_GEAR === 'function') {
+          window.SWARMLORD_REFRESH_PLAYER_GEAR(characterConfig);
+        } else if (window.SWARMLORD_SIM && typeof window.SWARMLORD_SIM.refreshPlayerGear === 'function') {
+          window.SWARMLORD_SIM.refreshPlayerGear(characterConfig);
+        }
+      },
+    });
+  </script>
 </body>
 </html>

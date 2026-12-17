@@ -9,6 +9,14 @@ require_once __DIR__ . '/../../includes/characters.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
+    exit;
+}
+swarmlord_require_csrf();
+
 try {
     $user = current_user();
     if (!$user) {

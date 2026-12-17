@@ -81,7 +81,7 @@ if (cfg) {
       try {
         const res = await fetch('api/save_character.php', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': String(window.SWARMLORD_CSRF_TOKEN || '') },
           body: JSON.stringify({
             id: cfg.id,
             pos_x: swarm.playerGroup.position.x,
