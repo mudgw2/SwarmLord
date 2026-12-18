@@ -114,15 +114,25 @@ export function createTerrainModel(worldSeed) {
     if (modifier.type !== 'path') {
       if (Number.isFinite(modifier.targetHeight)) {
         modifier.targetHeight = modifier.targetHeight;
-      } else if (modifier.type === 'rect' && modifier.targetMode === 'max') {
-        // Farm terraces are cut to the highest natural point in their footprint.
-        // This guarantees the level pad never floats above the uphill terrain.
-        const halfW = modifier.width * 0.5;
-        const halfD = modifier.depth * 0.5;
+      } else if (modifier.targetMode === 'max') {
+        // Level building/farm pads use the highest natural sample in their
+        // footprint so the finished ground never cuts through the uphill edge.
         let highest = -Infinity;
-        for (let z = -halfD; z <= halfD + 0.001; z += 0.5) {
-          for (let x = -halfW; x <= halfW + 0.001; x += 0.5) {
-            highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
+        if (modifier.type === 'rect') {
+          const halfW = modifier.width * 0.5;
+          const halfD = modifier.depth * 0.5;
+          for (let z = -halfD; z <= halfD + 0.001; z += 0.35) {
+            for (let x = -halfW; x <= halfW + 0.001; x += 0.35) {
+              highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
+            }
+          }
+        } else {
+          for (let z = -modifier.radius; z <= modifier.radius + 0.001; z += 0.35) {
+            for (let x = -modifier.radius; x <= modifier.radius + 0.001; x += 0.35) {
+              if (x * x + z * z <= modifier.radius * modifier.radius) {
+                highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
+              }
+            }
           }
         }
         modifier.targetHeight = highest;
@@ -131,6 +141,9 @@ export function createTerrainModel(worldSeed) {
       }
     }
     groundConformity.push(modifier);
+    // Later high-priority structural pads override path/farm feathering where
+    // their footprints overlap, keeping the building interior truly level.
+    groundConformity.sort((a, b) => (a.priority || 0) - (b.priority || 0));
     return modifier.id;
   }
 
