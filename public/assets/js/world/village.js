@@ -947,37 +947,52 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     }
   }
   function addVillageClutter(x, z, kind) {
-    const y = getSeatedGroundHeight(x, z, 0.55);
+    // Props are built in a local group whose origin is the actual ground
+    // contact point. Align the group's up-axis to the sampled terrain normal
+    // instead of lifting the entire prop to the highest point under its radius.
+    const sample = 0.2;
+    const centerY = terrain.getGroundHeight(x, z);
+    const slopeX = (terrain.getGroundHeight(x + sample, z) - terrain.getGroundHeight(x - sample, z)) / (sample * 2);
+    const slopeZ = (terrain.getGroundHeight(x, z + sample) - terrain.getGroundHeight(x, z - sample)) / (sample * 2);
+    const groundNormal = new THREE.Vector3(-slopeX, 1, -slopeZ).normalize();
+    const prop = new THREE.Group();
+    prop.name = `village-clutter-${kind}`;
+    prop.position.set(x, centerY + 0.02, z);
+    prop.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), groundNormal);
+    prop.rotateY(rng() * Math.PI);
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 0.9 });
     const material = clutterMaterials[Math.floor(rng() * clutterMaterials.length)];
+
     if (kind === 'crate') {
       const crate = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.72, 0.72), material);
-      crate.position.set(x, y + 0.36, z); crate.rotation.y = rng() * Math.PI;
-      crate.castShadow = true; crate.receiveShadow = true; root.add(crate);
+      crate.position.set(0, 0.36, 0);
+      crate.castShadow = true; crate.receiveShadow = true; prop.add(crate);
       for (let i = -1; i <= 1; i++) {
         const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.76), materials.wood);
-        slat.position.set(x + i * 0.25, y + 0.36, z + 0.01); slat.rotation.y = crate.rotation.y;
-        root.add(slat);
+        slat.position.set(i * 0.25, 0.36, 0.01);
+        prop.add(slat);
       }
     } else if (kind === 'barrel') {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.82, 9), material);
-      barrel.position.set(x, y + 0.41, z); barrel.castShadow = true; barrel.receiveShadow = true; root.add(barrel);
+      barrel.position.set(0, 0.41, 0);
+      barrel.castShadow = true; barrel.receiveShadow = true; prop.add(barrel);
       for (const yy of [0.18, 0.65]) {
         const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.025, 5, 10), materials.stone);
-        hoop.rotation.x = Math.PI / 2; hoop.position.set(x, y + yy, z); root.add(hoop);
+        hoop.rotation.x = Math.PI / 2; hoop.position.set(0, yy, 0); prop.add(hoop);
       }
     } else if (kind === 'woodpile') {
       for (let i = 0; i < 4; i++) {
         const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.05 + rng() * 0.35, 7), treeTrunkMaterial);
         log.rotation.z = Math.PI / 2; log.rotation.y = (rng() - 0.5) * 0.2;
-        log.position.set(x + (rng() - 0.5) * 0.16, y + 0.13 + i * 0.12, z + (rng() - 0.5) * 0.38);
-        log.castShadow = true; root.add(log);
+        log.position.set((rng() - 0.5) * 0.16, 0.13 + i * 0.12, (rng() - 0.5) * 0.38);
+        log.castShadow = true; prop.add(log);
       }
     } else {
       const sack = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), clutterMaterials[1]);
-      sack.scale.set(1.0, 0.78, 1.2); sack.position.set(x, y + 0.25, z);
-      sack.castShadow = true; root.add(sack);
+      sack.scale.set(1.0, 0.78, 1.2); sack.position.set(0, 0.25, 0);
+      sack.castShadow = true; prop.add(sack);
     }
+    root.add(prop);
   }
   const clutterKinds = ['crate', 'barrel', 'woodpile', 'sack'];
   let placedClutter = 0;
