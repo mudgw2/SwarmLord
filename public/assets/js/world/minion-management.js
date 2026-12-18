@@ -6,6 +6,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   let saveTimer = 0;
   let saving = false;
   let dirty = false;
+  let rosterRevision = 0;
 
   const dock = document.createElement('aside');
   dock.className = 'sl-minion-dock';
@@ -183,6 +184,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     onRankChange(m); changed(); renderDetail(); renderList();
   }
   function changed() {
+    rosterRevision += 1;
     dirty = true;
     status.textContent = 'Unsaved changes…';
     summon.textContent = isDismissed() ? 'Summon' : 'Dismiss';
@@ -193,15 +195,33 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   async function save() {
     if (!dirty || saving) return;
     saving = true;
+    const savedRevision = rosterRevision;
     status.textContent = 'Saving roster…';
     try {
+      // Serialize a stable snapshot. Edits made while this request is in flight
+      // remain dirty and are sent by the next sequential save.
       const payload = records.map(m => ({ id:m.id, name:m.name, rank:m.rank, commander_id:m.commander_id || null, dismissed:Boolean(m.dismissed), hp:Number(m.hp||0), max_hp:Number(m.maxHp||0), damage:Number(m.damage||0), speed:Number(m.speed||0) }));
       const res = await fetch('api/save_minion_roster.php', { method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken}, body:JSON.stringify({ character_id:characterId, minions:payload }) });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Roster save failed');
-      dirty = false; status.textContent = 'Roster saved.';
-    } catch (err) { status.textContent = 'Save failed: ' + err.message; }
-    finally { saving = false; if (dirty) clearTimeout(saveTimer), saveTimer = setTimeout(save, 900); }
+      if (rosterRevision === savedRevision) {
+        dirty = false;
+        status.textContent = 'Roster saved.';
+      } else {
+        // A newer edit happened during the request; never mark it as saved.
+        dirty = true;
+        status.textContent = 'Saving newer changes…';
+      }
+    } catch (err) {
+      dirty = true;
+      status.textContent = 'Save failed: ' + err.message;
+    } finally {
+      saving = false;
+      if (dirty) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(save, 450);
+      }
+    }
   }
 
   list.addEventListener('scroll', renderList, { passive:true });
