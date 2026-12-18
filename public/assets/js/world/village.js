@@ -215,7 +215,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     root.add(group);
     const animal = { group, x, z, targetX: x, targetZ: z, wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5), phase: rng() * 6 };
     animal.combatant = createWorldCombatant(group, { eyeHeight: spec.kind === 'chicken' ? 1.05 : 1.65, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
-    combatants.push({ ...animal.combatant, kind: spec.kind, label: spec.kind });
+    animal.combatant.kind = spec.kind;
+    animal.combatant.label = spec.kind;
+    combatants.push(animal.combatant);
     animals.push(animal);
   }
 
@@ -240,7 +242,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     villager.group.position.set(villager.x, terrain.getGroundHeight(villager.x, villager.z), villager.z);
     root.add(villager.group);
     villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 2.35, maxHp: 60, forward: 'z' });
-    combatants.push({ ...villager.combatant, kind: 'villager', label: 'Villager' });
+    villager.combatant.kind = 'villager';
+    villager.combatant.label = 'Villager';
+    combatants.push(villager.combatant);
     villagers.push(villager);
     createAvatarInstance({ glbUrl, archetype: 'Broodbinder', tintHex: ['#b58b65','#758b73','#9a7d9e','#b3a16b','#6d849b','#a8785d'][index],
       accentHex: '#c9a76a', idleClip: 'Idle_A', moveClip: 'Walk', castShadow: true, receiveShadow: true })
