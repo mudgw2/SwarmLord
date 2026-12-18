@@ -83,7 +83,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       id: `building-pad-${Math.round(x * 10)}-${Math.round(z * 10)}`
     });
     const flatGroundY = terrain.getGroundHeight(x, z);
-    const y = flatGroundY + 0.035;
+    const y = flatGroundY;
     const interiorFloorY = flatGroundY + 0.06;
 
     // Only build a terrain transition OUTSIDE the structure. The previous
