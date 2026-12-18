@@ -210,9 +210,8 @@ export async function createAvatarInstance(options = {}) {
     for (const mat of clonedMaterials.values()) {
       mat.dispose();
     }
-    rig.meshes.forEach((m) => {
-      if (m.geometry) m.geometry.dispose();
-    });
+    // SkeletonUtils.clone shares immutable template geometries. Disposing
+    // them here would invalidate every other avatar cloned from the cache.
   }
 
   applyAppearance(state);

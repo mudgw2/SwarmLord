@@ -2,93 +2,66 @@ import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
 import { attachPlayerGear } from '../avatarGear.js';
 
-export function createPlayerRig({
-  scene,
-  terrain,
-  initialPos,
-  characterConfig = null,
-  glbUrl = './assets/models/core-humanoid.glb',
-}) {
+/** World player rig; all avatar and equipment behavior is delegated to shared services. */
+export function createPlayerRig({ scene, terrain, initialPos, characterConfig = null, glbUrl = './assets/models/core-humanoid.glb' }) {
   const playerGroup = new THREE.Group();
-  const fallbackMesh = new THREE.Mesh(
-    new THREE.ConeGeometry(0.55, 1.6, 7),
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.45,
-      flatShading: true,
-    })
-  );
+  playerGroup.name = 'SwarmlordPlayerRig';
+  const fallbackGeometry = new THREE.CapsuleGeometry(0.34, 0.92, 5, 8);
+  const fallbackMaterial = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.55 });
+  const fallbackMesh = new THREE.Mesh(fallbackGeometry, fallbackMaterial);
   fallbackMesh.position.y = 0.8;
   fallbackMesh.castShadow = true;
   playerGroup.add(fallbackMesh);
 
+  const x = Number(initialPos?.x) || 0;
+  const z = Number(initialPos?.z) || 0;
+  playerGroup.position.set(x, terrain.getGroundHeight(x, z), z);
+  scene.add(playerGroup);
+  const cfg = characterConfig || {};
   let avatar = null;
   let disposed = false;
-  const morality = Number(characterConfig?.morality ?? 0);
-  const coatHex = String(characterConfig?.coat_hex || '#4b5563');
-  const accentHex = String(characterConfig?.accent_hex || '#f59e0b');
+  let gearRevision = 0;
 
-  createAvatarInstance({
+  const ready = createAvatarInstance({
     glbUrl,
-    archetype: characterConfig?.archetype || 'Broodbinder',
-    morality,
-    tintHex: coatHex,
-    accentHex,
-    idleClip: 'Idle_A',
-    moveClip: 'Walk',
+    archetype: cfg.archetype || 'Broodbinder',
+    morality: Number(cfg.morality || 0),
+    tintHex: cfg.coat_hex || '#3b5978',
+    accentHex: cfg.accent_hex || '#38bdf8',
     castShadow: true,
     receiveShadow: true,
-  })
-    .then(async (inst) => {
-      if (disposed) {
-        inst.dispose?.();
-        return;
-      }
-      avatar = inst;
-      if (typeof avatar.applyAppearance === 'function') {
-        avatar.applyAppearance({
-          morality,
-          tintHex: coatHex,
-          accentHex,
-          gear: characterConfig?.gear || null,
-        });
-      }
-      await attachPlayerGear(avatar, characterConfig);
-      playerGroup.remove(fallbackMesh);
-      fallbackMesh.geometry.dispose();
-      fallbackMesh.material.dispose();
-      playerGroup.add(avatar.root);
-    })
-    .catch((err) => {
-      console.warn('Avatar GLB load failed, keeping fallback mesh:', err);
-    });
-
-  const startX = Number(initialPos?.x) || 0;
-  const startZ = Number(initialPos?.z) || 0;
-  const startY = terrain.getGroundHeight(startX, startZ);
-  playerGroup.position.set(startX, startY, startZ);
-  scene.add(playerGroup);
+  }).then(async (instance) => {
+    if (disposed) { instance.dispose(); return null; }
+    avatar = instance;
+    playerGroup.remove(fallbackMesh);
+    fallbackGeometry.dispose();
+    fallbackMaterial.dispose();
+    playerGroup.add(instance.root);
+    await attachPlayerGear(instance, cfg);
+    return instance;
+  }).catch((error) => {
+    console.warn('[Swarmlord] Player avatar failed to initialize; fallback retained.', error);
+    return null;
+  });
 
   return {
     playerGroup,
-    update(dt, speed, isGrounded = true) {
-      if (avatar && typeof avatar.update === 'function') {
-        avatar.update(dt, { speed, isGrounded });
-      }
+    ready,
+    refreshGear(nextConfig = cfg) {
+      if (!avatar || disposed) return Promise.resolve(false);
+      const revision = ++gearRevision;
+      return attachPlayerGear(avatar, nextConfig).then(() => revision === gearRevision);
     },
+    update(dt, speed, isGrounded = true) { avatar?.update?.(dt, { speed, isGrounded }); },
     dispose() {
+      if (disposed) return;
       disposed = true;
-      if (avatar && typeof avatar.dispose === 'function') {
-        avatar.dispose();
-      }
-      if (fallbackMesh.parent) {
-        fallbackMesh.parent.remove(fallbackMesh);
-      }
-      fallbackMesh.geometry?.dispose?.();
-      fallbackMesh.material?.dispose?.();
-      if (playerGroup.parent) {
-        playerGroup.parent.remove(playerGroup);
-      }
+      gearRevision += 1;
+      avatar?.dispose?.();
+      avatar = null;
+      fallbackGeometry.dispose();
+      fallbackMaterial.dispose();
+      if (playerGroup.parent) playerGroup.parent.remove(playerGroup);
     },
   };
 }
