@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
 import { createWorldCombatant } from './combat.js';
-import { createLivestockModel } from './livestock-models.js?v=20261218-chicken-ground-scale-2';
+import { createLivestockModel } from './livestock-models.js?v=20261218-sheep-glb-rig-1';
 import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export function createVillage({ scene, terrain, glbUrl = './assets/models/core-humanoid.glb' }) {
@@ -1426,12 +1426,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const legPivots = model.legPivots;
     const wingPivots = model.wingPivots;
     const animatedBody = model.animatedBody;
-    const scale = spec.kind === 'chicken' ? 0.38 : spec.kind === 'cow' ? 1.12 : 1.0;
+    const scale = spec.kind === 'chicken' ? 0.38 : spec.kind === 'cow' ? 1.12 : spec.kind === 'sheep' ? 0.62 : 1.0;
     group.scale.setScalar(scale);
 
     // Chickens have a broad silhouette relative to their height. Reserve
     // enough space that two birds cannot read as a doubled/overlapping model.
-    const actorRadius = spec.kind === 'chicken' ? 0.46 : spec.kind === 'cow' ? 0.62 : 0.54;
+    const actorRadius = spec.kind === 'chicken' ? 0.46 : spec.kind === 'cow' ? 0.62 : spec.kind === 'sheep' ? 0.56 : 0.54;
     let x = 30, z = 30;
     // Keep livestock clear of building footprints and already spawned actors.
     for (let attempt = 0; attempt < 64; attempt++) {
