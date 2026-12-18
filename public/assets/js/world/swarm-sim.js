@@ -1,7 +1,7 @@
 // File: public/assets/js/world/swarm-sim.js
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
-import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js';
+import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js?v=20261217-clothmotion-2';
 import { createRallyAndCamera } from './rally-camera.js';
 import { createTrainingDummy } from './combat.js';
 import {
