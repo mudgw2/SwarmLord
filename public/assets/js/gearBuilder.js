@@ -180,7 +180,7 @@ function createClothHood(coatMat, coatDarkMat) {
 export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
   const key = String(modelKey || '').toLowerCase();
   const s = String(slot || '').toLowerCase();
-  const { coatMat, coatDarkMat, accentMat } = makeGearMaterials(coatHex, accentHex);
+  const { coatMat, coatDarkMat, accentMat, trimMat } = makeGearMaterials(coatHex, accentHex);
   const group = new THREE.Group();
   group.name = `procedural_${s}_${key || 'item'}`;
 
