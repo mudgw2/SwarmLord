@@ -28,3 +28,23 @@
 .sl-time-icon{font:22px Georgia,serif;line-height:1;color:#f3cf78;text-shadow:0 0 9px #f4b65a88}
 .sl-time-phase{font-size:10px;color:#d6c6a8}
 @media(max-width:700px){.sl-time-toggle{top:10px;right:10px;padding:6px 9px;min-width:70px}.sl-time-icon{font-size:19px}}
+
+/* Minion command roster */
+.sl-minion-dock{position:absolute;z-index:38;left:12px;top:54px;width:min(330px,calc(100vw - 24px));max-height:calc(100% - 220px);display:flex;flex-direction:column;pointer-events:auto;color:#eadfc9;background:linear-gradient(145deg,#211e1bea,#090b10f2);border:1px solid #927d5c;box-shadow:0 12px 36px #000c;font:12px Arial,sans-serif;text-shadow:none}
+.sl-minion-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;background:#30291f;border-bottom:1px solid #8d7959;font: bold 13px Georgia,serif;letter-spacing:.08em}
+.sl-minion-head button,.sl-minion-actions button,.sl-minion-detail button{background:#332d23;color:#f3dfb7;border:1px solid #8a7656;padding:5px 8px;font-size:11px}
+.sl-minion-tools{display:flex;gap:6px;padding:8px;border-bottom:1px solid #ffffff18}
+.sl-minion-tools input{min-width:0;flex:1;background:#080b12;color:#f8fafc;border:1px solid #5b503e;padding:6px}
+.sl-minion-count{padding:6px 9px;color:#b7a98e;font-size:10px}
+.sl-minion-list{overflow:auto;min-height:80px;max-height:260px;overscroll-behavior:contain;position:relative}
+.sl-minion-row{height:42px;display:flex;align-items:center;gap:7px;padding:4px 8px;border-bottom:1px solid #ffffff0c;cursor:pointer}
+.sl-minion-row:hover,.sl-minion-row.is-selected{background:#66512a66}
+.sl-minion-avatar{width:28px;height:28px;display:grid;place-items:center;background:#34302a;border:1px solid #8a7656;font-size:15px;flex:0 0 28px}
+.sl-minion-row-main{min-width:0;flex:1}.sl-minion-row-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f1e5d1;font-weight:700}
+.sl-minion-row-meta{color:#b7a98e;font-size:10px}.sl-minion-health{height:3px;background:#432020;margin-top:3px}.sl-minion-health i{display:block;height:100%;background:#65b879}
+.sl-minion-detail{padding:10px;border-top:1px solid #8d795944;background:#11141b;display:none}.sl-minion-detail.is-open{display:block}
+.sl-minion-detail h4{font: bold 15px Georgia,serif;color:#e8ca91;margin:0 0 8px}.sl-minion-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;color:#c9bea9;font-size:11px}
+.sl-minion-detail label{display:block;color:#b7a98e;font-size:10px;margin:8px 0 3px}.sl-minion-detail input,.sl-minion-detail select{width:100%;background:#080b12;color:#f8fafc;border:1px solid #5b503e;padding:5px}
+.sl-minion-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.sl-minion-status{min-height:16px;padding:4px 9px;color:#9bd6a8;font-size:10px}
+.sl-minion-dock.is-collapsed .sl-minion-tools,.sl-minion-dock.is-collapsed .sl-minion-count,.sl-minion-dock.is-collapsed .sl-minion-list,.sl-minion-dock.is-collapsed .sl-minion-detail,.sl-minion-dock.is-collapsed .sl-minion-status{display:none}
+@media(max-width:700px){.sl-minion-dock{top:46px;left:6px;width:min(290px,calc(100vw - 12px));max-height:calc(100% - 170px)}.sl-minion-list{max-height:190px}}
