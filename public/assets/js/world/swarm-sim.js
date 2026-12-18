@@ -413,25 +413,40 @@ export function createSwarmSimulation({
     updateMinionInstances(rec);
   }
 
-  function resolveSwarmSpec(index) {
+  function resolveSwarmSpec(index, saved = null) {
     const starter = characterConfig?.starting_minion || {};
-    const baseEntry = index === 0 || catalogList.length === 0
-      ? starter
-      : catalogList[index % catalogList.length];
+    // A saved creature definition is authoritative. For pre-definition legacy
+    // rosters, recover the catalog entry from its original combat attributes
+    // before falling back to the old deterministic catalog ordering.
+    let baseEntry = saved?.spec && typeof saved.spec === 'object' ? saved.spec : null;
+    if (!baseEntry && saved) {
+      const savedHp = Number(saved.max_hp ?? saved.maxHp ?? 0);
+      const savedAttack = Number(saved.damage ?? 0);
+      const savedSpeed = Number(saved.speed ?? 0);
+      baseEntry = catalogList.find((entry) => {
+        const stats = entry?.stats || {};
+        return Number(stats.hp) === savedHp
+          && Number(stats.attack) === savedAttack
+          && Math.abs(Number(stats.speed) - savedSpeed) < 0.011;
+      }) || null;
+    }
+    if (!baseEntry) {
+      baseEntry = index === 0 || catalogList.length === 0
+        ? starter
+        : catalogList[index % catalogList.length];
+    }
     const lv = Math.max(
       1,
       Number(baseEntry?.level ?? starter.level ?? characterConfig?.level ?? 1) || 1
     );
 
-    // Every generated record uses the same Soldier-capable model path.
-    // Hero status comes only from an explicit saved rank, never its array index.
     return {
       ...(baseEntry || {}),
       id: baseEntry?.id || `minion_${index + 1}`,
       type: baseEntry?.type || starter.type || 'vermin',
-      sub_type:
-        baseEntry?.sub_type || baseEntry?.subType || starter.sub_type || starter.subType || 'bug',
-      role: 'squad',
+      sub_type: baseEntry?.sub_type || baseEntry?.subType || starter.sub_type || starter.subType || 'bug',
+      // Creature combat role/type are independent from roster rank (Hero/Soldier).
+      role: baseEntry?.role || 'attack',
       level: lv,
       grade: baseEntry?.grade || gradeFromLevel(lv),
       source_mode: baseEntry?.source_mode || starter.source_mode || 'procedural',
@@ -439,6 +454,7 @@ export function createSwarmSimulation({
       coat_hex: baseEntry?.coat_hex || starter.coat_hex || coatHex,
       accent_hex: baseEntry?.accent_hex || starter.accent_hex || accentHex,
       disengage_model: Boolean(baseEntry?.disengage_model ?? starter.disengage_model),
+      stats: { ...(baseEntry?.stats || {}) },
     };
   }
 
@@ -541,8 +557,8 @@ export function createSwarmSimulation({
   }
 
   function createMinionRecord(index) {
-    const spec = resolveSwarmSpec(index);
     const saved = developmentTestPopulation ? null : (simulationMinionRoster[index] || null);
+    const spec = resolveSwarmSpec(index, saved);
     const isHero = saved?.rank === 'hero';
     const isFlying = isFlyingMinionSpec(spec);
     const seedVal = index * 13.7 + 3.14;
@@ -608,7 +624,7 @@ export function createSwarmSimulation({
       lastGroundZ: mz,
       vel: new THREE.Vector3(),
       yaw: ang,
-      scaleFactor: isHero ? 1.5 : 1.0,
+      scaleFactor: 1.0,
       holder,
       morphRoot: null,
       glbAvatar: null,
@@ -619,7 +635,8 @@ export function createSwarmSimulation({
   async function hydrateMinionRecord(rec, index, token) {
     if (!rec || !rec.holder) return;
     const isHero = rec.rank === 'hero';
-    const scaleMult = isHero ? 1.5 : 1.0;
+    // Promotion changes roster rank only; creature scale and morphology stay intact.
+    const scaleMult = 1.0;
 
     if (rec.glbAvatar && typeof rec.glbAvatar.dispose === 'function') {
       rec.glbAvatar.dispose();
@@ -655,34 +672,9 @@ export function createSwarmSimulation({
       return;
     }
 
-    if (isHero && minionGlbUrl) {
-      try {
-        const inst = await createAvatarInstance({
-          glbUrl: minionGlbUrl,
-          archetype: characterConfig?.archetype || 'Broodbinder',
-          morality,
-          tintHex: rec.spec.coat_hex,
-          accentHex: rec.spec.accent_hex,
-          idleClip: 'Idle_A',
-          moveClip: 'Walk',
-          castShadow: false,
-          receiveShadow: false,
-        });
-        if (token !== buildToken || !rec.holder) {
-          inst.dispose?.();
-          return;
-        }
-        inst.root.scale.setScalar(0.62);
-        // The holder is the sole owner of the hero's world transform.
-        // Avatar roots are parented beneath it, so keep the GLB root local;
-        // writing m.pos here would apply the world position twice and create
-        // a camera-drifting duplicate at roughly twice the hero's distance.
-        inst.setWorldTransform(0, 0, 0, 0);
-        rec.glbAvatar = inst;
-        rec.holder.add(inst.root);
-        return;
-      } catch (_) {}
-    }
+    // Heroes retain their original creature model. A Hero is a roster rank,
+    // not a humanoid avatar conversion; authored GLB minion models are still
+    // handled by createMinionMorphMesh from the creature's own source_mode.
 
     try {
       const morphMesh = await createMinionMorphMesh(rec.spec, {
