@@ -102,6 +102,9 @@ export function createRallyAndCamera({
   const pointerNdc = new THREE.Vector2();
 
   function onPointerDown(e) {
+    // Right mouse drag orbits the camera. Left mouse is combat; Shift+left-click
+    // remains available for placing a swarm rally point.
+    if (e.button !== 2 && !(e.button === 0 && e.shiftKey)) return;
     isDragging = true;
     dragMoved = false;
     prevX = e.clientX;
@@ -126,7 +129,7 @@ export function createRallyAndCamera({
     const wasClick = !dragMoved;
     isDragging = false;
 
-    if (wasClick && canvas && Array.isArray(groundMeshes) && groundMeshes.length > 0) {
+    if (wasClick && e.button === 0 && e.shiftKey && canvas && Array.isArray(groundMeshes) && groundMeshes.length > 0) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -147,6 +150,7 @@ export function createRallyAndCamera({
 
   if (canvas) {
     canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('wheel', onWheel, { passive: false });
