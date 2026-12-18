@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { createProceduralGearFallback } from './gearBuilder.js';
+import { attachWeaponAtGrip } from './weaponGrip.js';
 
 const gltfCache = new Map();
 const loader = new GLTFLoader();
@@ -167,6 +168,10 @@ function resolveGearSpec(slot, itemId, charCfg) {
           ...(Array.isArray(objRecord.pos) ? { pos: objRecord.pos } : {}),
           ...(Array.isArray(objRecord.rot) ? { rot: objRecord.rot } : {}),
           ...(Object.prototype.hasOwnProperty.call(objRecord, 'scale') ? { scale: Number(objRecord.scale) } : {}),
+          ...(Array.isArray(objRecord.grip_point) ? { gripPoint: objRecord.grip_point } : {}),
+          ...(Array.isArray(objRecord.grip_rotation) ? { gripRotation: objRecord.grip_rotation } : {}),
+          ...(Array.isArray(objRecord.hand_offset) ? { handOffset: objRecord.hand_offset } : {}),
+          ...(Array.isArray(objRecord.hand_rotation) ? { handRotation: objRecord.hand_rotation } : {}),
         }
       : {};
 
@@ -414,8 +419,24 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
     if (!node) continue;
     node.name = `swarmlord_gear_${target.slot}`;
-    if (target.bone) target.bone.add(node);
-    else {
+    if (target.slot === 'weapon' && target.bone) {
+      // Procedural weapons use the handle centre as their grip marker.
+      // GLB weapons should provide grip_point in objects.json when their
+      // authored origin is not already at the handle/palm contact point.
+      const gripPoint = Array.isArray(spec.gripPoint)
+        ? spec.gripPoint
+        : (node.userData?.gearSource === 'procedural' || node.name.startsWith('procedural_')
+          ? [0, -0.04, 0]
+          : [0, 0, 0]);
+      attachWeaponAtGrip(target.bone, node, {
+        gripPoint,
+        gripRotation: spec.gripRotation,
+        handOffset: spec.handOffset,
+        handRotation: spec.handRotation,
+      });
+    } else if (target.bone) {
+      target.bone.add(node);
+    } else {
       node.position.set(...target.fallbackPos);
       gearContainer.add(node);
     }
