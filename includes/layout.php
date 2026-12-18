@@ -13,7 +13,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><?= h($title) ?> — <?= h(APP_NAME) ?></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css" rel="stylesheet" />
+  <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet" />
   <script type="importmap">
     {
       "imports": {
@@ -26,8 +26,9 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
 <body class="bg-dark text-light">
 <nav class="navbar navbar-expand-lg navbar-dark bg-black border-bottom border-secondary">
   <div class="container-fluid">
-    <a class="navbar-brand fw-bold text-warning" href="<?= h($basePrefix) ?>index.php">
-      SWARMLORD
+    <a class="navbar-brand sl-site-brand" href="<?= h($basePrefix) ?>index.php" aria-label="Swarmlord home">
+      <img class="sl-brand-logo" src="<?= h($basePrefix) ?>assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
+      <span class="sl-brand-wordmark">SWARMLORD</span>
     </a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#slNav">
       <span class="navbar-toggler-icon"></span>
