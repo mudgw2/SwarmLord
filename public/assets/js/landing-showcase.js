@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
-import { createVillage } from './world/village.js?v=20261218-npc-identity-separation-1';
 import { createWorldStage } from './world/chunk-stream.js?v=20261218-distant-world-gap-fix-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-showcase-input-toggle-1';
 
@@ -22,18 +21,33 @@ if (!stage || !canvas || !config) {
   const cameraTarget = new THREE.Vector3();
   const desiredCamera = new THREE.Vector3();
   const cameraForward = new THREE.Vector3();
-  const terrain = createTerrainModel(Number(config.world_seed) || 1337);
+  const generatedTerrain = createTerrainModel(Number(config.world_seed) || 1337);
+  // The landing page is a deliberately controlled showcase set: retain the
+  // production chunk renderer and seeded biome palette, but use a level,
+  // obstacle-free surface so the party can keep moving without village props,
+  // hills, lakes, or settlement collision volumes interrupting the camera shot.
+  const openBiome = {
+    ...generatedTerrain.getBiomeAt(0, 0),
+    groundHex: 0x66734f,
+    trees: 0.08,
+    bushes: 0.12,
+    rocks: 0.18,
+  };
+  const terrain = Object.create(generatedTerrain);
+  terrain.getGroundHeight = () => 0;
+  terrain.getGroundRenderHeight = () => 0;
+  terrain.getBiomeAt = () => openBiome;
+  terrain.getWaterBodiesInBounds = () => [];
+  terrain.getWaterLevelAt = () => null;
+  terrain.isNaturalPlacementBlocked = () => false;
+  terrain.addNaturalExclusion = () => null;
+  terrain.addGroundConformity = () => null;
+
   const world = createWorldStage({ stage, canvas, terrain });
   world.setWorldTime(12);
 
-  // Build the same seeded starter settlement, NPCs, animals, props and terrain
-  // used by the playable world. The landing view is a spectator, not a second
-  // simplified mock scene.
-  const village = createVillage({
-    scene: world.scene,
-    terrain,
-    glbUrl: './assets/models/core-humanoid.glb',
-  });
+  // Keep the real streamed chunk meshes and their lightweight natural detail,
+  // but omit the settlement and all of its collision/combat actors.
   world.pruneNaturalObjects();
   world.refreshGroundMeshes();
   world.updateChunksAround(0, 0);
@@ -54,8 +68,8 @@ if (!stage || !canvas || !config) {
     canvas: null,
     groundMeshes: world.groundMeshes,
     getStealthOccluders: world.getStealthOccluders,
-    collisionWorld: village.collision,
-    combatants: village.combatants,
+    collisionWorld: null,
+    combatants: [],
     terrain,
     initialPos: { x: Number(config.pos_x) || 0, z: Number(config.pos_z) || 0 },
     minionCountInput: null,
@@ -89,11 +103,8 @@ if (!stage || !canvas || !config) {
     const nextZ = travelRadius * (1 - Math.cos(phase));
     const previousX = swarm.playerGroup.position.x;
     const previousZ = swarm.playerGroup.position.z;
-    const resolved = village.collision?.resolvePosition
-      ? village.collision.resolvePosition(previousX, previousZ, nextX, nextZ, 0.42)
-      : { x: nextX, z: nextZ };
-    const x = Number.isFinite(resolved?.x) ? resolved.x : nextX;
-    const z = Number.isFinite(resolved?.z) ? resolved.z : nextZ;
+    const x = nextX;
+    const z = nextZ;
     const groundY = terrain.getGroundHeight(x, z);
     swarm.playerGroup.position.set(x, groundY, z);
     const tangentX = Math.cos(phase);
@@ -144,7 +155,6 @@ if (!stage || !canvas || !config) {
     advanceShowcaseParty(dt);
     swarm.step(dt);
     world.updateDayNight(dt);
-    village.update(dt, world.getWorldTime().hours);
     world.updateSunTarget(swarm.playerGroup.position);
     world.updateDistantTerrainFade(dt);
 
@@ -155,7 +165,6 @@ if (!stage || !canvas || !config) {
   window.addEventListener('pagehide', () => {
     disposed = true;
     swarm.dispose();
-    village.dispose();
     world.renderer.dispose();
   }, { once: true });
 
