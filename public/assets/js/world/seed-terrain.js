@@ -211,6 +211,31 @@ export function createTerrainModel(worldSeed) {
     return height;
   }
 
+  // Rendering-only terrain cuts keep the landscape mesh below authored
+  // building floors. Gameplay ground height is deliberately unchanged, so
+  // actors still walk on the level foundation rather than falling into a cut.
+  const groundRenderExclusions = [];
+  function addGroundRenderExclusion(spec = {}) {
+    if (spec.type !== 'circle' || !(spec.radius > 0)) return null;
+    const exclusion = {
+      x: spec.x, z: spec.z, radius: spec.radius,
+      depth: Math.max(0.15, spec.depth ?? 0.55),
+      id: spec.id || `ground-render-exclusion-${groundRenderExclusions.length + 1}`
+    };
+    groundRenderExclusions.push(exclusion);
+    return exclusion.id;
+  }
+
+  function getGroundRenderHeight(x, z) {
+    let height = getGroundHeight(x, z);
+    for (const exclusion of groundRenderExclusions) {
+      if (Math.hypot(x - exclusion.x, z - exclusion.z) <= exclusion.radius) {
+        height -= exclusion.depth;
+      }
+    }
+    return height;
+  }
+
   function getWaterLevelAt(x, z) {
     const bodies = getWaterBodiesInBounds(x - 1, z - 1, x + 1, z + 1);
     for (const body of bodies) {
@@ -237,5 +262,5 @@ export function createTerrainModel(worldSeed) {
     return BIOMES[3];
   }
 
-  return { seed, getGroundHeight, addGroundConformity, addNaturalExclusion, isNaturalPlacementBlocked, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
+  return { seed, getGroundHeight, getGroundRenderHeight, addGroundRenderExclusion, addGroundConformity, addNaturalExclusion, isNaturalPlacementBlocked, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
 }
