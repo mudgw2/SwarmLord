@@ -94,7 +94,13 @@ function drawAvatarToCanvas(canvas, avatarRoot) {
   previewScene.add(avatarRoot);
   previewRenderer.render(previewScene, previewCamera);
   const ctx = canvas.getContext('2d');
-  if (ctx) ctx.drawImage(previewRenderer.domElement, 0, 0, width, height);
+  if (ctx) {
+    // The WebGL renderer has a transparent background. drawImage() blends
+    // transparent pixels with the previous 2D canvas contents unless cleared,
+    // leaving trails/duplicate silhouettes after each preview refresh.
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(previewRenderer.domElement, 0, 0, width, height);
+  }
   previewScene.remove(avatarRoot);
   // Restore the item-thumbnail camera defaults.
   previewCamera.fov = 34;
@@ -361,6 +367,7 @@ export function initInventoryGearUI({
   const avatarPreviewEl = root.querySelector('[data-role="avatar-preview"]');
   let avatarPreviewInstance = null;
   let avatarPreviewGearSignature = null;
+  let avatarPreviewDrawnSignature = null;
   let avatarPreviewRefreshPromise = null;
   let avatarPreviewDirty = false;
 
@@ -426,8 +433,15 @@ export function initInventoryGearUI({
           }
 
           if (avatarPreviewDirty || !avatarPreviewEl.isConnected) continue;
-          avatarPreviewInstance.root.updateMatrixWorld(true);
-          drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
+
+          // Opening the panel, changing inventory filters, or refreshing the
+          // inventory grid must not redraw an unchanged avatar. Only an
+          // equipment/appearance signature change invalidates this render.
+          if (signature !== avatarPreviewDrawnSignature) {
+            avatarPreviewInstance.root.updateMatrixWorld(true);
+            drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
+            avatarPreviewDrawnSignature = signature;
+          }
           avatarPreviewEl.classList.remove('preview-unavailable');
         } catch (err) {
           console.warn('[inventoryGearUi] Avatar preview failed:', err);
