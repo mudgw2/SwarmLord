@@ -33,6 +33,7 @@ export function createSwarmSimulation({
   canvas,
   groundMeshes,
   getStealthOccluders = null,
+  collisionWorld = null,
   combatants = [],
   terrain,
   initialPos,
@@ -183,6 +184,7 @@ export function createSwarmSimulation({
     groundMeshes,
     terrain,
     playerGroup,
+    collisionWorld,
     rallyResetBtn,
     onRallyChange,
     onJumpStart: () => {
