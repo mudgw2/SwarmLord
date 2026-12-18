@@ -360,44 +360,89 @@ export function initInventoryGearUI({
   const tooltipEl = root.querySelector('[data-role="tooltip"]');
   const avatarPreviewEl = root.querySelector('[data-role="avatar-preview"]');
   let avatarPreviewInstance = null;
-  let avatarPreviewToken = 0;
-  async function refreshAvatarPreview() {
-    const token = ++avatarPreviewToken;
-    try {
-      if (!avatarPreviewInstance) {
-        avatarPreviewInstance = await createAvatarInstance({
-          glbUrl: './assets/models/core-humanoid.glb',
-          castShadow: false,
-          receiveShadow: false,
-          tintHex: charCfg.coat_hex || null,
-          idleClip: 'Idle_Subtle',
-        });
-      }
-      if (token !== avatarPreviewToken) return;
-      // Pass the exact same object records used by the inventory grid into the
-      // shared gear loader. This ensures custom GLBs (including iron_sword.glb)
-      // are selected rather than procedural/model-key approximations.
-      const previewConfig = {
-        ...charCfg,
-        objectsCatalog: catalogList,
-        gear: { ...equipped },
-      };
-      avatarPreviewInstance.applyAppearance({
-        tintHex: charCfg.coat_hex || null,
-        idleClip: 'Idle_Subtle',
-      });
-      // Rest_Pose is the arms-out rest/bind pose, not a neutral standing pose.
-      avatarPreviewInstance.setStaticPose?.('Idle_Subtle', 0.5);
-      await attachPlayerGear(avatarPreviewInstance, previewConfig);
-      if (token !== avatarPreviewToken || !avatarPreviewEl.isConnected) return;
-      avatarPreviewInstance.root.updateMatrixWorld(true);
-      drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
-    } catch (err) {
-      console.warn('[inventoryGearUi] Avatar preview failed:', err);
-      avatarPreviewEl.classList.add('preview-unavailable');
-    }
+  let avatarPreviewGearSignature = null;
+  let avatarPreviewRefreshPromise = null;
+  let avatarPreviewDirty = false;
+
+  function getAvatarPreviewGearSignature() {
+    return JSON.stringify({
+      gear: DEFAULT_SLOTS.reduce((result, slot) => {
+        result[slot] = equipped[slot] || 'none';
+        return result;
+      }, {}),
+      coat: charCfg.coat_hex || null,
+      accent: charCfg.accent_hex || null,
+    });
   }
-  refreshAvatarPreview();
+
+  // Serialize preview updates. Inventory rendering can be triggered by opening
+  // the panel, changing filters, or changing equipment; those events must not
+  // concurrently clear/rebuild the same skeleton or attach duplicate gear.
+  async function refreshAvatarPreview() {
+    if (!avatarPreviewEl?.isConnected) return;
+    avatarPreviewDirty = true;
+    if (avatarPreviewRefreshPromise) return avatarPreviewRefreshPromise;
+
+    avatarPreviewRefreshPromise = (async () => {
+      while (avatarPreviewDirty && avatarPreviewEl.isConnected) {
+        avatarPreviewDirty = false;
+        const signature = getAvatarPreviewGearSignature();
+        try {
+          if (!avatarPreviewInstance) {
+            avatarPreviewInstance = await createAvatarInstance({
+              glbUrl: './assets/models/core-humanoid.glb',
+              castShadow: false,
+              receiveShadow: false,
+              tintHex: charCfg.coat_hex || null,
+              idleClip: 'Idle_Subtle',
+            });
+          }
+
+          // If another inventory action arrived while the avatar was loading,
+          // skip this stale snapshot and process only the latest equipment.
+          if (signature !== getAvatarPreviewGearSignature()) {
+            avatarPreviewDirty = true;
+            continue;
+          }
+
+          if (signature !== avatarPreviewGearSignature) {
+            const previewConfig = {
+              ...charCfg,
+              objectsCatalog: catalogList,
+              gear: { ...equipped },
+            };
+            avatarPreviewInstance.applyAppearance({
+              tintHex: charCfg.coat_hex || null,
+              idleClip: 'Idle_Subtle',
+            });
+            avatarPreviewInstance.setStaticPose?.('Idle_Subtle', 0.5);
+
+            const attached = await attachPlayerGear(avatarPreviewInstance, previewConfig);
+            if (!attached || signature !== getAvatarPreviewGearSignature()) {
+              avatarPreviewDirty = true;
+              continue;
+            }
+            avatarPreviewGearSignature = signature;
+          }
+
+          if (avatarPreviewDirty || !avatarPreviewEl.isConnected) continue;
+          avatarPreviewInstance.root.updateMatrixWorld(true);
+          drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
+          avatarPreviewEl.classList.remove('preview-unavailable');
+        } catch (err) {
+          console.warn('[inventoryGearUi] Avatar preview failed:', err);
+          avatarPreviewEl.classList.add('preview-unavailable');
+          break;
+        }
+      }
+    })().finally(() => {
+      avatarPreviewRefreshPromise = null;
+      // Close the small race where a refresh request arrives as the worker exits.
+      if (avatarPreviewDirty && avatarPreviewEl.isConnected) refreshAvatarPreview();
+    });
+
+    return avatarPreviewRefreshPromise;
+  }
 
   function bringToFront(el) {
     topZ += 1;
