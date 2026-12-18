@@ -404,6 +404,26 @@ function fitHeadwearToHead(node, headBone, searchRoot) {
     measured.center.z - shellCenter.z * node.scale.z
   );
 }
+/**
+ * Add a small body-clearance allowance to every equipped wearable model.
+ * Gear remains parented to its animation bone, so the allowance follows the rig.
+ * Weapons are deliberately excluded: their grip alignment must remain exact.
+ */
+function applyWearableClearance(node, slot) {
+  if (!node) return;
+  const factors = {
+    head: [1.085, 1.065, 1.085],
+    torso: [1.07, 1.025, 1.07],
+    legs: [1.055, 1.035, 1.055],
+  }[slot];
+  if (!factors) return;
+  node.scale.set(
+    node.scale.x * factors[0],
+    node.scale.y * factors[1],
+    node.scale.z * factors[2]
+  );
+}
+
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
   if (!startBone || !endBone) return null;
   startBone.updateWorldMatrix(true, false);
@@ -452,6 +472,7 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
     const node = await buildGlbGearNode(legSpec, { castShadow: true, receiveShadow: false });
     if (tokenRef.cancelled || !node) return;
     node.name = 'swarmlord_gear_legs';
+    applyWearableClearance(node, 'legs');
     const pelvis = rigBones.pelvis || rigBones.hips ||
       findRigBone(boneSearchRoot, ['pelvis', 'hips', 'mixamorigHips', 'root']);
     (pelvis || boneSearchRoot).add(node);
@@ -481,8 +502,8 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
       createBoneSpanSleeve(
         s.thigh,
         s.calf,
-        0.072,
-        0.056,
+        0.078,
+        0.061,
         coatMat,
         `swarmlord_trouser_thigh_${s.side}`
       );
@@ -491,8 +512,8 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
       createBoneSpanSleeve(
         s.calf,
         s.foot,
-        0.055,
-        0.044,
+        0.060,
+        0.048,
         accentMat,
         `swarmlord_trouser_shin_${s.side}`
       );
@@ -556,6 +577,7 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (target.slot === 'head' && !spec.glbUrl && target.bone) {
       fitHeadwearToHead(node, target.bone, boneSearchRoot);
     }
+    if (target.slot !== 'weapon') applyWearableClearance(node, target.slot);
     node.name = `swarmlord_gear_${target.slot}`;
     if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
