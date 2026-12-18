@@ -241,7 +241,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       routine, index, yaw: 0 };
     villager.group.position.set(villager.x, terrain.getGroundHeight(villager.x, villager.z), villager.z);
     root.add(villager.group);
-    villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 1.9, maxHp: 60, forward: '-z' });
+    villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 1.9, maxHp: 60, forward: 'z' });
     villager.combatant.kind = 'villager';
     villager.combatant.label = 'Villager';
     combatants.push(villager.combatant);
