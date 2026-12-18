@@ -374,31 +374,36 @@ function measureHeadBoundsLocal(headBone, searchRoot) {
 
 function fitHeadwearToHead(node, headBone, searchRoot) {
   const measured = measureHeadBoundsLocal(headBone, searchRoot);
-  if (!measured) {
-    console.warn('[avatarGear] Could not measure weighted head vertices; using default headwear fit.');
+  const shell = node.getObjectByName('swarmlord_cloth_hood_shell');
+  if (!measured || !shell?.geometry) {
+    console.warn('[avatarGear] Could not measure head/hood geometry; leaving authored hood fit.');
     return;
   }
 
-  // SphereGeometry's partial hood shell has a true vertical extent of
-  // 0.205 * (1 - cos(0.66 PI)) ~= 0.301 units, not 0.44. The previous
-  // denominator compressed the crown vertically and let the skull protrude.
-  const allowance = 1.08;
-  const hoodRadius = 0.205;
-  const thetaLength = Math.PI * 0.66;
-  const shellHeight = hoodRadius * (1 - Math.cos(thetaLength));
-  const shellVerticalCenter = hoodRadius * (1 + Math.cos(thetaLength)) * 0.5;
-  node.scale.set(
-    (measured.size.x * allowance) / 0.426,
-    (measured.size.y * allowance) / shellHeight,
-    (measured.size.z * allowance) / 0.41
-  );
-  node.position.copy(measured.center);
-  // Center the actual curved shell over the measured skull, then lift it a
-  // small amount so the crown rests above the head instead of intersecting it.
-  node.position.y -= shellVerticalCenter * node.scale.y;
-  node.position.y += measured.size.y * 0.035;
-}
+  // Fit from the shell's actual transformed geometry bounds. This includes its
+  // authored mesh scale and offset; fitting against the sphere's theoretical
+  // radius alone ignored both and repeatedly placed the hood too low.
+  shell.geometry.computeBoundingBox();
+  shell.updateMatrix();
+  const shellBounds = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrix);
+  const shellSize = new THREE.Vector3();
+  const shellCenter = new THREE.Vector3();
+  shellBounds.getSize(shellSize);
+  shellBounds.getCenter(shellCenter);
+  if (shellSize.x < 0.01 || shellSize.y < 0.01 || shellSize.z < 0.01) return;
 
+  const clearance = 1.035;
+  node.scale.set(
+    (measured.size.x * clearance) / shellSize.x,
+    (measured.size.y * clearance) / shellSize.y,
+    (measured.size.z * clearance) / shellSize.z
+  );
+  node.position.set(
+    measured.center.x - shellCenter.x * node.scale.x,
+    measured.center.y - shellCenter.y * node.scale.y + measured.size.y * 0.025,
+    measured.center.z - shellCenter.z * node.scale.z
+  );
+}
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
   if (!startBone || !endBone) return null;
   startBone.updateWorldMatrix(true, false);
@@ -493,6 +498,26 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
       );
     }
   }
+}
+
+/**
+ * Cheap secondary motion for procedural cloth only. It animates two small
+ * transform nodes rather than touching vertices or running a physics solver.
+ */
+export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpeed = 0) {
+  const gearRoot = avatarInst?.root?.getObjectByName('swarmlord_equipped_gear');
+  if (!gearRoot) return;
+  const speed = THREE.MathUtils.clamp(Number(movementSpeed) / 7, 0, 1);
+  const sway = 0.012 + speed * 0.045;
+  gearRoot.traverse((obj) => {
+    if (obj.name === 'swarmlord_cloth_hood_drape') {
+      obj.rotation.x = Math.sin(timeSec * 3.1) * (0.012 + speed * 0.028);
+      obj.rotation.z = Math.sin(timeSec * 2.2 + 0.7) * sway;
+    } else if (obj.name === 'swarmlord_cloth_mantle') {
+      obj.rotation.x = Math.sin(timeSec * 2.4 + 0.4) * (0.008 + speed * 0.025);
+      obj.rotation.z = Math.sin(timeSec * 1.8) * (0.012 + speed * 0.035);
+    }
+  });
 }
 
 export async function attachPlayerGear(avatarInst, charCfg = {}) {
