@@ -231,6 +231,9 @@ export async function createAvatarInstance(options = {}) {
     rig.avatarRoot.rotation.set(0, yaw, 0);
   }
 
+  const crouchMoveClip = animationNames.find((name) => /crouch|sneak/i.test(name) && /(walk|move|run)/i.test(name));
+  const crouchIdleClip = animationNames.find((name) => /crouch|sneak/i.test(name) && !/(walk|move|run)/i.test(name));
+
   function update(dt, { speed = 0, isGrounded = true, isJumping = false, isCrouching = false } = {}) {
     const safeDt = Math.min(dt, 0.05);
     rig.mixer.update(safeDt);
