@@ -92,18 +92,29 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const radial = Math.sqrt(Math.max(0.01, (radius + 0.10) ** 2 - lateral ** 2));
     const mountX = x + Math.sin(doorAngle) * radial + rightX * lateral;
     const mountZ = z + Math.cos(doorAngle) * radial + rightZ * lateral;
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.09), materials.wood);
-    bracket.position.set(mountX - rightX * 0.12, flatY + 1.42, mountZ - rightZ * 0.12);
-    bracket.rotation.y = doorAngle;
-    root.add(bracket);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.72, 7), materials.wood);
+    const shaftTilt = -0.16;
+    const shaftLength = 0.72;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, shaftLength, 9), materials.wood);
     shaft.position.set(mountX, flatY + 1.62, mountZ);
-    shaft.rotation.z = -0.16;
+    shaft.rotation.z = shaftTilt;
     root.add(shaft);
-    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.16, 7), materials.stone);
-    basket.position.set(mountX, flatY + 2.02, mountZ);
-    root.add(basket);
-    addFlameLight(root, mountX, flatY + 2.18, mountZ, 10, 1.35, 1.15);
+
+    // A compact wooden/iron cup sits directly on the tilted shaft axis;
+    // matching the stem's angle prevents the flame head looking detached.
+    const headX = mountX + Math.sin(shaftTilt) * (shaftLength * 0.5);
+    const headY = flatY + 1.62 + Math.cos(shaftTilt) * (shaftLength * 0.5);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.075, 9),
+      new THREE.MeshStandardMaterial({ color: 0x34312b, metalness: 0.62, roughness: 0.68 }));
+    collar.position.set(headX, headY, mountZ);
+    collar.rotation.z = shaftTilt;
+    root.add(collar);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.072, 0.14, 9, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x493526, roughness: 0.88, side: THREE.DoubleSide }));
+    cup.position.set(headX + Math.sin(shaftTilt) * 0.075, headY + Math.cos(shaftTilt) * 0.075, mountZ);
+    cup.rotation.z = shaftTilt;
+    root.add(cup);
+    addFlameLight(root, headX + Math.sin(shaftTilt) * 0.15,
+      headY + Math.cos(shaftTilt) * 0.15 + 0.07, mountZ, 10, 1.35, 1.15);
   }
   function addTikiTorch(x, z) {
     const y = terrain.getGroundHeight(x, z);
@@ -268,10 +279,85 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // Keep the wall plumb: tapering the bottom outward created visibly
     // leaning walls and made the foundation contact inconsistent. Sink the
     // lower edge slightly into the level pad so no daylight line remains.
-    const wallShell = addMesh(new THREE.CylinderGeometry(radius, radius, height + 0.12, 64, 1, true, wallStart, wallLength),
-      wallMat, x, flatGroundY + (height / 2) - 0.06, z);
-    wallShell.material = wallMat.clone();
-    wallShell.material.side = THREE.DoubleSide;
+    let wallShell;
+    if (isHall) {
+      // Three genuine wall openings are built into the curved shell. Each
+      // opening has a lower wall panel, upper panel, transparent pane and
+      // timber frame; there is no opaque wall surface behind the glazing.
+      const windowBottom = 2.05;
+      const windowHeight = 1.15;
+      const windowWidth = 1.35;
+      const windowHalfAngle = Math.asin((windowWidth * 0.5) / radius);
+      const windowCenters = [0.24, 0.50, 0.76].map((fraction) => wallStart + wallLength * fraction);
+      const cuts = windowCenters.map((angle) => ({
+        start: angle - windowHalfAngle,
+        end: angle + windowHalfAngle
+      })).sort((a, b) => a.start - b.start);
+      const addWallArc = (start, end, bottom, top, name) => {
+        if (end - start < 0.015 || top - bottom < 0.04) return;
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius, top - bottom, Math.max(2, Math.ceil((end - start) * 18)), 1, true, start, end - start),
+          wallMat.clone()
+        );
+        mesh.name = name;
+        mesh.position.set(x, flatGroundY + (bottom + top) * 0.5, z);
+        mesh.material.side = THREE.DoubleSide;
+        mesh.receiveShadow = true;
+        root.add(mesh);
+        return mesh;
+      };
+      let cursor = wallStart;
+      for (let index = 0; index < cuts.length; index++) {
+        const cut = cuts[index];
+        addWallArc(cursor, cut.start, 0, height + 0.12, 'town-hall-wall-section');
+        addWallArc(cut.start, cut.end, 0, windowBottom, 'town-hall-window-lower-wall');
+        addWallArc(cut.start, cut.end, windowBottom + windowHeight, height + 0.12, 'town-hall-window-upper-wall');
+
+        const angle = (cut.start + cut.end) * 0.5;
+        const wx = x + Math.sin(angle) * (radius - 0.015);
+        const wz = z + Math.cos(angle) * (radius - 0.015);
+        const glass = new THREE.Mesh(
+          new THREE.PlaneGeometry(windowWidth - 0.12, windowHeight - 0.12),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x9bc6d2, emissive: 0x263f48, emissiveIntensity: 0.16,
+            transparent: true, opacity: 0.24, roughness: 0.12,
+            metalness: 0.04, side: THREE.DoubleSide, depthWrite: false
+          })
+        );
+        glass.name = 'town-hall-transparent-window-glass';
+        glass.position.set(wx, flatGroundY + windowBottom + windowHeight * 0.5, wz);
+        glass.rotation.y = angle;
+        root.add(glass);
+
+        const frameMaterial = materials.wood;
+        const frame = new THREE.Group();
+        frame.name = 'town-hall-window-frame';
+        frame.position.set(x + Math.sin(angle) * (radius + 0.025),
+          flatGroundY + windowBottom + windowHeight * 0.5,
+          z + Math.cos(angle) * (radius + 0.025));
+        frame.rotation.y = angle;
+        const addFramePiece = (w, h, d, px, py) => {
+          const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMaterial);
+          piece.position.set(px, py, 0);
+          piece.castShadow = true;
+          frame.add(piece);
+        };
+        addFramePiece(0.09, windowHeight + 0.08, 0.12, -windowWidth * 0.5, 0);
+        addFramePiece(0.09, windowHeight + 0.08, 0.12, windowWidth * 0.5, 0);
+        addFramePiece(windowWidth + 0.08, 0.09, 0.12, 0, -windowHeight * 0.5);
+        addFramePiece(windowWidth + 0.08, 0.09, 0.12, 0, windowHeight * 0.5);
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.055, windowHeight, 0.10), frameMaterial);
+        frame.add(mullion);
+        root.add(frame);
+        cursor = cut.end;
+      }
+      addWallArc(cursor, wallStart + wallLength, 0, height + 0.12, 'town-hall-wall-section');
+    } else {
+      wallShell = addMesh(new THREE.CylinderGeometry(radius, radius, height + 0.12, 64, 1, true, wallStart, wallLength),
+        wallMat, x, flatGroundY + (height / 2) - 0.06, z);
+      wallShell.material = wallMat.clone();
+      wallShell.material.side = THREE.DoubleSide;
+    }
     const roofMat = (roofType === 'grass' ? materials.grass : materials.thatch).clone();
     roofMat.side = THREE.DoubleSide;
     const roof = addMesh(new THREE.ConeGeometry(radius * (isHall ? 1.28 : 1.22), isHall ? 2.8 : 1.9, 40, 1, true),
