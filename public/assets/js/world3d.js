@@ -157,11 +157,6 @@ if (cfg) {
   }
   function onGameMenuKeyDown(event) {
     if (event.code !== 'Escape' || event.repeat) return;
-    const target = event.target;
-    const tag = target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-      if (gameMenuOpen) return;
-    }
     event.preventDefault();
     event.stopPropagation();
     setGameMenuOpen(!gameMenuOpen);
