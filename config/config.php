@@ -18,9 +18,9 @@ if (!defined('SWARMLORD_AUTOLOGIN_ENABLED')) {
 if (!defined('SWARMLORD_TEST_USERNAME')) {
     define('SWARMLORD_TEST_USERNAME', 'testlord');
 }
-// Development-only one-click player login. Enable explicitly for local testing only.
+// Development-only one-click player login. Keep enabled while development testing is ongoing.
 if (!defined('SWARMLORD_DEV_QUICK_LOGIN_ENABLED')) {
-    define('SWARMLORD_DEV_QUICK_LOGIN_ENABLED', false);
+    define('SWARMLORD_DEV_QUICK_LOGIN_ENABLED', true);
 }
 
 if (!defined('SWARMLORD_ROOT')) {
