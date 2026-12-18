@@ -139,8 +139,8 @@ if (function_exists('render_header')) {
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <div class="sl-roster-heading">
         <div class="sl-page-brand">
-          <img class="sl-page-logo" src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
-          <span class="sl-brand-wordmark">SWARMLORD</span>
+          <img class="sl-page-logo" src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+          <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
         </div>
         <h1 class="h5 mb-1 text-light">Character Selection</h1>
         <div class="small text-secondary">
