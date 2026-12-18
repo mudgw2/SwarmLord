@@ -452,8 +452,8 @@ export function createSwarmSimulation({
     const defaultCommanderId = minions.find((m) => m.rank === 'commander')?.id || null;
     return {
       id: stableId,
-      name: String(saved?.name || (isHero ? 'Swarm Commander' : `Soldier ${index}`)),
-      rank: ['soldier', 'hero', 'commander'].includes(saved?.rank) ? saved.rank : (isHero ? 'commander' : 'soldier'),
+      name: String(saved?.name || (isHero ? 'Hero 1' : `Soldier ${index}`)),
+      rank: ['soldier', 'hero', 'commander'].includes(saved?.rank) ? saved.rank : (isHero ? 'hero' : 'soldier'),
       commander_id: saved?.commander_id !== undefined ? saved.commander_id : defaultCommanderId,
       dismissed: Boolean(saved?.dismissed),
       slot: index + 1,
