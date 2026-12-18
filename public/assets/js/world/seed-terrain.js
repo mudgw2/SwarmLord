@@ -198,7 +198,7 @@ export function createTerrainModel(worldSeed) {
             bestSq = sq;
             bestT = t;
             target = Number.isFinite(modifier.targetHeightStart) && Number.isFinite(modifier.targetHeightEnd)
-              ? THREE.MathUtils.lerp(modifier.targetHeightStart, modifier.targetHeightEnd, t)
+              ? (modifier.targetHeightStart + (modifier.targetHeightEnd - modifier.targetHeightStart) * t)
               : getBaseHeight(px, pz);
           }
         }
