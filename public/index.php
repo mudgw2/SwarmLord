@@ -126,8 +126,8 @@ render_header('Landing & Account Login', 'landing', '');
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
     <div>
       <div class="sl-page-brand sl-landing-brand">
-        <img class="sl-page-logo" src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
-        <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
+        <img class="sl-page-logo" src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
+        <span class="sl-brand-wordmark">SWARMLORD</span>
       </div>
       <div id="landing-model-status" class="small text-warning">Loading core-humanoid.glb...</div>
       <div class="d-flex gap-2 mt-2" style="pointer-events: auto;">

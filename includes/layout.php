@@ -26,9 +26,8 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
 <body class="bg-dark text-light">
 <nav class="navbar navbar-expand-lg navbar-dark bg-black border-bottom border-secondary">
   <div class="container-fluid">
-    <a class="navbar-brand sl-site-brand" href="<?= h($basePrefix) ?>index.php" aria-label="Swarmlord home">
-      <img class="sl-brand-logo" src="<?= h($basePrefix) ?>assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
-      <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
+    <a class="navbar-brand fw-bold text-warning" href="<?= h($basePrefix) ?>index.php">
+      SWARMLORD
     </a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#slNav">
       <span class="navbar-toggler-icon"></span>
