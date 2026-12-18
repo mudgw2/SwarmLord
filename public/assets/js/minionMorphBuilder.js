@@ -166,7 +166,7 @@ function pushHornPairParts(bucket, xPos, yPos, zPos, length, radius, flareOut = 
 }
 
 function getCrowWingGeometries(role, rank) {
-  const cacheKey = `crow_wings_v4|${role}|${rank}`;
+  const cacheKey = `crow_wings_v5|${role}|${rank}`;
   if (mergedMorphCache.has(cacheKey)) return mergedMorphCache.get(cacheKey);
 
   const roleWidth = role === 'defense' ? 1.08 : role === 'support' ? 1.02 : 1;
@@ -218,125 +218,206 @@ function getCrowWingGeometries(role, rank) {
   return result;
 }
 function getMergedMorphGeometries(type, subType, role, rank) {
-  const key = `creature_style_v1|${type}|${subType}|${role}|${rank}`;
+  const key = `creature_anatomy_v2|${type}|${subType}|${role}|${rank}`;
   if (mergedMorphCache.has(key)) return mergedMorphCache.get(key);
 
   const coatParts = [];
   const accentParts = [];
-  const roleWidth = role === 'defense' ? 1.12 : role === 'support' ? 1.04 : 1;
+  const roleScale = role === 'defense' ? 1.06 : role === 'support' ? 1.02 : 1;
   const addIco = (bucket, radius, pos, scale = [1, 1, 1], detail = 1) =>
     pushTransformedPart(bucket, new THREE.IcosahedronGeometry(radius, detail), { pos, scale });
-  const addCone = (bucket, radius, height, pos, rot = [0, 0, 0], radial = 5, scale = [1, 1, 1]) =>
-    pushTransformedPart(bucket, new THREE.ConeGeometry(radius, height, radial), { pos, rot, scale });
 
-  if (subType === 'crow') {
-    // Compact corvid body: deep chest, sloped back, raised neck and distinct
-    // head/beak. Forward is +Z; the long tail points toward -Z.
-    addIco(coatParts, 0.19 * roleWidth, [0, 0.205, -0.015], [0.88, 0.92, 1.48]);
-    addIco(coatParts, 0.105, [0, 0.295, 0.17], [0.88, 1.0, 1.05]);
-    addIco(coatParts, 0.082, [0, 0.345, 0.245], [0.92, 0.9, 0.92]);
-    addCone(accentParts, 0.035 + rank * 0.003, 0.17, [0, 0.325, 0.355],
-      [Math.PI / 2, 0, 0], 5, [0.8, 1, 1.05]);
-    // A narrow, tapered tail fan rather than a single blunt cone.
-    for (let i = -2; i <= 2; i += 1) {
-      addCone(coatParts, 0.025, 0.34 + rank * 0.012, [i * 0.027, 0.17, -0.31],
-        [-Math.PI / 2, 0, i * 0.075], 4, [0.9, 1, 0.72]);
-    }
-    // Long shanks and small feet establish the bird's ground silhouette.
-    pushLegPairParts(accentParts, 0.045, 0.075, 0.075, 0.15, 0.013, 0.10);
-    for (const side of [-1, 1]) {
-      addCone(accentParts, 0.012, 0.085, [side * 0.075, 0.018, 0.085],
-        [Math.PI / 2, 0, side * 0.16], 4, [1, 1, 0.55]);
-      addIco(accentParts, 0.018, [side * 0.072, 0.35, 0.292], [0.65, 0.65, 0.5], 0);
-    }
-    if (rank >= 3) addIco(accentParts, 0.045, [0, 0.405, 0.19], [1.0, 0.45, 0.9], 0);
-    if (rank >= 4) {
-      addCone(accentParts, 0.022, 0.11, [0, 0.43, 0.16], [-0.45, 0, 0], 4);
-    }
-  } else if (subType === 'rat') {
-    // Low, elongated rodent with a tapered muzzle, visible ears, haunches,
-    // four short legs and a long tapering tail.
-    addIco(coatParts, 0.18 * roleWidth, [0, 0.16, -0.035], [1.0, 0.78, 1.48]);
-    addIco(coatParts, 0.112, [0, 0.205, 0.205], [0.9, 0.82, 1.05]);
-    addCone(coatParts, 0.061, 0.19, [0, 0.17, 0.345], [Math.PI / 2, 0, 0], 5, [0.78, 0.72, 1.0]);
-    for (const side of [-1, 1]) {
-      addIco(accentParts, 0.055, [side * 0.078, 0.285, 0.19], [0.65, 1.35, 0.42], 0);
-      addIco(accentParts, 0.014, [side * 0.092, 0.225, 0.265], [0.7, 0.7, 0.55], 0);
-    }
-    // Tail is a single tapered low-sided segment, not a string of beads.
-    pushTransformedPart(coatParts, new THREE.CylinderGeometry(0.009, 0.026, 0.43, 5), {
-      pos: [0, 0.13, -0.39], rot: [-Math.PI / 2, 0, 0],
-    });
-    pushLegPairParts(coatParts, 0.105, 0.065, 0.105, 0.115, 0.021, 0.28);
-    pushLegPairParts(coatParts, -0.13, 0.065, 0.12, 0.12, 0.022, 0.3);
-    if (rank >= 2) {
-      addIco(accentParts, 0.018, [0, 0.19, 0.415], [1, 0.65, 0.55], 0);
-    }
-    if (rank >= 3) {
-      addIco(accentParts, 0.045, [0, 0.31, 0.16], [1.2, 0.45, 0.7], 0);
-    }
-    if (rank >= 4) {
-      for (const side of [-1, 1]) addCone(accentParts, 0.018, 0.09,
-        [side * 0.07, 0.34, 0.13], [0, 0, -side * 0.35], 4);
-    }
-  } else if (type === 'snake' || subType === 'viper' || subType === 'snake') {
-    // Overlapping faceted body sections form one continuous serpentine curve;
-    // overlap avoids the disconnected bead appearance of the previous model.
-    const segments = 9 + rank;
-    for (let i = 0; i < segments; i += 1) {
-      const t = i / (segments - 1);
-      const z = 0.28 - t * 0.78;
-      const x = Math.sin(t * Math.PI * 2.0) * (0.105 + rank * 0.008);
-      const y = 0.095 + Math.sin(t * Math.PI) * 0.035;
-      const radius = (0.092 - t * 0.048) * roleWidth;
-      addIco(i % 4 === 0 ? accentParts : coatParts, radius, [x, y, z],
-        [1.0, 0.78, 1.28], 0);
-    }
-    addIco(coatParts, 0.095, [0, 0.14, 0.34], [0.88, 0.8, 1.2], 0);
-    addIco(accentParts, 0.014, [-0.052, 0.17, 0.405], [0.7, 0.7, 0.7], 0);
-    addIco(accentParts, 0.014, [0.052, 0.17, 0.405], [0.7, 0.7, 0.7], 0);
-    addCone(coatParts, 0.052, 0.14, [0, 0.115, 0.45], [Math.PI / 2, 0, 0], 5, [0.8, 0.7, 1]);
-    if (subType === 'viper' || rank >= 2) {
-      // Low, swept viper brow/cheek planes; no oversized horns that change
-      // the underlying species silhouette.
-      for (const side of [-1, 1]) {
-        addCone(accentParts, 0.018, 0.085, [side * 0.064, 0.205, 0.32],
-          [0.15, 0, -side * 0.48], 4);
+  // Low-poly lofts create continuous, tapered anatomy instead of a stack of
+  // primitive spheres. Each ring is [z, halfWidth, halfHeight, centerY].
+  const addLoft = (bucket, rings, sides = 7) => {
+    const positions = [];
+    const indices = [];
+    for (const [z, rx, ry, cy] of rings) {
+      for (let j = 0; j < sides; j += 1) {
+        const angle = (j / sides) * Math.PI * 2;
+        positions.push(Math.cos(angle) * rx, cy + Math.sin(angle) * ry, z);
       }
     }
-    if (rank >= 3) {
-      addIco(accentParts, 0.12, [0, 0.18, 0.29], [1.8, 0.75, 0.42], 0);
+    for (let i = 0; i < rings.length - 1; i += 1) {
+      for (let j = 0; j < sides; j += 1) {
+        const n = (j + 1) % sides;
+        const p = i * sides + j;
+        const q = i * sides + n;
+        const r = (i + 1) * sides + j;
+        const s = (i + 1) * sides + n;
+        indices.push(p, r, q, q, r, s);
+      }
     }
-    if (rank >= 4) {
-      for (let i = 0; i < 3; i += 1) addCone(accentParts, 0.014, 0.075,
-        [0, 0.19, 0.05 - i * 0.13], [-0.35, 0, 0], 4);
-    }
-  } else {
-    // Beetle: broad domed wing case, separate pronotum/head, six articulated
-    // legs and small antennae. Large planes keep the reference's faceted look.
-    addIco(coatParts, 0.22 * roleWidth, [0, 0.19, -0.075], [1.0, 0.9, 1.38]);
-    addIco(accentParts, 0.19 * roleWidth, [0, 0.255, -0.065], [0.98, 0.72, 1.34]);
-    addIco(coatParts, 0.105, [0, 0.19, 0.205], [0.95, 0.82, 0.88]);
-    addIco(coatParts, 0.072, [0, 0.16, 0.29], [0.95, 0.75, 0.75], 0);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    const nonIndexed = geo.toNonIndexed();
+    geo.dispose();
+    nonIndexed.computeVertexNormals();
+    bucket.push(nonIndexed);
+  };
+
+  const addSegment = (bucket, start, end, radiusStart, radiusEnd, sides = 5) => {
+    const from = new THREE.Vector3(...start);
+    const to = new THREE.Vector3(...end);
+    const direction = new THREE.Vector3().subVectors(to, from);
+    const length = Math.max(direction.length(), 0.001);
+    const geo = new THREE.CylinderGeometry(radiusEnd, radiusStart, length, sides, 1, false);
+    const quaternion = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), direction.normalize()
+    );
+    const matrix = new THREE.Matrix4().compose(
+      from.add(to).multiplyScalar(0.5), quaternion, new THREE.Vector3(1, 1, 1)
+    );
+    const transformed = normalizeForMerge(geo, matrix);
+    geo.dispose();
+    bucket.push(transformed);
+  };
+
+  const addTube = (bucket, points, radius, tubularSegments = 10, radialSegments = 5) => {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
+    pushTransformedPart(bucket, geo);
+  };
+
+  const addEyePair = (bucket, y, z, spread, radius = 0.018) => {
     for (const side of [-1, 1]) {
-      addIco(accentParts, 0.022, [side * 0.065, 0.205, 0.345], [0.8, 0.8, 0.6], 0);
-      addCone(coatParts, 0.012, 0.12, [side * 0.035, 0.245, 0.34],
-        [0.2, 0, side * 0.32], 4);
+      addIco(bucket, radius, [side * spread, y, z], [0.72, 0.72, 0.58], 0);
     }
-    for (let pair = 0; pair < 3; pair += 1) {
-      const z = 0.105 - pair * 0.16;
-      pushLegPairParts(coatParts, z, 0.075, 0.19, 0.17, 0.018, 0.48);
+  };
+
+  if (subType === 'crow') {
+    // Corvid: long sloping breast, compact raised neck, wedge head and
+    // tapered tail. Wings remain separate animated meshes on shoulder pivots.
+    addLoft(coatParts, [
+      [-0.48, 0.018, 0.025, 0.19], [-0.34, 0.105, 0.105, 0.205],
+      [-0.12, 0.155, 0.145, 0.215], [0.08, 0.132, 0.135, 0.225],
+      [0.25, 0.078, 0.095, 0.245], [0.34, 0.045, 0.065, 0.27],
+    ], 8);
+    addLoft(coatParts, [
+      [0.16, 0.045, 0.055, 0.265], [0.25, 0.052, 0.075, 0.31],
+      [0.34, 0.068, 0.075, 0.355], [0.43, 0.052, 0.055, 0.36],
+      [0.48, 0.025, 0.035, 0.355],
+    ], 7);
+    // Long pointed beak, angled slightly down from the face.
+    addSegment(accentParts, [0, 0.35, 0.43], [0, 0.315, 0.61], 0.043, 0.004, 5);
+    // A shallow, fan-shaped tail silhouette.
+    addLoft(coatParts, [
+      [-0.72, 0.012, 0.012, 0.17], [-0.59, 0.075, 0.025, 0.18],
+      [-0.43, 0.11, 0.035, 0.19],
+    ], 6);
+    for (const side of [-1, 1]) {
+      addSegment(accentParts, [side * 0.065, 0.19, -0.12], [side * 0.075, 0.035, -0.08], 0.014, 0.009, 4);
+      addSegment(accentParts, [side * 0.075, 0.035, -0.08], [side * 0.11, 0.018, 0.015], 0.009, 0.006, 4);
+      addSegment(accentParts, [side * 0.075, 0.022, 0.015], [side * 0.14, 0.014, 0.035], 0.007, 0.003, 4);
+      addIco(accentParts, 0.014, [side * 0.058, 0.382, 0.405], [0.7, 0.7, 0.55], 0);
     }
-    if (rank >= 2) {
-      addIco(accentParts, 0.065, [0, 0.345, -0.075], [1.2, 0.48, 1.0], 0);
+    if (rank >= 3) addLoft(accentParts, [
+      [-0.03, 0.105, 0.018, 0.30], [0.12, 0.09, 0.022, 0.32],
+    ], 6);
+    if (rank >= 4) addSegment(accentParts, [0, 0.425, 0.35], [0, 0.49, 0.29], 0.018, 0.002, 4);
+  } else if (subType === 'rat') {
+    // Rat: continuous low torso, sloped shoulder, wedge muzzle, round ears,
+    // haunches and four articulated-looking legs with a fine tapering tail.
+    addLoft(coatParts, [
+      [-0.48, 0.012, 0.018, 0.16], [-0.34, 0.115, 0.105, 0.17],
+      [-0.14, 0.165, 0.13, 0.175], [0.08, 0.145, 0.12, 0.18],
+      [0.25, 0.09, 0.085, 0.185], [0.36, 0.045, 0.052, 0.18],
+    ], 8);
+    addLoft(coatParts, [
+      [0.18, 0.055, 0.06, 0.20], [0.29, 0.075, 0.075, 0.22],
+      [0.39, 0.058, 0.055, 0.205], [0.50, 0.012, 0.018, 0.185],
+    ], 7);
+    for (const side of [-1, 1]) {
+      addLoft(accentParts, [
+        [0.20, 0.012, 0.018, 0.265], [0.23, 0.043, 0.052, 0.275],
+        [0.31, 0.036, 0.045, 0.27], [0.33, 0.008, 0.012, 0.255],
+      ].map(([z, rx, ry, y]) => [z, rx, ry, y]), 5);
+      // Move each ear outward with a low-poly leaf-like profile.
+      const ear = new THREE.IcosahedronGeometry(0.047, 0);
+      pushTransformedPart(accentParts, ear, {
+        pos: [side * 0.075, 0.285, 0.255], scale: [0.68, 1.25, 0.38],
+      });
+      addIco(accentParts, 0.012, [side * 0.051, 0.245, 0.385], [0.7, 0.7, 0.55], 0);
+      addSegment(coatParts, [side * 0.105, 0.14, 0.12], [side * 0.13, 0.045, 0.19], 0.028, 0.018, 5);
+      addSegment(coatParts, [side * 0.13, 0.045, 0.19], [side * 0.15, 0.025, 0.28], 0.018, 0.009, 5);
+      addSegment(coatParts, [side * 0.11, 0.14, -0.24], [side * 0.13, 0.045, -0.20], 0.03, 0.018, 5);
+      addSegment(coatParts, [side * 0.13, 0.045, -0.20], [side * 0.15, 0.022, -0.10], 0.018, 0.009, 5);
     }
-    if (rank >= 3) {
-      for (const side of [-1, 1]) addCone(accentParts, 0.025, 0.13,
-        [side * 0.12, 0.30, 0.20], [0.2, 0, -side * 0.5], 4);
-    }
+    addTube(accentParts, [
+      [0, 0.15, -0.38], [0.025, 0.12, -0.53], [0.065, 0.10, -0.69],
+      [0.095, 0.075, -0.86], [0.12, 0.055, -1.00],
+    ], 0.012, 10, 5);
+    if (rank >= 3) addLoft(accentParts, [
+      [-0.06, 0.15, 0.018, 0.27], [0.11, 0.13, 0.02, 0.29],
+    ], 6);
     if (rank >= 4) {
-      addIco(accentParts, 0.08, [0, 0.39, -0.10], [1.25, 0.45, 1.1], 0);
+      for (const side of [-1, 1]) addSegment(accentParts,
+        [side * 0.07, 0.29, 0.22], [side * 0.09, 0.36, 0.18], 0.014, 0.002, 4);
     }
+  } else if (type === 'snake' || subType === 'viper' || subType === 'snake' || subType === 'coil' || subType === 'hooded' || subType === 'wyrm') {
+    // Snake: one continuous low-poly tube follows a natural S curve. A short
+    // rising neck/head replaces the previous disconnected bead-like segments.
+    const bodyPath = [
+      [-0.22, 0.105, -0.60], [-0.12, 0.11, -0.43], [0.13, 0.115, -0.28],
+      [0.20, 0.12, -0.08], [0.10, 0.13, 0.10], [-0.12, 0.16, 0.22],
+      [-0.20, 0.22, 0.34], [-0.14, 0.31, 0.43], [-0.04, 0.36, 0.48],
+    ];
+    addTube(coatParts, bodyPath, 0.075 * roleScale, 22, 6);
+    addLoft(coatParts, [
+      [0.39, 0.045, 0.035, 0.37], [0.45, 0.072, 0.055, 0.405],
+      [0.53, 0.068, 0.052, 0.415], [0.60, 0.035, 0.03, 0.405],
+    ], 7);
+    addEyePair(accentParts, 0.435, 0.555, 0.052, 0.012);
+    if (subType === 'viper') {
+      for (const side of [-1, 1]) {
+        addSegment(accentParts, [side * 0.045, 0.39, 0.48], [side * 0.06, 0.35, 0.57], 0.018, 0.002, 4);
+      }
+    }
+    if (subType === 'hooded' || rank >= 3) {
+      addLoft(accentParts, [
+        [0.28, 0.025, 0.10, 0.35], [0.39, 0.11, 0.13, 0.37],
+        [0.50, 0.12, 0.10, 0.39], [0.57, 0.04, 0.04, 0.40],
+      ], 7);
+    }
+    if (rank >= 4) addSegment(accentParts, [0, 0.52, 0.48], [0, 0.61, 0.43], 0.018, 0.002, 4);
+  } else {
+    // Beetle/bug: one broad segmented abdomen shell, raised thorax, angular
+    // head plate and six splayed legs, matching the supplied beetle reference.
+    addLoft(coatParts, [
+      [-0.49, 0.012, 0.018, 0.20], [-0.38, 0.17, 0.13, 0.22],
+      [-0.18, 0.245, 0.19, 0.225], [0.02, 0.23, 0.175, 0.22],
+      [0.20, 0.15, 0.12, 0.205], [0.31, 0.075, 0.075, 0.19],
+    ], 9);
+    addLoft(accentParts, [
+      [-0.10, 0.20, 0.055, 0.31], [0.02, 0.205, 0.07, 0.32],
+      [0.18, 0.13, 0.055, 0.29],
+    ], 8);
+    addLoft(coatParts, [
+      [0.16, 0.06, 0.055, 0.20], [0.25, 0.105, 0.09, 0.19],
+      [0.34, 0.085, 0.075, 0.18], [0.43, 0.025, 0.025, 0.17],
+    ], 7);
+    // Six legs, attached under the thorax and abdomen, taper to pointed feet.
+    for (const side of [-1, 1]) {
+      for (let pair = 0; pair < 3; pair += 1) {
+        const z = 0.12 - pair * 0.19;
+        const hip = [side * 0.15, 0.18, z];
+        const knee = [side * (0.29 + pair * 0.015), 0.105, z + (pair === 0 ? 0.08 : -0.025)];
+        const foot = [side * (0.36 + pair * 0.015), 0.018, knee[2] + (pair === 2 ? -0.10 : 0.045)];
+        addSegment(coatParts, hip, knee, 0.035, 0.023, 5);
+        addSegment(coatParts, knee, foot, 0.023, 0.008, 5);
+      }
+      addSegment(accentParts, [side * 0.055, 0.18, 0.39], [side * 0.09, 0.20, 0.48], 0.012, 0.003, 4);
+      addIco(accentParts, 0.014, [side * 0.075, 0.205, 0.39], [0.7, 0.7, 0.55], 0);
+    }
+    if (rank >= 2) addLoft(accentParts, [
+      [-0.25, 0.16, 0.018, 0.37], [0.02, 0.17, 0.02, 0.385],
+    ], 8);
+    if (rank >= 3) {
+      for (const side of [-1, 1]) addSegment(accentParts,
+        [side * 0.12, 0.33, 0.22], [side * 0.17, 0.39, 0.16], 0.024, 0.002, 4);
+    }
+    if (rank >= 4) addIco(accentParts, 0.07, [0, 0.39, -0.12], [1.3, 0.35, 1.0], 0);
   }
 
   const coatGeo = coatParts.length ? mergeGeometries(coatParts, false) : null;

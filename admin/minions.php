@@ -430,7 +430,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   </script>
   
   <script type="module">
-    import { initAdminMinionPreview } from '<?= h($publicBase) ?>/assets/js/adminMinionPreview.js';
+    import { initAdminMinionPreview } from '<?= h($publicBase) ?>/assets/js/adminMinionPreview.js?v=20261218-anatomy2';
     initAdminMinionPreview({
       modelsBaseUrl: '<?= h($publicBase) ?>/assets/models',
     });
