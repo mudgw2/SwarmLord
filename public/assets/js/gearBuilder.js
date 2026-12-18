@@ -132,7 +132,7 @@ function createClothHood(coatMat, coatDarkMat, trimMat) {
       -0.055 - 0.275 * t + hem * t + Math.sin(angle * 6.0) * 0.006 * t,
       -0.045 - Math.cos(angle) * (rz + fold * 0.55) - 0.018 * t
     );
-  }, coatDarkMat, 'hood_draped_nape');
+  }, coatDarkMat, 'swarmlord_cloth_hood_drape');
 
   // Soft folded edges define the face opening without reading as metal trim.
   for (const side of [-1, 1]) {
