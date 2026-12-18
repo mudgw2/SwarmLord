@@ -77,6 +77,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   let appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? 0;
   let distantTerrainMesh = null;
   let distantTerrainBuildKey = '';
+  const fadingDistantTerrainMeshes = new Set();
+  const DISTANT_TERRAIN_FADE_SECONDS = 0.85;
 
   // Ground geometry is never destructively cut for authored buildings.
   // Building floors cover the continuous terrain surface; keeping every
@@ -404,7 +406,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       roughness: 1,
       metalness: 0,
       flatShading: true,
-      fog: true
+      fog: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'distant-world-terrain-lod';
@@ -412,14 +417,43 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     mesh.castShadow = false;
     mesh.frustumCulled = true;
 
+    // Cross-fade the replacement rather than swapping the horizon in one frame.
+    // Keep outgoing meshes alive until their opacity reaches zero; this also
+    // handles rapid consecutive chunk crossings without abruptly removing a fade.
     if (distantTerrainMesh) {
-      scene.remove(distantTerrainMesh);
-      distantTerrainMesh.geometry.dispose();
-      distantTerrainMesh.material.dispose();
+      distantTerrainMesh.userData.fadeDirection = -1;
+      fadingDistantTerrainMeshes.add(distantTerrainMesh);
     }
+    mesh.userData.fadeDirection = 1;
+    mesh.userData.fadeProgress = 0;
     scene.add(mesh);
     distantTerrainMesh = mesh;
+    fadingDistantTerrainMeshes.add(mesh);
     distantTerrainBuildKey = buildKey;
+  }
+
+  function updateDistantTerrainFade(dt = 0) {
+    if (fadingDistantTerrainMeshes.size === 0) return;
+    const step = Math.max(0, Math.min(dt, 0.05)) / DISTANT_TERRAIN_FADE_SECONDS;
+    for (const mesh of fadingDistantTerrainMeshes) {
+      const direction = mesh.userData.fadeDirection || 1;
+      const progress = THREE.MathUtils.clamp((mesh.userData.fadeProgress || 0) + step * direction, 0, 1);
+      mesh.userData.fadeProgress = progress;
+      mesh.material.opacity = progress;
+      if (direction < 0 && progress <= 0) {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        fadingDistantTerrainMeshes.delete(mesh);
+      } else if (direction > 0 && progress >= 1) {
+        mesh.material.opacity = 1;
+        // Fully opaque terrain can return to the normal depth-writing path.
+        mesh.material.transparent = false;
+        mesh.material.depthWrite = true;
+        mesh.material.needsUpdate = true;
+        fadingDistantTerrainMeshes.delete(mesh);
+      }
+    }
   }
 
   function updateChunksAround(px, pz) {
@@ -507,6 +541,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     discoveredChunks,
     getStealthOccluders: () => stealthOccluders,
     updateChunksAround,
+    updateDistantTerrainFade,
     updateSunTarget,
     updateDayNight,
     getWorldTime,
