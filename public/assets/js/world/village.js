@@ -166,9 +166,34 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     floor.receiveShadow = true;
     floor.material.side = THREE.DoubleSide;
     root.add(floor);
+    // Add a dedicated, opaque room floor slightly above the foundation cap.
+    // This closes any residual gaps caused by coarse streamed terrain triangles;
+    // the landscape mesh is not relied upon to provide the building interior.
+    const interiorFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(radius * 1.045, 64),
+      materials.path.clone()
+    );
+    interiorFloor.name = isHall ? 'town-hall-interior-floor' : 'hut-interior-floor';
+    interiorFloor.rotation.x = -Math.PI / 2;
+    interiorFloor.position.set(x, interiorFloorY + 0.018, z);
+    interiorFloor.receiveShadow = true;
+    root.add(interiorFloor);
+
     // Timber wall ring follows the same doorway opening.
     addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
       materials.wood, x, y + height * 0.76, z);
+    // Restore the missing wall above the doorway. The main cylindrical wall
+    // intentionally has a full-height entrance cut, so this curved header
+    // segment bridges the opening from the top of the door to the roof line.
+    const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
+    const doorwayHeader = addMesh(
+      new THREE.CylinderGeometry(radius, radius, Math.max(0.2, height - 2.0), 24, 1, true,
+        doorAngle - doorwayHalfAngle, doorwayHalfAngle * 2),
+      wallMat, x, flatGroundY + (height + 2.0) * 0.5, z
+    );
+    doorwayHeader.name = isHall ? 'town-hall-doorway-wall-header' : 'hut-doorway-wall-header';
+    doorwayHeader.material = wallMat.clone();
+    doorwayHeader.material.side = THREE.DoubleSide;
     const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
     // Door frame: two upright jambs and a substantial lintel make the
     // entrance read as a built opening rather than a hole in the wall.
@@ -192,14 +217,14 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     );
     doorPivot.rotation.y = doorAngle;
     root.add(doorPivot);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.75, 0.16), materials.door);
-    door.position.x = 0.75;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.86, 0.16), materials.door);
+    door.position.x = 0.73;
     door.castShadow = true;
     door.receiveShadow = true;
     doorPivot.add(door);
     // Small lintel makes the entrance legible at gameplay distance.
-    const lintel = addMesh(new THREE.BoxGeometry(1.72, 0.2, 0.28), materials.wood,
-      x + dx * (radius + 0.05), y + 1.94, z + dz * (radius + 0.05));
+    const lintel = addMesh(new THREE.BoxGeometry(1.62, 0.16, 0.3), materials.wood,
+      x + dx * (radius + 0.05), y + 1.96, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
 
     // Interior furnishings are placed in a local doorway-facing coordinate
