@@ -159,7 +159,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       const worldZ = posAttr.getZ(i) + centerZ;
       posAttr.setX(i, worldX);
       posAttr.setZ(i, worldZ);
-      posAttr.setY(i, terrain.getGroundHeight(worldX, worldZ));
+      posAttr.setY(i, (terrain.getGroundRenderHeight?.(worldX, worldZ) ?? terrain.getGroundHeight(worldX, worldZ)));
     }
     geo.computeVertexNormals();
 
@@ -369,7 +369,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     for (const mesh of groundMeshes) {
       const positions = mesh.geometry.attributes.position;
       for (let i = 0; i < positions.count; i++) {
-        positions.setY(i, terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
+        positions.setY(i, terrain.getGroundRenderHeight?.(positions.getX(i), positions.getZ(i)) ?? terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
       }
       positions.needsUpdate = true;
       mesh.geometry.computeVertexNormals();
