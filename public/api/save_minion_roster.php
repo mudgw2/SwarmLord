@@ -2,59 +2,122 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/characters.php';
 header('Content-Type: application/json; charset=utf-8');
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-    http_response_code(405); header('Allow: POST'); echo json_encode(['ok'=>false,'error'=>'Method not allowed']); exit;
+    http_response_code(405);
+    header('Allow: POST');
+    echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
+    exit;
 }
+
 swarmlord_require_csrf();
+
 try {
     $user = current_user();
-    if (!$user) { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'Not authenticated']); exit; }
+    if (!$user) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'Not authenticated']);
+        exit;
+    }
+
     $payload = json_decode((string)file_get_contents('php://input'), true, 512, JSON_THROW_ON_ERROR);
     $charId = (string)($payload['character_id'] ?? '');
     $minions = $payload['minions'] ?? null;
-    if (!is_array($minions) || count($minions) > 5000) throw new InvalidArgumentException('Invalid minion roster size.');
+    if (!is_array($minions) || count($minions) > 5000) {
+        throw new InvalidArgumentException('Invalid minion roster size.');
+    }
+
     $chars = read_json_store(SWARMLORD_CHARACTERS_FILE);
     $found = false;
     foreach ($chars as &$character) {
-        if (!is_array($character) || (string)($character['id'] ?? '') !== $charId || (string)($character['account_id'] ?? '') !== (string)$user['id']) continue;
-        $clean = []; $ids = [];
+        if (
+            !is_array($character)
+            || (string)($character['id'] ?? '') !== $charId
+            || (string)($character['account_id'] ?? '') !== (string)$user['id']
+        ) {
+            continue;
+        }
+
+        $clean = [];
+        $ids = [];
         foreach ($minions as $entry) {
-            if (!is_array($entry)) throw new InvalidArgumentException('Invalid minion record.');
+            if (!is_array($entry)) {
+                throw new InvalidArgumentException('Invalid minion record.');
+            }
+
             $id = trim((string)($entry['id'] ?? ''));
-            if ($id === '' || strlen($id) > 80 || isset($ids[$id])) throw new InvalidArgumentException('Minion IDs must be unique and valid.');
+            if ($id === '' || strlen($id) > 80 || isset($ids[$id])) {
+                throw new InvalidArgumentException('Minion IDs must be unique and valid.');
+            }
             $ids[$id] = true;
+
+            // Migrate the short-lived legacy rank to Hero; there are only two
+            // minion ranks in the current game: Hero and Soldier.
             $rank = (string)($entry['rank'] ?? 'soldier');
-            if (!in_array($rank, ['soldier','hero','commander'], true)) throw new InvalidArgumentException('Invalid minion rank.');
-            $parent = isset($entry['commander_id']) && $entry['commander_id'] !== '' ? (string)$entry['commander_id'] : null;
-            $clean[$id] = ['id'=>$id,'name'=>swarmlord_mb_substr(trim((string)($entry['name'] ?? $id)),0,48),'rank'=>$rank,'commander_id'=>$parent,'dismissed'=>(bool)($entry['dismissed'] ?? false),'hp'=>max(0,(float)($entry['hp'] ?? 0)),'max_hp'=>max(1,(float)($entry['max_hp'] ?? 1)),'damage'=>max(0,(float)($entry['damage'] ?? 0)),'speed'=>max(0,(float)($entry['speed'] ?? 0))];
+            if ($rank === 'commander') {
+                $rank = 'hero';
+            }
+            if (!in_array($rank, ['soldier', 'hero'], true)) {
+                throw new InvalidArgumentException('Invalid minion rank.');
+            }
+
+            $leader = $entry['leader_id'] ?? $entry['commander_id'] ?? null;
+            $leaderId = $leader !== null && $leader !== '' ? (string)$leader : null;
+            if ($rank === 'hero') {
+                $leaderId = null;
+            }
+
+            $clean[$id] = [
+                'id' => $id,
+                'name' => swarmlord_mb_substr(trim((string)($entry['name'] ?? $id)), 0, 48),
+                'rank' => $rank,
+                'leader_id' => $leaderId,
+                'dismissed' => (bool)($entry['dismissed'] ?? false),
+                'hp' => max(0, (float)($entry['hp'] ?? 0)),
+                'max_hp' => max(1, (float)($entry['max_hp'] ?? 1)),
+                'damage' => max(0, (float)($entry['damage'] ?? 0)),
+                'speed' => max(0, (float)($entry['speed'] ?? 0)),
+            ];
         }
+
+        // The only valid relationship is Soldier -> Hero. Heroes report to
+        // the player, and Soldiers without a Hero report directly to the player.
         foreach ($clean as $id => $entry) {
-            $parentId = $entry['commander_id'];
-            if ($entry['rank'] === 'commander' && $parentId !== null) throw new InvalidArgumentException('Commanders must report directly to the player.');
-            if ($parentId !== null) {
-                if (!isset($clean[$parentId])) throw new InvalidArgumentException('Assignment target does not exist.');
-                $parentRank = $clean[$parentId]['rank'];
-                $allowed = $parentRank === 'commander' || ($entry['rank'] === 'soldier' && $parentRank === 'hero');
-                if (!$allowed || $parentId === $id) throw new InvalidArgumentException('Invalid minion hierarchy assignment.');
+            $leaderId = $entry['leader_id'];
+            if ($leaderId === null) {
+                continue;
+            }
+            if (
+                $entry['rank'] !== 'soldier'
+                || !isset($clean[$leaderId])
+                || $clean[$leaderId]['rank'] !== 'hero'
+                || $leaderId === $id
+            ) {
+                throw new InvalidArgumentException('Only Soldiers can be assigned to an existing Hero.');
             }
         }
-        foreach ($clean as $id => $entry) {
-            $seen = []; $cursor = $entry['commander_id'];
-            while ($cursor !== null) {
-                if (isset($seen[$cursor]) || $cursor === $id) throw new InvalidArgumentException('Minion hierarchy cannot contain cycles.');
-                $seen[$cursor] = true; $cursor = $clean[$cursor]['commander_id'];
-            }
-        }
+
         $character['minion_roster'] = array_values($clean);
-        $found = true; break;
+        $found = true;
+        break;
     }
     unset($character);
-    if (!$found) { http_response_code(404); echo json_encode(['ok'=>false,'error'=>'Character not found.']); exit; }
-    if (!write_json_atomic(SWARMLORD_CHARACTERS_FILE, $chars)) throw new RuntimeException('Unable to persist minion roster.');
-    echo json_encode(['ok'=>true,'count'=>count($minions)]);
+
+    if (!$found) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Character not found.']);
+        exit;
+    }
+    if (!write_json_atomic(SWARMLORD_CHARACTERS_FILE, $chars)) {
+        throw new RuntimeException('Unable to persist minion roster.');
+    }
+
+    echo json_encode(['ok' => true, 'count' => count($minions)]);
 } catch (InvalidArgumentException $e) {
-    http_response_code(422); echo json_encode(['ok'=>false,'error'=>$e->getMessage()]);
+    http_response_code(422);
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 } catch (Throwable $e) {
     log_swarmlord_error('api/save_minion_roster.php', $e);
-    http_response_code(500); echo json_encode(['ok'=>false,'error'=>'Roster save failed; see application log.']);
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'error' => 'Roster save failed; see application log.']);
 }
