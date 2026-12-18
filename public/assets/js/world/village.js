@@ -1106,24 +1106,62 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       return fallbackY;
     },
     resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42, allowOpenDoor = true) {
-      const x = toX, z = toZ;
+      // Test the complete movement segment against each circular wall. The
+      // previous endpoint-only radius test missed tangential/chord crossings:
+      // both endpoints could be outside while the actor's body clipped the wall.
+      const sx = toX - fromX, sz = toZ - fromZ;
+      const segmentLengthSq = sx * sx + sz * sz;
+      const closestPoint = (cx, cz) => {
+        const t = segmentLengthSq > 1e-8
+          ? THREE.MathUtils.clamp(((cx - fromX) * sx + (cz - fromZ) * sz) / segmentLengthSq, 0, 1)
+          : 0;
+        return { x: fromX + sx * t, z: fromZ + sz * t, t };
+      };
       for (const building of buildings) {
         const wallRadius = building.radius * 1.025;
-        const fromDistance = Math.hypot(fromX - building.x, fromZ - building.z);
-        const toDx = x - building.x, toDz = z - building.z;
+        const fromDx = fromX - building.x, fromDz = fromZ - building.z;
+        const toDx = toX - building.x, toDz = toZ - building.z;
+        const fromDistance = Math.hypot(fromDx, fromDz);
         const toDistance = Math.hypot(toDx, toDz);
-        const crossedWall = (fromDistance - wallRadius) * (toDistance - wallRadius) <= 0;
-        const touchingWall = Math.abs(toDistance - wallRadius) < actorRadius + 0.08;
-        if (!crossedWall && !touchingWall) continue;
-        const angle = Math.atan2(toDx, toDz);
-        const angularHalfWidth = Math.asin(Math.min(0.95, ((building.doorWidth || 1.24) * 0.5 + actorRadius) / wallRadius));
+        const closest = closestPoint(building.x, building.z);
+        const closestDx = closest.x - building.x;
+        const closestDz = closest.z - building.z;
+        const closestDistance = Math.hypot(closestDx, closestDz);
+        const clearanceRadius = wallRadius + actorRadius;
+
+        // Actors already inside a building may navigate its interior, but may
+        // only cross its wall boundary through an open doorway. This avoids
+        // trapping an NPC that is legitimately inside while preventing an
+        // outside NPC from silently entering through a wall.
+        const startsInside = fromDistance < wallRadius - actorRadius * 0.35;
+        const endsInside = toDistance < wallRadius - actorRadius * 0.35;
+        const segmentTouchesWall = closestDistance < clearanceRadius &&
+          (fromDistance >= wallRadius - actorRadius || toDistance >= wallRadius - actorRadius ||
+            startsInside !== endsInside);
+        if (!segmentTouchesWall) continue;
+
+        // Use the closest point on the actual movement segment to determine
+        // which part of the wall the actor is crossing, not merely its target.
+        const angleX = closestDistance > 1e-5 ? closestDx : toDx;
+        const angleZ = closestDistance > 1e-5 ? closestDz : toDz;
+        const angle = Math.atan2(angleX, angleZ);
+        const angularHalfWidth = Math.asin(Math.min(0.95,
+          ((building.doorWidth || 1.24) * 0.5 + actorRadius) / wallRadius));
         let angleDelta = angle - building.doorAngle;
         while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
         while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
         const inDoorway = Math.abs(angleDelta) <= angularHalfWidth;
-        if (inDoorway && building.doorOpen && allowOpenDoor) continue;
+        const crossesBoundary = startsInside !== endsInside ||
+          (fromDistance - wallRadius) * (toDistance - wallRadius) <= 0;
+        if (inDoorway && building.doorOpen && allowOpenDoor && crossesBoundary) continue;
+
+        // Permit movement wholly within the same side only when the segment
+        // does not intrude into the actor-clearance ring. A segment that clips
+        // the wall from outside is always rejected.
+        if (startsInside && endsInside && closestDistance < wallRadius - actorRadius * 0.35) continue;
         return { x: fromX, z: fromZ, blocked: true };
       }
+
       // Interior furniture blocks movement through solid props. Coordinates
       // are evaluated in each hut's doorway-facing local frame so rotated huts
       // share the same reliable collision footprints.
@@ -1135,24 +1173,23 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           z: (wx - building.x) * s + (wz - building.z) * c,
         });
         const fromLocal = toLocal(fromX, fromZ);
-        const toLocalPos = toLocal(x, z);
+        const toLocalPos = toLocal(toX, toZ);
         const r = building.radius;
         const obstacles = building.isHall
           ? [
-              { x: 0, z: -3.05, hx: 1.38, hz: 0.56 }, // council table
-              { x: 0, z: -3.05, hx: 1.72, hz: 0.90 }, // speaking dais
+              { x: 0, z: -3.05, hx: 1.38, hz: 0.56 },
+              { x: 0, z: -3.05, hx: 1.72, hz: 0.90 },
               ...[-1, 1].flatMap(side => [0, 1].map(row => ({
-                x: side * 2.45, z: 0.45 - row * 1.35,
-                hx: 0.82, hz: 0.30
-              }))), // public benches
-              { x: 0, z: -1.72, hx: 0.42, hz: 0.42 }, // lectern
+                x: side * 2.45, z: 0.45 - row * 1.35, hx: 0.82, hz: 0.30
+              }))),
+              { x: 0, z: -1.72, hx: 0.42, hz: 0.42 },
             ]
           : [
-              { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 }, // work table
-              { x: -r * 0.34, z: -r * 0.34, hx: 0.64, hz: 0.84 }, // bed frame
-              { x: r * 0.28, z: r * 0.52, hx: 0.30, hz: 0.30 }, // stool
-              { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 }, // storage chest
-              { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 }, // stone hearth
+              { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 },
+              { x: -r * 0.34, z: -r * 0.34, hx: 0.64, hz: 0.84 },
+              { x: r * 0.28, z: r * 0.52, hx: 0.30, hz: 0.30 },
+              { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 },
+              { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 },
             ];
         for (const obstacle of obstacles) {
           const hx = obstacle.hx + actorRadius;
@@ -1164,14 +1201,21 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           if (insideTarget && !insideStart) return { x: fromX, z: fromZ, blocked: true };
         }
       }
+
+      // Keep the well's full footprint solid for every NPC and animal.
       const wellRadius = 1.15 + actorRadius;
-      if (Math.hypot(x - wellX, z - wellZ) < wellRadius) {
-        const dx = fromX - wellX, dz = fromZ - wellZ;
-        if (Math.hypot(dx, dz) >= wellRadius) return { x: fromX, z: fromZ, blocked: true };
-        const len = Math.hypot(x - wellX, z - wellZ) || 1;
-        return { x: wellX + (x - wellX) / len * wellRadius, z: wellZ + (z - wellZ) / len * wellRadius, blocked: true };
+      const wellClosest = closestPoint(wellX, wellZ);
+      if (Math.hypot(wellClosest.x - wellX, wellClosest.z - wellZ) < wellRadius) {
+        const fromDistance = Math.hypot(fromX - wellX, fromZ - wellZ);
+        if (fromDistance >= wellRadius) return { x: fromX, z: fromZ, blocked: true };
+        const len = Math.hypot(toX - wellX, toZ - wellZ) || 1;
+        return {
+          x: wellX + (toX - wellX) / len * wellRadius,
+          z: wellZ + (toZ - wellZ) / len * wellRadius,
+          blocked: true
+        };
       }
-      return { x, z, blocked: false };
+      return { x: toX, z: toZ, blocked: false };
     },
     setDoorOpen(building, open) {
       if (!building) return false;
