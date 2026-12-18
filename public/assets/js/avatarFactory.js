@@ -231,7 +231,7 @@ export async function createAvatarInstance(options = {}) {
     rig.avatarRoot.rotation.set(0, yaw, 0);
   }
 
-  function update(dt, { speed = 0, isGrounded = true, isJumping = false } = {}) {
+  function update(dt, { speed = 0, isGrounded = true, isJumping = false, isCrouching = false } = {}) {
     const safeDt = Math.min(dt, 0.05);
     rig.mixer.update(safeDt);
 
@@ -242,6 +242,9 @@ export async function createAvatarInstance(options = {}) {
         return;
       }
     }
+
+    const crouchMoveClip = animationNames.find((name) => /crouch|sneak/i.test(name) && /(walk|move|run)/i.test(name));
+    const crouchIdleClip = animationNames.find((name) => /crouch|sneak/i.test(name) && !/(walk|move|run)/i.test(name));
 
     if (!isGrounded || isJumping) {
       if (resolvedJumpClip) {
@@ -254,6 +257,10 @@ export async function createAvatarInstance(options = {}) {
           });
         }
       }
+    } else if (isCrouching && speed > 0.15 && crouchMoveClip) {
+      playAnimation(crouchMoveClip, { loop: true, fadeDuration: 0.12 });
+    } else if (isCrouching && crouchIdleClip) {
+      playAnimation(crouchIdleClip, { loop: true, fadeDuration: 0.12 });
     } else if (speed > 4.5 && rig.animationsByName.has('Sprint')) {
       playAnimation('Sprint', { loop: true, fadeDuration: 0.12 });
     } else if (speed > 0.15) {
