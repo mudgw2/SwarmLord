@@ -344,7 +344,11 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
           object.getMatrixAt(i, matrix);
           matrix.decompose(position, rotation, scale);
           const objectClearance = clearance * Math.max(Math.abs(scale.x), Math.abs(scale.z));
-          if (terrain.isNaturalPlacementBlocked?.(position.x, position.z, objectClearance)) {
+          // The starter settlement is authored around world origin. Keep its
+          // entire footprint clear even if a placement exclusion was registered
+          // after a chunk or an authored prop was created.
+          const insideStarterSettlement = Math.hypot(position.x, position.z) <= 38 + objectClearance;
+          if (insideStarterSettlement || terrain.isNaturalPlacementBlocked?.(position.x, position.z, objectClearance)) {
             removed++;
             continue;
           }
