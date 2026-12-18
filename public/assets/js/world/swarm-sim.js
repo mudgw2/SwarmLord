@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
 import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js?v=20261217-clothmotion-2';
-import { createRallyAndCamera } from './rally-camera.js';
+import { createRallyAndCamera } from './rally-camera.js?v=20261217-stair-collision-1';
 import { createTrainingDummy } from './combat.js';
 import {
   applyMinionFlightMotion,
