@@ -454,7 +454,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 // catalog's public-relative URL into an admin-relative URL.
                 const resolvedPath = glbPath.startsWith('../public/')
                   ? glbPath
-                  : ('../public/' + glbPath.replace(/^Procedural model: ${item.model_key || slot}.\//, ''));
+                  : ('../public/' + glbPath.replace(/^\.\//, ''));
                 const gltf = await gltfLoader.loadAsync(resolvedPath);
                 if (requestId !== previewRequest) return;
                 const model = gltf.scene;
@@ -490,7 +490,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
             group.add(current);
 
             if (sourceEl) {
-              sourceEl.textContent = `Procedural fallback: ${item.model_key || slot}${glbPath ? ` · GLB failed: ${glbPath}` : ''}`;
+              sourceEl.textContent = `Procedural model: ${item.model_key || slot}${glbPath ? ` · GLB failed: ${glbPath}` : ''}`;
             }
           } catch (err) {
             console.error('updatePreview failed:', err);
