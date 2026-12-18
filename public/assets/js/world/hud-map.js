@@ -18,33 +18,39 @@ export function createHudAndMap({
   initialDist
 }) {
   const mapCtx = mapCanvas ? mapCanvas.getContext('2d') : null;
+  const mapBaseCanvas = mapCanvas ? document.createElement('canvas') : null;
+  const mapBaseCtx = mapBaseCanvas ? mapBaseCanvas.getContext('2d') : null;
 
-  if (hudMapSeed) {
-    hudMapSeed.textContent = `#${worldSeed}`;
-  }
+  if (hudMapSeed) hudMapSeed.textContent = `#${worldSeed}`;
 
   let fpsFrames = 0;
   let fpsAccum = 0;
   let bestObservedFrameMs = Infinity;
   let maxDistReached = Number(initialDist) || 0;
   let frontierXp = Math.floor(maxDistReached * 4);
+  let lastTelemetryAt = -Infinity;
+  let lastRenderedDiscoveryCount = -1;
+  let mapLayout = null;
+  let lastMinionReadout = null;
+
+  function setTextIfChanged(element, value) {
+    if (element && element.textContent !== value) element.textContent = value;
+  }
 
   function setMinionReadout(count) {
-    if (hudMinions) {
-      hudMinions.textContent = `${count} / ${count}`;
+    const value = `${count} / ${count}`;
+    if (value !== lastMinionReadout) {
+      setTextIfChanged(hudMinions, value);
+      lastMinionReadout = value;
     }
   }
 
   function setRallyReadout(label) {
-    if (hudRally) {
-      hudRally.textContent = label;
-    }
+    setTextIfChanged(hudRally, label);
   }
 
   function setSaveStatus(text) {
-    if (saveStatus) {
-      saveStatus.textContent = text;
-    }
+    setTextIfChanged(saveStatus, text);
   }
 
   function updateFps(rawDt) {
@@ -59,7 +65,7 @@ export function createHudAndMap({
         ? Math.round(1000 / bestObservedFrameMs)
         : 0;
       if (hudFps) {
-        hudFps.textContent = `FPS: ${fps} · RAF peak: ${bestObservedHz}Hz`;
+        setTextIfChanged(hudFps, `FPS: ${fps} · RAF peak: ${bestObservedHz}Hz`);
         hudFps.style.color = fps >= 100 ? '#34d399' : (fps >= 50 ? '#fbbf24' : '#f87171');
         hudFps.title = 'Measured browser animation-frame rate. RAF peak is the fastest observed frame cadence, not a guaranteed monitor specification.';
       }
@@ -69,21 +75,19 @@ export function createHudAndMap({
     }
   }
 
-  function renderWorldMap(px, pz) {
-    if (hudChunks) {
-      hudChunks.textContent = String(discoveredChunks.size);
-    }
-    if (!mapCtx || !mapCanvas) return;
-
-    const w = mapCanvas.width;
-    const h = mapCanvas.height;
-    mapCtx.clearRect(0, 0, w, h);
-    mapCtx.fillStyle = '#090d16';
-    mapCtx.fillRect(0, 0, w, h);
+  function rebuildMapBase(w, h) {
+    if (!mapBaseCanvas || !mapBaseCtx) return;
+    mapBaseCanvas.width = w;
+    mapBaseCanvas.height = h;
+    mapBaseCtx.clearRect(0, 0, w, h);
+    mapBaseCtx.fillStyle = '#090d16';
+    mapBaseCtx.fillRect(0, 0, w, h);
 
     let minCx = 0, maxCx = 0, minCz = 0, maxCz = 0;
     for (const key of discoveredChunks) {
-      const [cx, cz] = key.split(',').map(Number);
+      const comma = key.indexOf(',');
+      const cx = Number(key.slice(0, comma));
+      const cz = Number(key.slice(comma + 1));
       if (cx < minCx) minCx = cx;
       if (cx > maxCx) maxCx = cx;
       if (cz < minCz) minCz = cz;
@@ -97,17 +101,37 @@ export function createHudAndMap({
     const offsetY = Math.floor((h - spanZ * cellSize) * 0.5) - minCz * cellSize;
 
     for (const key of discoveredChunks) {
-      const [cx, cz] = key.split(',').map(Number);
+      const comma = key.indexOf(',');
+      const cx = Number(key.slice(0, comma));
+      const cz = Number(key.slice(comma + 1));
       const biome = terrain.getBiomeAt(cx * CHUNK_SIZE + CHUNK_SIZE * 0.5, cz * CHUNK_SIZE + CHUNK_SIZE * 0.5);
       const drawX = offsetX + cx * cellSize;
       const drawY = offsetY + cz * cellSize;
-
-      mapCtx.fillStyle = biome.mapColor;
-      mapCtx.fillRect(drawX + 1, drawY + 1, cellSize - 2, cellSize - 2);
-      mapCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      mapCtx.strokeRect(drawX + 0.5, drawY + 0.5, cellSize - 1, cellSize - 1);
+      mapBaseCtx.fillStyle = biome.mapColor;
+      mapBaseCtx.fillRect(drawX + 1, drawY + 1, cellSize - 2, cellSize - 2);
+      mapBaseCtx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      mapBaseCtx.strokeRect(drawX + 0.5, drawY + 0.5, cellSize - 1, cellSize - 1);
     }
 
+    mapLayout = { minCx, minCz, spanX, spanZ, cellSize, offsetX, offsetY, w, h };
+    lastRenderedDiscoveryCount = discoveredChunks.size;
+  }
+
+  function renderWorldMap(px, pz) {
+    if (hudChunks) setTextIfChanged(hudChunks, String(discoveredChunks.size));
+    if (!mapCtx || !mapCanvas || !mapBaseCanvas) return;
+
+    const w = mapCanvas.width;
+    const h = mapCanvas.height;
+    if (!mapLayout || mapLayout.w !== w || mapLayout.h !== h ||
+        lastRenderedDiscoveryCount !== discoveredChunks.size) {
+      rebuildMapBase(w, h);
+    }
+
+    mapCtx.clearRect(0, 0, w, h);
+    mapCtx.drawImage(mapBaseCanvas, 0, 0);
+
+    const { cellSize, offsetX, offsetY } = mapLayout;
     const playerMapX = offsetX + (px / CHUNK_SIZE) * cellSize;
     const playerMapY = offsetY + (pz / CHUNK_SIZE) * cellSize;
     mapCtx.fillStyle = '#38bdf8';
@@ -117,6 +141,13 @@ export function createHudAndMap({
   }
 
   function updateTelemetry(playerPos, activeMinionCount) {
+    // This used to redraw every discovered map tile and rewrite every HUD
+    // element on every RAF callback. Keep simulation/rendering independent
+    // from UI work; 10Hz is ample for positional telemetry and the map marker.
+    const now = performance.now();
+    if (now - lastTelemetryAt < 100) return;
+    lastTelemetryAt = now;
+
     const px = playerPos.x;
     const pz = playerPos.z;
     const cx = Math.floor(px / CHUNK_SIZE);
@@ -131,10 +162,10 @@ export function createHudAndMap({
     const tier = terrain.getDangerTier(px, pz);
     const biome = terrain.getBiomeAt(px, pz);
 
-    if (hudPos) hudPos.textContent = `(${px.toFixed(1)}, ${pz.toFixed(1)})`;
-    if (hudTier) hudTier.textContent = `[${cx}, ${cz}] · Tier ${tier}`;
-    if (hudXp) hudXp.textContent = `${frontierXp} XP (${currentDist.toFixed(1)}m)`;
-    if (hudZone) hudZone.textContent = biome.name;
+    setTextIfChanged(hudPos, `(${px.toFixed(1)}, ${pz.toFixed(1)})`);
+    setTextIfChanged(hudTier, `[${cx}, ${cz}] · Tier ${tier}`);
+    setTextIfChanged(hudXp, `${frontierXp} XP (${currentDist.toFixed(1)}m)`);
+    setTextIfChanged(hudZone, biome.name);
     setMinionReadout(activeMinionCount);
     renderWorldMap(px, pz);
   }
