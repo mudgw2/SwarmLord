@@ -71,6 +71,40 @@ export function createTerrainModel(worldSeed) {
   // Registered placement pads are deterministic world edits applied to every
   // terrain query, so streamed chunks and placed props share the same surface.
   const groundConformity = [];
+  // Placed structures reserve ground footprints so procedural nature never
+  // grows through buildings, paths, farms, or other authored world models.
+  const naturalExclusions = [];
+  function addNaturalExclusion(spec = {}) {
+    if (!['circle', 'rect', 'path'].includes(spec.type)) return null;
+    if (spec.type === 'circle' && !(spec.radius > 0)) return null;
+    if (spec.type === 'rect' && (!(spec.width > 0) || !(spec.depth > 0))) return null;
+    if (spec.type === 'path' && (!Array.isArray(spec.points) || spec.points.length < 2)) return null;
+    naturalExclusions.push({ ...spec });
+    return naturalExclusions.length;
+  }
+
+  function isNaturalPlacementBlocked(x, z, objectRadius = 0) {
+    const radius = Math.max(0, Number(objectRadius) || 0);
+    for (const area of naturalExclusions) {
+      if (area.type === 'circle') {
+        if (Math.hypot(x - area.x, z - area.z) <= area.radius + radius) return true;
+      } else if (area.type === 'rect') {
+        const dx = Math.abs(x - area.x) - (area.width * 0.5 + radius);
+        const dz = Math.abs(z - area.z) - (area.depth * 0.5 + radius);
+        if (dx <= 0 && dz <= 0) return true;
+      } else {
+        const limit = (area.width || 1) * 0.5 + radius;
+        for (let i = 0; i < area.points.length - 1; i++) {
+          const a = area.points[i], b = area.points[i + 1];
+          const vx = b[0] - a[0], vz = b[1] - a[1];
+          const lenSq = vx * vx + vz * vz;
+          const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / lenSq)) : 0;
+          if (Math.hypot(x - (a[0] + vx * t), z - (a[1] + vz * t)) <= limit) return true;
+        }
+      }
+    }
+    return false;
+  }
   function addGroundConformity(spec = {}) {
     const modifier = { ...spec, id: spec.id || `ground-conformity-${groundConformity.length + 1}` };
     if (modifier.type === 'path' && (!Array.isArray(modifier.points) || modifier.points.length < 2)) return null;
@@ -173,5 +207,5 @@ export function createTerrainModel(worldSeed) {
     return BIOMES[3];
   }
 
-  return { seed, getGroundHeight, addGroundConformity, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
+  return { seed, getGroundHeight, addGroundConformity, addNaturalExclusion, isNaturalPlacementBlocked, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
 }
