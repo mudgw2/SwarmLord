@@ -22,6 +22,7 @@ if (!stage || !canvas || !config) {
   const cameraDirection = new THREE.Vector3();
   const cameraTarget = new THREE.Vector3();
   const desiredCamera = new THREE.Vector3();
+  const cameraLift = new THREE.Vector3(0, 2.25, 0);
   const cameraForward = new THREE.Vector3();
   const generatedTerrain = createTerrainModel(Number(config.world_seed) || 1337);
   // The landing page is a deliberately controlled showcase set: retain the
@@ -71,6 +72,7 @@ if (!stage || !canvas || !config) {
     groundMeshes: world.groundMeshes,
     getStealthOccluders: world.getStealthOccluders,
     collisionWorld: null,
+    minionCollisionWorld: { resolvePosition: (...args) => world.resolveNaturalMinionPosition(...args) },
     combatants: [],
     terrain,
     initialPos: { x: Number(config.pos_x) || 0, z: Number(config.pos_z) || 0 },
@@ -90,7 +92,7 @@ if (!stage || !canvas || !config) {
   });
 
   const camera = world.camera;
-  camera.fov = 48;
+  camera.fov = 58;
   camera.near = 0.1;
   camera.far = 9000;
   camera.updateProjectionMatrix();
@@ -122,10 +124,10 @@ if (!stage || !canvas || !config) {
   function updateShowcaseCamera(dt) {
     const player = swarm.playerGroup;
     cameraForward.set(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y)).normalize();
-    cameraTarget.set(player.position.x, player.position.y + 1.65, player.position.z);
+    cameraTarget.set(player.position.x, player.position.y + 1.45, player.position.z);
     desiredCamera.copy(cameraTarget)
-      .addScaledVector(cameraForward, -9.5)
-      .add(new THREE.Vector3(0, 4.7, 0));
+      .addScaledVector(cameraForward, -11.5)
+      .add(cameraLift);
 
     cameraDirection.subVectors(desiredCamera, cameraTarget);
     const boomLength = cameraDirection.length();

@@ -456,6 +456,51 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     }
   }
 
+  // Resolve minion movement against the streamed chunk's actual instanced
+  // rocks, tree trunks and bushes. This keeps natural obstacles solid without
+  // introducing settlement collision volumes into the landing environment.
+  const naturalCollisionMatrix = new THREE.Matrix4();
+  const naturalCollisionPosition = new THREE.Vector3();
+  const naturalCollisionQuaternion = new THREE.Quaternion();
+  const naturalCollisionScale = new THREE.Vector3();
+  function resolveNaturalMinionPosition(fromX, fromZ, toX, toZ, actorRadius = 0.26) {
+    const sx = toX - fromX, sz = toZ - fromZ;
+    const lengthSq = sx * sx + sz * sz;
+    let resolvedX = toX, resolvedZ = toZ, blocked = false;
+    for (const entry of loadedChunks.values()) {
+      entry.group.traverse((object) => {
+        if (!object.isInstancedMesh || !object.visible) return;
+        const name = object.name || '';
+        let obstacleRadius = 0;
+        if (name.startsWith('chunk-rocks-')) obstacleRadius = 0.72;
+        else if (name.startsWith('chunk-tree-trunks-')) obstacleRadius = 0.58;
+        else if (name.startsWith('chunk-bushes-')) obstacleRadius = 0.42;
+        if (!obstacleRadius) return;
+        object.updateWorldMatrix(true, false);
+        for (let i = 0; i < object.count; i++) {
+          object.getMatrixAt(i, naturalCollisionMatrix);
+          naturalCollisionMatrix.decompose(naturalCollisionPosition, naturalCollisionQuaternion, naturalCollisionScale);
+          const ox = naturalCollisionPosition.x, oz = naturalCollisionPosition.z;
+          const dx = toX - ox, dz = toZ - oz;
+          const clearance = obstacleRadius * Math.max(0.65, naturalCollisionScale.x) + actorRadius;
+          if (dx * dx + dz * dz >= clearance * clearance) continue;
+          const startDx = fromX - ox, startDz = fromZ - oz;
+          const startDist = Math.hypot(startDx, startDz);
+          if (startDist < clearance) continue;
+          const t = lengthSq > 1e-8 ? THREE.MathUtils.clamp(((ox - fromX) * sx + (oz - fromZ) * sz) / lengthSq, 0, 1) : 0;
+          const closestX = fromX + sx * t, closestZ = fromZ + sz * t;
+          if ((closestX - ox) ** 2 + (closestZ - oz) ** 2 >= clearance * clearance) continue;
+          const nx = closestX - ox, nz = closestZ - oz;
+          const nlen = Math.hypot(nx, nz) || 1;
+          resolvedX = ox + nx / nlen * clearance;
+          resolvedZ = oz + nz / nlen * clearance;
+          blocked = true;
+        }
+      });
+    }
+    return { x: resolvedX, z: resolvedZ, blocked };
+  }
+
   function updateChunksAround(px, pz) {
     refreshGroundMeshesIfNeeded();
     const pcx = Math.floor(px / CHUNK_SIZE);
@@ -535,6 +580,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     camera,
     renderer,
     groundMeshes,
+    resolveNaturalMinionPosition,
     refreshGroundMeshes,
     refreshGroundMeshesIfNeeded,
     pruneNaturalObjects,
