@@ -419,8 +419,12 @@ $initialCount = max(0, min(5000, count(
       background: linear-gradient(105deg,rgba(7,10,15,.96),rgba(24,27,32,.9) 55%,rgba(9,12,17,.96)) !important;
     }
     .world-brand img {
-      width: 166px !important; height: 54px !important;
-      object-fit: cover !important; object-position: center !important;
+      width: min(280px, 34vw) !important;
+      height: 42px !important;
+      max-width: 100%;
+      object-fit: contain !important;
+      object-position: left center !important;
+      flex: 0 1 auto;
       filter: drop-shadow(0 3px 12px rgba(0,0,0,.65));
     }
     .world-topbar .btn,.world-topbar .input-group-text,.world-topbar .badge {
@@ -489,7 +493,12 @@ $initialCount = max(0, min(5000, count(
       box-shadow: inset 0 2px 7px rgba(0,0,0,.6) !important;
     }
     @media (max-width:760px) {
-      .world-brand img { width: 148px !important; height: 48px !important; }
+      .world-brand img {
+        width: min(210px, 42vw) !important;
+        height: 34px !important;
+        object-fit: contain !important;
+        object-position: left center !important;
+      }
     }
 
     /* Catch remaining Bootstrap button outlines in the in-world menus and map. */
