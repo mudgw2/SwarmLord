@@ -82,27 +82,50 @@ export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex)
   group.name = `procedural_${s}_${key || 'item'}`;
 
   if (s === 'head') {
-    const hood = createLathedGarment(
-      [
-        [0.005, 0.22],
-        [0.11, 0.19],
-        [0.165, 0.11],
-        [0.175, 0.01],
-        [0.155, -0.07],
-        [0.17, -0.11],
-      ],
-      coatMat,
-      trimMat,
+    // Open-front cloth cowl: a rear/top shell around the skull rather than
+    // the old closed lathed tube, which covered the face and sat like a bucket.
+    // Three.js sphere phi is measured around Y; this rear arc leaves +Z open.
+    const hoodGeo = new THREE.SphereGeometry(
+      0.205,
+      40,
       24,
-      -0.06,
-      0.162
+      Math.PI * 0.70,
+      Math.PI * 1.60,
+      0,
+      Math.PI * 0.66
     );
-    hood.position.set(0, 0.02, -0.015);
+    const hood = new THREE.Mesh(hoodGeo, coatMat);
+    hood.name = 'swarmlord_cloth_hood_shell';
+    hood.scale.set(1.04, 1.0, 1.12);
+    hood.position.set(0, 0.015, -0.035);
+    hood.castShadow = true;
+    hood.receiveShadow = true;
     group.add(hood);
+
+    // Soft cloth brow edge frames the face opening without crossing it.
+    const brow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.153, 0.012, 8, 32, Math.PI * 0.60),
+      trimMat
+    );
+    brow.name = 'swarmlord_cloth_hood_brow';
+    brow.rotation.set(Math.PI / 2, 0, Math.PI * 0.20);
+    brow.scale.set(1.04, 1.0, 1.0);
+    brow.position.set(0, -0.005, 0.055);
+    group.add(brow);
+
+    // A short rear drape gives the item a recognisable cloth hood silhouette.
+    const drape = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.145, 0.17, 0.16, 32, 1, true, Math.PI * 0.70, Math.PI * 1.60),
+      coatDarkMat
+    );
+    drape.name = 'swarmlord_cloth_hood_drape';
+    drape.position.set(0, -0.105, -0.045);
+    drape.scale.set(1.0, 1.0, 1.12);
+    group.add(drape);
 
     if (key.includes('helm') || key.includes('iron') || key.includes('crown')) {
       const crest = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.09, 0.2), accentMat);
-      crest.position.set(0, 0.21, 0.01);
+      crest.position.set(0, 0.19, -0.01);
       group.add(crest);
     }
   } else if (s === 'torso') {
