@@ -141,66 +141,9 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   const stealthOccluders = [];
   let appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? 0;
 
-  // Remove complete terrain triangles over building interiors. Merely lowering
-  // coarse chunk vertices leaves large interpolated triangles spanning the room.
-  function applyGroundRenderCuts(geometry) {
-    const exclusions = terrain.getGroundRenderExclusions?.() ?? [];
-    if (!exclusions.length) return;
-    const position = geometry.attributes.position;
-    const sourceIndex = geometry.userData.originalGroundIndex ??
-      Array.from(geometry.index?.array ?? { length: 0 });
-    if (!geometry.userData.originalGroundIndex) {
-      geometry.userData.originalGroundIndex = sourceIndex.slice();
-    }
-
-    const pointInTriangle = (px, pz, ax, az, bx, bz, cx, cz) => {
-      const cross1 = (bx - ax) * (pz - az) - (bz - az) * (px - ax);
-      const cross2 = (cx - bx) * (pz - bz) - (cz - bz) * (px - bx);
-      const cross3 = (ax - cx) * (pz - cz) - (az - cz) * (px - cx);
-      return (cross1 >= 0 && cross2 >= 0 && cross3 >= 0) ||
-        (cross1 <= 0 && cross2 <= 0 && cross3 <= 0);
-    };
-    const segmentDistanceSq = (px, pz, ax, az, bx, bz) => {
-      const dx = bx - ax, dz = bz - az;
-      const lengthSq = dx * dx + dz * dz;
-      const t = lengthSq > 0
-        ? THREE.MathUtils.clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1)
-        : 0;
-      const qx = ax + dx * t, qz = az + dz * t;
-      return (px - qx) ** 2 + (pz - qz) ** 2;
-    };
-
-    const kept = [];
-    for (let i = 0; i + 2 < sourceIndex.length; i += 3) {
-      const ia = sourceIndex[i], ib = sourceIndex[i + 1], ic = sourceIndex[i + 2];
-      const ax = position.getX(ia), az = position.getZ(ia);
-      const bx = position.getX(ib), bz = position.getZ(ib);
-      const cx = position.getX(ic), cz = position.getZ(ic);
-      let intersectsCut = false;
-      for (const exclusion of exclusions) {
-        const radiusSq = exclusion.radius * exclusion.radius;
-        const centerInside = pointInTriangle(exclusion.x, exclusion.z, ax, az, bx, bz, cx, cz);
-        const vertexInside =
-          (ax - exclusion.x) ** 2 + (az - exclusion.z) ** 2 <= radiusSq ||
-          (bx - exclusion.x) ** 2 + (bz - exclusion.z) ** 2 <= radiusSq ||
-          (cx - exclusion.x) ** 2 + (cz - exclusion.z) ** 2 <= radiusSq;
-        const edgeIntersects =
-          segmentDistanceSq(exclusion.x, exclusion.z, ax, az, bx, bz) <= radiusSq ||
-          segmentDistanceSq(exclusion.x, exclusion.z, bx, bz, cx, cz) <= radiusSq ||
-          segmentDistanceSq(exclusion.x, exclusion.z, cx, cz, ax, az) <= radiusSq;
-        if (centerInside || vertexInside || edgeIntersects) {
-          intersectsCut = true;
-          break;
-        }
-      }
-      // Drop any triangle touching the room footprint, not just triangles
-      // whose centroid happens to land inside it. This prevents large terrain
-      // triangles from bridging across the floor and showing through indoors.
-      if (!intersectsCut) kept.push(ia, ib, ic);
-    }
-    geometry.setIndex(kept);
-    geometry.computeVertexNormals();
-  }
+  // Ground geometry is never destructively cut for authored buildings.
+  // Building floors cover the continuous terrain surface; keeping every
+  // triangle prevents footprint intersections from creating polygon holes.
   function buildChunk(cx, cz) {
     const key = chunkKey(cx, cz);
     if (loadedChunks.has(key)) return;
@@ -223,7 +166,6 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       posAttr.setY(i, (terrain.getGroundRenderHeight?.(worldX, worldZ) ?? terrain.getGroundHeight(worldX, worldZ)));
     }
     geo.computeVertexNormals();
-    applyGroundRenderCuts(geo);
 
     const mat = new THREE.MeshStandardMaterial({
       color: biome.groundHex,
@@ -435,10 +377,9 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         positions.setY(i, terrain.getGroundRenderHeight?.(positions.getX(i), positions.getZ(i)) ?? terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
       }
       positions.needsUpdate = true;
-      // Rebuild from the original index so newly registered building cuts
-      // affect chunks that were already loaded before the village was created.
-      geometry.setIndex(geometry.userData.originalGroundIndex?.slice() ?? geometry.index);
-      applyGroundRenderCuts(geometry);
+      // Preserve the complete terrain index. Authored building floors sit
+      // above the conforming pad; terrain triangles are never removed.
+      geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
     }
     appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? appliedGroundRenderRevision;
