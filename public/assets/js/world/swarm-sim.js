@@ -432,13 +432,9 @@ export function createSwarmSimulation({
     const squad = null;
 
     const ang = index * 2.39996;
-    const slotOffset = isHero ? { x: 0, z: 0 } : SQUAD_FOUR_OFFSETS[squadSlot];
-    const mx = isHero
-      ? playerGroup.position.x + Math.cos(ang) * 1.65
-      : squad.pos.x + slotOffset.x;
-    const mz = isHero
-      ? playerGroup.position.z + Math.sin(ang) * 1.65
-      : squad.pos.z + slotOffset.z;
+    const spawnRadius = isHero ? 1.65 : 3.0 + Math.sqrt(index) * 0.22;
+    const mx = playerGroup.position.x + Math.cos(ang) * spawnRadius;
+    const mz = playerGroup.position.z + Math.sin(ang) * spawnRadius;
     const groundY = terrain.getGroundHeight(mx, mz);
     const my = isFlying ? groundY + flightLift : groundY;
 
@@ -451,7 +447,6 @@ export function createSwarmSimulation({
     holder.rotation.y = ang;
     minionGroup.add(holder);
 
-    const saved = savedMinionRoster[index] || null;
     holder.visible = !Boolean(saved?.dismissed);
     const stableId = String(saved?.id || `minion_${index + 1}`);
     const defaultCommanderId = minions.find((m) => m.rank === 'commander')?.id || null;
@@ -882,7 +877,6 @@ export function createSwarmSimulation({
       const followsLeader = Boolean(leader && !leader.dismissed);
       const anchorX = followsLeader ? leader.pos.x : target.x;
       const anchorZ = followsLeader ? leader.pos.z : target.z;
-      const groupKey = followsLeader ? leader.id : '__player__';
       const formationIndex = followerOrder.get(m.id) || 0;
       const angle = formationIndex * 2.39996;
       const radiusBase = m.rank === 'commander' ? 2.7 : m.rank === 'hero' ? 1.85 : 1.15;
