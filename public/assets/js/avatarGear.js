@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-reference-4';
+import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-glb-1';
 import { attachWeaponAtGrip } from './weaponGrip.js';
 
 const gltfCache = new Map();
@@ -190,11 +190,11 @@ function resolveGearSpec(slot, itemId, charCfg) {
     extractUrl(objRecord) ||
     null;
   const objectModelKey = String(objRecord?.model_key || objRecord?.modelKey || '').toLowerCase();
-  // Cloth Hood is intentionally the shared reference-matched procedural model.
-  // Do not let a stale catalog GLB silently replace it on the live avatar.
-  const isReferenceClothHood = slot === 'head' &&
+  // Use the repository's supplied hood asset for the Cloth Hood item in
+  // both the live avatar and the equipment preview.
+  const isClothHood = slot === 'head' &&
     (lowerId === 'hood_cloth' || objectModelKey === 'hood_cloth');
-  const glbUrl = isReferenceClothHood ? null : configuredGlbUrl;
+  const glbUrl = isClothHood ? './model_samples/hood.glb' : configuredGlbUrl;
 
   const normalizedCustom =
     typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
