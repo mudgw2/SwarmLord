@@ -215,41 +215,14 @@ export function createTerrainModel(worldSeed) {
     return height;
   }
 
-  // Rendering-only terrain cuts keep the landscape mesh below authored
-  // building floors. Gameplay ground height is deliberately unchanged, so
-  // actors still walk on the level foundation rather than falling into a cut.
-  const groundRenderExclusions = [];
-  let groundRenderRevision = 0;
-  function addGroundRenderExclusion(spec = {}) {
-    if (spec.type !== 'circle' || !(spec.radius > 0)) return null;
-    const exclusion = {
-      x: spec.x, z: spec.z, radius: spec.radius,
-      depth: Math.max(0.15, spec.depth ?? 0.55),
-      id: spec.id || `ground-render-exclusion-${groundRenderExclusions.length + 1}`
-    };
-    groundRenderExclusions.push(exclusion);
-    groundRenderRevision++;
-    return exclusion.id;
-  }
-
-  function isGroundRenderExcluded(x, z) {
-    return groundRenderExclusions.some(exclusion =>
-      Math.hypot(x - exclusion.x, z - exclusion.z) <= exclusion.radius
-    );
-  }
-
-  function getGroundRenderHeight(x, z) {
-    let height = getGroundHeight(x, z);
-    for (const exclusion of groundRenderExclusions) {
-      if (Math.hypot(x - exclusion.x, z - exclusion.z) <= exclusion.radius) {
-        height -= exclusion.depth;
-      }
-    }
-    return height;
-  }
-
-  function getGroundRenderRevision() { return groundRenderRevision; }
-  function getGroundRenderExclusions() { return groundRenderExclusions; }
+  // Rendering and gameplay share one continuous ground surface. Legacy
+  // render-exclusion methods remain as no-op compatibility shims so older
+  // callers cannot lower or remove terrain beneath authored structures.
+  function addGroundRenderExclusion() { return null; }
+  function isGroundRenderExcluded() { return false; }
+  function getGroundRenderHeight(x, z) { return getGroundHeight(x, z); }
+  function getGroundRenderRevision() { return 0; }
+  function getGroundRenderExclusions() { return []; }
 
   function getWaterLevelAt(x, z) {
     const bodies = getWaterBodiesInBounds(x - 1, z - 1, x + 1, z + 1);
