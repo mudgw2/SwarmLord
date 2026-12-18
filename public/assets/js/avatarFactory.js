@@ -248,7 +248,7 @@ export async function createAvatarInstance(options = {}) {
   const crouchIdleClip = animationNames.find((name) => /crouch|sneak/i.test(name) && !/(walk|move|run)/i.test(name));
 
   function update(dt, { speed = 0, isGrounded = true, isJumping = false, isCrouching = false, isSleeping = false, isFurnitureInteracting = false } = {}) {
-    const safeDt = Math.min(dt, 0.05);
+    const safeDt = Math.min(Math.max(0, Number(dt) || 0), 0.25);
     rig.mixer.update(safeDt);
     // Sleeping is an authored full-body action. Advance the mixer but do not
     // let the normal idle/walk selector replace its pose each frame.
