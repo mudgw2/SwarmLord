@@ -1185,7 +1185,12 @@ export function createSwarmSimulation({
         m.lastGroundZ = m.pos.z;
       }
       m.pos.y = computeMinionAltitude(m, m.groundY, elapsedTimeSec);
-      if (m.holder) {
+      // Instanced Soldiers render from their batch matrices, not their empty
+      // holder groups. Keep the holder transform current only when it owns the
+      // selected-minion ring; non-instanced models still use the holder as the
+      // authoritative parent transform.
+      const hasInstancedBody = Array.isArray(m.instancedParts) && m.instancedParts.length > 0;
+      if (m.holder && (!hasInstancedBody || selectedMinionId === m.id)) {
         m.holder.position.copy(m.pos);
         m.holder.rotation.y = m.yaw;
       }
