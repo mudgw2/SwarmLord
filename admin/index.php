@@ -155,7 +155,7 @@ if (!function_exists('render_footer')) {
     }
 }
 
-$admin = require_admin();
+$admin = require_login(); // Development phase: any authenticated tester may use admin tools.
 $msg = '';
 $err = '';
 
