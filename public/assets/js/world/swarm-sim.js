@@ -409,31 +409,16 @@ export function createSwarmSimulation({
 
   function resolveSwarmSpec(index) {
     const starter = characterConfig?.starting_minion || {};
-    if (index === 0) {
-      const lv = Math.max(1, Number(starter.level ?? characterConfig?.level ?? 1) || 1);
-      return {
-        ...starter,
-        id: starter.id || 'minion_hero_1',
-        type: starter.type || 'vermin',
-        sub_type: starter.sub_type || starter.subType || 'bug',
-        role: 'hero',
-        level: lv,
-        grade: starter.grade || gradeFromLevel(lv),
-        source_mode: starter.source_mode || 'procedural',
-        glb_path: starter.glb_path || '',
-        coat_hex: starter.coat_hex || coatHex,
-        accent_hex: starter.accent_hex || accentHex,
-        disengage_model: Boolean(starter.disengage_model),
-      };
-    }
-
-    const baseEntry =
-      catalogList.length > 0 ? catalogList[index % catalogList.length] : starter;
+    const baseEntry = catalogList.length > 0
+      ? catalogList[index % catalogList.length]
+      : starter;
     const lv = Math.max(
       1,
       Number(baseEntry?.level ?? starter.level ?? characterConfig?.level ?? 1) || 1
     );
 
+    // Every generated record uses the same Soldier-capable model path.
+    // Hero status comes only from an explicit saved rank, never its array index.
     return {
       ...(baseEntry || {}),
       id: baseEntry?.id || `minion_${index + 1}`,
@@ -445,9 +430,9 @@ export function createSwarmSimulation({
       grade: baseEntry?.grade || gradeFromLevel(lv),
       source_mode: baseEntry?.source_mode || starter.source_mode || 'procedural',
       glb_path: baseEntry?.glb_path || starter.glb_path || '',
-      coat_hex: baseEntry?.coat_hex || coatHex,
-      accent_hex: baseEntry?.accent_hex || accentHex,
-      disengage_model: Boolean(baseEntry?.disengage_model),
+      coat_hex: baseEntry?.coat_hex || starter.coat_hex || coatHex,
+      accent_hex: baseEntry?.accent_hex || starter.accent_hex || accentHex,
+      disengage_model: Boolean(baseEntry?.disengage_model ?? starter.disengage_model),
     };
   }
 
@@ -475,15 +460,29 @@ export function createSwarmSimulation({
 
   const minions = [];
   const savedMinionRoster = Array.isArray(characterConfig.minion_roster)
-    ? characterConfig.minion_roster.filter((entry) => {
-        if (!entry || typeof entry !== 'object') return false;
-        const id = String(entry.id || '').trim().toLowerCase();
-        const name = String(entry.name || '').trim().toLowerCase();
-        // Legacy builds incorrectly saved the player title as an NPC minion.
-        return id !== 'minion_hero_1' && name !== 'swarm commander';
-      })
+    ? characterConfig.minion_roster
+        .filter((entry) => {
+          if (!entry || typeof entry !== 'object') return false;
+          // The player title is the only legacy pseudo-minion removed here.
+          // Do not reserve a real minion ID: minion_hero_1 may be a valid roster ID.
+          return String(entry.name || '').trim().toLowerCase() !== 'swarm commander';
+        })
+        .map((entry) => ({
+          ...entry,
+          rank: entry.rank === 'hero' || entry.rank === 'commander' ? 'hero' : 'soldier',
+          leader_id: entry.leader_id ?? entry.commander_id ?? null,
+        }))
     : [];
-  // Keep every downstream count and roster view on the sanitized source.
+  const savedById = new Map(savedMinionRoster.map((entry) => [String(entry.id || ''), entry]));
+  for (const entry of savedMinionRoster) {
+    if (entry.rank === 'hero') {
+      entry.leader_id = null;
+      continue;
+    }
+    const leader = entry.leader_id ? savedById.get(String(entry.leader_id)) : null;
+    if (!leader || leader.rank !== 'hero' || leader.id === entry.id) entry.leader_id = null;
+  }
+  // Keep every downstream count and roster view on the normalized source.
   characterConfig.minion_roster = savedMinionRoster;
   const squads = [];
   let activeMinionCount = 0;
@@ -524,7 +523,7 @@ export function createSwarmSimulation({
   function createMinionRecord(index) {
     const spec = resolveSwarmSpec(index);
     const saved = savedMinionRoster[index] || null;
-    const isHero = index === 0 || saved?.rank === 'hero' || saved?.rank === 'commander';
+    const isHero = saved?.rank === 'hero';
     const isFlying = isFlyingMinionSpec(spec);
     const seedVal = index * 13.7 + 3.14;
     const flightLift = getFlightAltitudeOffset(spec, seedVal);
@@ -555,13 +554,12 @@ export function createSwarmSimulation({
 
     holder.visible = !Boolean(saved?.dismissed);
     const stableId = String(saved?.id || `test_spawn_${index + 1}`);
-    const defaultCommanderId = minions.find((m) => m.rank === 'commander')?.id || null;
     return {
       id: stableId,
       is_test_minion: !saved,
-      name: String(saved?.name || (isHero ? 'Hero 1' : `Soldier ${index}`)),
-      rank: ['soldier', 'hero', 'commander'].includes(saved?.rank) ? saved.rank : (isHero ? 'hero' : 'soldier'),
-      commander_id: saved?.commander_id !== undefined ? saved.commander_id : defaultCommanderId,
+      name: String(saved?.name || (isHero ? `Hero ${index + 1}` : `Soldier ${index + 1}`)),
+      rank: isHero ? 'hero' : 'soldier',
+      leader_id: isHero ? null : (saved?.leader_id || null),
       dismissed: Boolean(saved?.dismissed),
       slot: index + 1,
       role: isHero ? 'hero' : 'squad',
@@ -593,7 +591,7 @@ export function createSwarmSimulation({
 
   async function hydrateMinionRecord(rec, index, token) {
     if (!rec || !rec.holder) return;
-    const isHero = rec.rank === 'hero' || rec.rank === 'commander';
+    const isHero = rec.rank === 'hero';
     const scaleMult = isHero ? 1.5 : 1.0;
 
     if (rec.glbAvatar && typeof rec.glbAvatar.dispose === 'function') {
@@ -685,11 +683,6 @@ export function createSwarmSimulation({
       }
     }
 
-    const requiredSquads = clamped > 1 ? Math.ceil((clamped - 1) / SQUAD_SIZE) : 0;
-    while (squads.length > requiredSquads) {
-      squads.pop();
-    }
-
     const newlyCreated = [];
     while (minions.length < clamped) {
       const idx = minions.length;
@@ -722,10 +715,9 @@ export function createSwarmSimulation({
 
   // Normal gameplay starts with acquired roster entries only. Additional
   // temporary test spawns happen only when the development count controls are used.
-  const startMinionCount = Math.max(
-    0,
-    Math.min(MAX_TEST_MINIONS, Math.floor(Number(initialMinionCount ?? savedMinionRoster.length) || 0))
-  );
+  // The saved roster is the sole source of the normal starting count.
+  // Development test counts are changed only through the explicit count controls.
+  const startMinionCount = Math.min(MAX_TEST_MINIONS, savedMinionRoster.length);
   activeMinionCount = startMinionCount;
   if (typeof onMinionCountChange === 'function') {
     onMinionCountChange(activeMinionCount);
@@ -987,8 +979,8 @@ export function createSwarmSimulation({
     for (const m of minions) minionById.set(m.id, m);
     for (const m of minions) {
       if (m.dismissed) continue;
-      const key = m.commander_id && minionById.has(m.commander_id) && !minionById.get(m.commander_id).dismissed
-        ? m.commander_id : '__player__';
+      const key = m.leader_id && minionById.has(m.leader_id) && !minionById.get(m.leader_id).dismissed
+        ? m.leader_id : '__player__';
       if (!followersByLeader.has(key)) followersByLeader.set(key, []);
       const group = followersByLeader.get(key);
       followerOrder.set(m.id, group.length);
@@ -1004,14 +996,14 @@ export function createSwarmSimulation({
       }
       if (m.holder) m.holder.visible = true;
 
-      const leader = m.commander_id ? minionById.get(m.commander_id) : null;
+      const leader = m.leader_id ? minionById.get(m.leader_id) : null;
       const followsLeader = Boolean(leader && !leader.dismissed);
       const anchorX = followsLeader ? leader.pos.x : target.x;
       const anchorZ = followsLeader ? leader.pos.z : target.z;
       const formationIndex = followerOrder.get(m.id) || 0;
       const angle = formationIndex * 2.39996;
-      const radiusBase = m.rank === 'commander' ? 2.7 : m.rank === 'hero' ? 1.85 : 1.15;
-      const radiusStep = m.rank === 'commander' ? 0.72 : m.rank === 'hero' ? 0.56 : 0.42;
+      const radiusBase = m.rank === 'hero' ? 1.85 : 1.15;
+      const radiusStep = m.rank === 'hero' ? 0.56 : 0.42;
       const ringRadius = radiusBase + Math.sqrt(formationIndex) * radiusStep;
       const goalX = anchorX + Math.cos(angle) * ringRadius;
       const goalZ = anchorZ + Math.sin(angle) * ringRadius;
@@ -1120,7 +1112,7 @@ export function createSwarmSimulation({
       const index = minions.findIndex((m) => m.id === String(id));
       if (index < 0) return false;
       const rec = minions[index];
-      rec.scaleFactor = rec.rank === 'hero' || rec.rank === 'commander' ? 1.5 : 1.0;
+      rec.scaleFactor = rec.rank === 'hero' ? 1.5 : 1.0;
       await hydrateMinionRecord(rec, index, buildToken);
       if (selectedMinionId === rec.id) selectMinion(rec.id);
       return true;
