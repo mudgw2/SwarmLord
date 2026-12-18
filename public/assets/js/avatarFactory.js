@@ -65,8 +65,51 @@ export async function createAvatarInstance(options = {}) {
 
   let currentAction = null;
   let currentClipName = null;
+  let combatActionRemaining = 0;
   let state = { ...DEFAULT_APPEARANCE, ...options };
   let resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
+
+  const animationNames = rig.animations.map((clip) => clip.name);
+  const attackPattern = /(attack|swing|slash|strike|melee|sword|axe|staff|club|punch|combat)/i;
+  const locomotionPattern = /(idle|walk|run|sprint|jump|death|die|hurt|hit.?react|block|equip|unequip)/i;
+
+  function classifyWeapon(weaponId = '') {
+    const value = String(weaponId || '').toLowerCase();
+    if (/(staff|wand|spear|polearm)/.test(value)) return 'staff';
+    if (/(axe|hammer|mace|club)/.test(value)) return 'heavy';
+    if (/(bow|crossbow)/.test(value)) return 'ranged';
+    if (/(dagger|knife)/.test(value)) return 'dagger';
+    return 'sword';
+  }
+
+  function findAttackAnimation(weaponId = '') {
+    const category = classifyWeapon(weaponId);
+    const categoryPatterns = {
+      staff: /(staff|spear|polearm|thrust|cast|swing)/i,
+      heavy: /(axe|hammer|mace|club|heavy|overhead|smash)/i,
+      ranged: /(bow|crossbow|shoot|draw|release)/i,
+      dagger: /(dagger|knife|stab|thrust|quick)/i,
+      sword: /(sword|blade|slash|swing|1h|one.?hand)/i,
+    };
+    const candidates = rig.animations
+      .filter((clip) => attackPattern.test(clip.name) && !locomotionPattern.test(clip.name))
+      .map((clip) => {
+        const name = clip.name;
+        let score = 0;
+        if (categoryPatterns[category].test(name)) score += 12;
+        if (/(attack|swing|slash|strike|melee)/i.test(name)) score += 8;
+        if (/(combo|heavy|strong|power)/i.test(name)) score += 2;
+        if (clip.duration > 0 && clip.duration <= 2.2) score += 2;
+        if (clip.duration > 3.5) score -= 3;
+        return { name, duration: clip.duration, score };
+      })
+      .sort((a, b) => b.score - a.score || a.duration - b.duration || a.name.localeCompare(b.name));
+    return candidates[0] || null;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.SWARMLORD_ANIMATION_CATALOG = animationNames.slice();
+  }
 
   const impulseVel = { pitch: 0, roll: 0, armL: 0, armR: 0 };
   const impulsePos = { pitch: 0, roll: 0, armL: 0, armR: 0 };
@@ -93,6 +136,25 @@ export async function createAvatarInstance(options = {}) {
     currentAction = nextAction;
     currentClipName = clip.name;
     return currentAction;
+  }
+
+  function playAttackAnimation(weaponId = '') {
+    const selected = findAttackAnimation(weaponId);
+    if (!selected) {
+      console.warn('[SwarmCombat] No suitable attack animation found in avatar GLB.', {
+        weapon: weaponId,
+        availableAnimations: animationNames,
+      });
+      return null;
+    }
+    const action = playAnimation(selected.name, {
+      loop: false,
+      fadeDuration: 0.06,
+      restart: true,
+    });
+    if (!action) return null;
+    combatActionRemaining = Math.max(0.15, selected.duration / Math.max(0.01, action.timeScale || 1));
+    return { clipName: selected.name, duration: selected.duration, weaponType: classifyWeapon(weaponId) };
   }
 
   function triggerJumpAnimation() {
@@ -166,6 +228,14 @@ export async function createAvatarInstance(options = {}) {
     const safeDt = Math.min(dt, 0.05);
     rig.mixer.update(safeDt);
 
+    if (combatActionRemaining > 0) {
+      combatActionRemaining = Math.max(0, combatActionRemaining - safeDt);
+      if (combatActionRemaining > 0) {
+        // Do not let locomotion selection immediately replace a one-shot attack.
+        return;
+      }
+    }
+
     if (!isGrounded || isJumping) {
       if (resolvedJumpClip) {
         const isOneShot = currentClipName === resolvedJumpClip && currentAction && !currentAction.loop;
@@ -224,6 +294,9 @@ export async function createAvatarInstance(options = {}) {
     animations: rig.animations,
     jumpClipName: resolvedJumpClip,
     playAnimation,
+    playAttackAnimation,
+    getAnimationNames: () => animationNames.slice(),
+    findAttackAnimation,
     setStaticPose,
     triggerJumpAnimation,
     applyAppearance,
