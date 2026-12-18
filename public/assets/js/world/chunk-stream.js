@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { hashCoords, mulberry32 } from './seed-terrain.js?v=20261218-ground-revision-1';
 import { createCelestialSystem } from './celestial-system.js?v=20261218-seeded-star-moons-1';
 
 export const CHUNK_SIZE = 48;
