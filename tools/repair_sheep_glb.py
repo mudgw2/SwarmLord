@@ -87,3 +87,5 @@ RUNTIME.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(SOURCE, RUNTIME)
 print(f"Removed {removed_triangles} extra-leg triangles; kept {len(kept) // 3} triangles.")
 print(f"Updated {SOURCE} and {RUNTIME} ({len(out)} bytes).")
+
+# Trigger repair workflow.
