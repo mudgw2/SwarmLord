@@ -660,6 +660,132 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   addMesh(new THREE.BoxGeometry(2.2, 0.16, 0.16), materials.wood, wellX, wellY + 2.85, wellZ);
   addMesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), materials.wood, wellX, wellY + 2.3, wellZ);
 
+  // A small amount of seeded settlement clutter makes the village feel lived in.
+  // Keep props out of door approaches, the central loop, farm lanes and building footprints.
+  const treeTrunkMaterial = new THREE.MeshStandardMaterial({ color: 0x59402b, roughness: 1 });
+  const treeLeafMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x405b35, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x536d3d, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x647647, roughness: 1 }),
+  ];
+  const bushMaterial = new THREE.MeshStandardMaterial({ color: 0x526d3c, roughness: 1 });
+  const clutterMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x765237, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x92734d, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x6b6252, roughness: 1 }),
+  ];
+  const clutterExclusions = [];
+  function nearVillagePath(x, z) {
+    if (Math.abs(Math.hypot(x, z) - 10.4) < 2.0) return true;
+    for (const building of buildings) {
+      const dx = x - building.x, dz = z - building.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < building.radius + 1.0) return true;
+      const angle = Math.atan2(dx, dz);
+      let delta = angle - building.doorAngle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      if (Math.abs(delta) < 0.32 && distance < building.radius + 5.5) return true;
+    }
+    if (Math.hypot(x - wellX, z - wellZ) < 5.0) return true;
+    // The central spawn plaza and its connecting footpaths stay unobstructed.
+    if (Math.hypot(x, z) < 4.2) return true;
+    return false;
+  }
+  function addSettlementTree(x, z, size = 1) {
+    const y = terrain.getGroundHeight(x, z);
+    terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 1.45 * size });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * size, 0.2 * size, 2.0 * size, 7), treeTrunkMaterial);
+    trunk.position.set(x, y + size, z);
+    trunk.rotation.z = (rng() - 0.5) * 0.12;
+    trunk.castShadow = true; trunk.receiveShadow = true; root.add(trunk);
+    const crownCount = 3;
+    for (let i = 0; i < crownCount; i++) {
+      const crown = new THREE.Mesh(new THREE.ConeGeometry((1.05 - i * 0.12) * size, 1.65 * size, 7), treeLeafMaterials[Math.floor(rng() * treeLeafMaterials.length)]);
+      crown.position.set(x + (rng() - 0.5) * 0.24 * size, y + (1.9 + i * 0.78) * size, z + (rng() - 0.5) * 0.24 * size);
+      crown.castShadow = true; crown.receiveShadow = true; root.add(crown);
+    }
+  }
+  function addSettlementBush(x, z, size = 1) {
+    const y = terrain.getGroundHeight(x, z);
+    terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 0.85 * size });
+    for (let i = 0; i < 3; i++) {
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48 * size, 1), bushMaterial);
+      bush.position.set(x + (rng() - 0.5) * 0.55 * size, y + 0.32 * size + rng() * 0.18 * size, z + (rng() - 0.5) * 0.55 * size);
+      bush.scale.set(1.15, 0.82 + rng() * 0.25, 0.95);
+      bush.castShadow = true; bush.receiveShadow = true; root.add(bush);
+    }
+  }
+  function addVillageClutter(x, z, kind) {
+    const y = terrain.getGroundHeight(x, z);
+    terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 0.9 });
+    const material = clutterMaterials[Math.floor(rng() * clutterMaterials.length)];
+    if (kind === 'crate') {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.72, 0.72), material);
+      crate.position.set(x, y + 0.36, z); crate.rotation.y = rng() * Math.PI;
+      crate.castShadow = true; crate.receiveShadow = true; root.add(crate);
+      for (let i = -1; i <= 1; i++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.76), materials.wood);
+        slat.position.set(x + i * 0.25, y + 0.36, z + 0.01); slat.rotation.y = crate.rotation.y;
+        root.add(slat);
+      }
+    } else if (kind === 'barrel') {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.82, 9), material);
+      barrel.position.set(x, y + 0.41, z); barrel.castShadow = true; barrel.receiveShadow = true; root.add(barrel);
+      for (const yy of [0.18, 0.65]) {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.025, 5, 10), materials.stone);
+        hoop.rotation.x = Math.PI / 2; hoop.position.set(x, y + yy, z); root.add(hoop);
+      }
+    } else if (kind === 'woodpile') {
+      for (let i = 0; i < 4; i++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.05 + rng() * 0.35, 7), treeTrunkMaterial);
+        log.rotation.z = Math.PI / 2; log.rotation.y = (rng() - 0.5) * 0.2;
+        log.position.set(x + (rng() - 0.5) * 0.16, y + 0.13 + i * 0.12, z + (rng() - 0.5) * 0.38);
+        log.castShadow = true; root.add(log);
+      }
+    } else {
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), clutterMaterials[1]);
+      sack.scale.set(1.0, 0.78, 1.2); sack.position.set(x, y + 0.25, z);
+      sack.castShadow = true; root.add(sack);
+    }
+  }
+  const clutterKinds = ['crate', 'barrel', 'woodpile', 'sack'];
+  let placedClutter = 0;
+  for (let attempt = 0; attempt < 180 && placedClutter < 18; attempt++) {
+    const anchor = huts[attempt % huts.length];
+    const angle = rng() * Math.PI * 2;
+    const distance = anchor.radius + 1.35 + rng() * 2.0;
+    const x = anchor.x + Math.cos(angle) * distance;
+    const z = anchor.z + Math.sin(angle) * distance;
+    if (nearVillagePath(x, z)) continue;
+    if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 1.35)) continue;
+    clutterExclusions.push({ x, z });
+    addVillageClutter(x, z, clutterKinds[Math.floor(rng() * clutterKinds.length)]);
+    placedClutter++;
+  }
+  let placedTrees = 0;
+  for (let attempt = 0; attempt < 160 && placedTrees < 13; attempt++) {
+    const angle = rng() * Math.PI * 2;
+    const distance = 24 + rng() * 13;
+    const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+    if (nearVillagePath(x, z)) continue;
+    if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 4.2)) continue;
+    clutterExclusions.push({ x, z });
+    addSettlementTree(x, z, 0.82 + rng() * 0.48);
+    placedTrees++;
+  }
+  let placedBushes = 0;
+  for (let attempt = 0; attempt < 180 && placedBushes < 24; attempt++) {
+    const angle = rng() * Math.PI * 2;
+    const distance = 13 + rng() * 20;
+    const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+    if (nearVillagePath(x, z)) continue;
+    if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 1.8)) continue;
+    clutterExclusions.push({ x, z });
+    addSettlementBush(x, z, 0.75 + rng() * 0.55);
+    placedBushes++;
+  }
+
   // Solid-world collision: roundhouse walls are circular wall rings with
   // an operable doorway; the well is a solid cylinder.
   const buildings = [hall, ...huts];
@@ -961,8 +1087,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   function update(dt, hour = 12) {
     if (disposed) return;
-    updateVillageLighting(hour);
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
+    updateVillageLighting(hour, safeDt);
     for (const v of villagers) {
       if (v.wait > 0) v.wait -= safeDt;
       else {
