@@ -45,7 +45,6 @@ export function createSwarmSimulation({
   combatants = [],
   terrain,
   initialPos,
-  initialMinionCount,
   minionCountInput,
   applyMinionCountBtn,
   add100MinionsBtn,
@@ -470,6 +469,7 @@ export function createSwarmSimulation({
           rank: entry.rank === 'hero' || entry.rank === 'commander' ? 'hero' : 'soldier',
           leader_id: entry.leader_id ?? entry.commander_id ?? null,
         }))
+        .map(({ commander_id, ...entry }) => entry)
     : [];
   const savedById = new Map(savedMinionRoster.map((entry) => [String(entry.id || ''), entry]));
   for (const entry of savedMinionRoster) {
