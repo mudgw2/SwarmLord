@@ -722,7 +722,16 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   const clutterExclusions = [];
   function nearVillagePath(x, z) {
     if (Math.abs(Math.hypot(x, z) - 10.4) < 2.0) return true;
+    // Keep the four cultivated areas clear of decorative trees and props.
+    for (const farm of [{ x: -22, z: -15 }, { x: 22, z: -15 }, { x: -23, z: 15 }, { x: 23, z: 15 }]) {
+      if (Math.hypot(x - farm.x, z - farm.z) < 8.5) return true;
+    }
     for (const building of buildings) {
+      const pathLengthSq = building.doorX * building.doorX + building.doorZ * building.doorZ;
+      if (pathLengthSq > 0) {
+        const t = THREE.MathUtils.clamp((x * building.doorX + z * building.doorZ) / pathLengthSq, 0, 1);
+        if (Math.hypot(x - building.doorX * t, z - building.doorZ * t) < 1.65) return true;
+      }
       const dx = x - building.x, dz = z - building.z;
       const distance = Math.hypot(dx, dz);
       if (distance < building.radius + 1.0) return true;
