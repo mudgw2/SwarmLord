@@ -5,8 +5,8 @@
         "slot": "head",
         "model_key": "hood_cloth",
         "glb_url": "assets/models/hood.glb",
-        "coat_hex": "#3b5978",
-        "accent_hex": "#38bdf8",
+        "coat_hex": "#a99f79",
+        "accent_hex": "#4b3e0b",
         "stats": {
             "attack": 0,
             "defense": 0,
