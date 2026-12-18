@@ -864,9 +864,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   function addSettlementTree(x, z, size = 1) {
     const y = getSeatedGroundHeight(x, z, 0.72 * size);
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 1.45 * size });
-    // Deliberately deep, long trunks guarantee contact on sloped ground and
-    // remain embedded when terrain rises beneath the tree footprint.
-    const trunkHeight = 5.5 * size;
+    // The trunk terminates inside the upper crown. Its top is deliberately
+    // below the foliage apex, including the small lean applied to the trunk.
+    const trunkHeight = 4.05 * size;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * size, 0.2 * size, trunkHeight, 7), treeTrunkMaterial);
     trunk.position.set(x, y + trunkHeight * 0.5 - 0.04, z);
     trunk.rotation.z = (rng() - 0.5) * 0.12;
@@ -935,15 +935,49 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     addVillageClutter(x, z, clutterKinds[Math.floor(rng() * clutterKinds.length)]);
     placedClutter++;
   }
+  // Dense woodland is generated as distinct seeded groves beyond the
+  // settlement perimeter. Keep a broad village buffer around homes, farms,
+  // paths, the plaza and the town hall so forest growth never crowds the town.
+  const isForestSafe = (x, z) => {
+    if (Math.hypot(x, z) < 46 || nearVillagePath(x, z)) return false;
+    if (buildings.some(building =>
+      Math.hypot(x - building.x, z - building.z) < building.radius + 12
+    )) return false;
+    return true;
+  };
   let placedTrees = 0;
-  for (let attempt = 0; attempt < 160 && placedTrees < 13; attempt++) {
+  const forestCount = 6;
+  const treesPerForest = 24;
+  for (let forest = 0; forest < forestCount; forest++) {
+    const centerAngle = (forest / forestCount) * Math.PI * 2 + (rng() - 0.5) * 0.42;
+    const centerDistance = 57 + rng() * 15;
+    const forestX = Math.cos(centerAngle) * centerDistance;
+    const forestZ = Math.sin(centerAngle) * centerDistance;
+    const forestRadius = 11 + rng() * 6;
+    let forestTrees = 0;
+    for (let attempt = 0; attempt < 220 && forestTrees < treesPerForest; attempt++) {
+      const angle = rng() * Math.PI * 2;
+      const distance = Math.sqrt(rng()) * forestRadius;
+      const x = forestX + Math.cos(angle) * distance;
+      const z = forestZ + Math.sin(angle) * distance;
+      if (!isForestSafe(x, z)) continue;
+      if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 3.0)) continue;
+      clutterExclusions.push({ x, z });
+      addSettlementTree(x, z, 0.82 + rng() * 0.68);
+      forestTrees++;
+      placedTrees++;
+    }
+  }
+  // Deterministic fallback attempts fill any groves that were clipped by the
+  // village exclusion buffer or by the edge of the generated terrain.
+  for (let attempt = 0; attempt < 500 && placedTrees < forestCount * treesPerForest; attempt++) {
     const angle = rng() * Math.PI * 2;
-    const distance = 24 + rng() * 13;
+    const distance = 48 + rng() * 38;
     const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
-    if (nearVillagePath(x, z)) continue;
-    if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 4.2)) continue;
+    if (!isForestSafe(x, z)) continue;
+    if (clutterExclusions.some(p => Math.hypot(p.x - x, p.z - z) < 3.0)) continue;
     clutterExclusions.push({ x, z });
-    addSettlementTree(x, z, 0.82 + rng() * 0.48);
+    addSettlementTree(x, z, 0.82 + rng() * 0.68);
     placedTrees++;
   }
   let placedBushes = 0;
