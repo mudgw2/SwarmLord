@@ -39,6 +39,11 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     m.name = String(m.name || (i === 0 ? 'Hero 1' : `Soldier ${i}`));
     // The player is supreme commander; the starter NPC defaults to Hero.
     if (!['soldier','hero','commander'].includes(m.rank)) m.rank = i === 0 ? 'hero' : 'soldier';
+    // Migrate the legacy starter record that was incorrectly auto-labelled Commander.
+    if (i === 0 && m.id === 'minion_hero_1' && m.name === 'Swarm Commander' && m.rank === 'commander') {
+      m.name = 'Hero 1';
+      m.rank = 'hero';
+    }
     if (m.rank === 'commander') m.commander_id = null;
     if (m.commander_id && !byId(m.commander_id)) m.commander_id = null;
     m.dismissed = Boolean(m.dismissed);
