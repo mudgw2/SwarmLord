@@ -194,7 +194,8 @@ function resolveGearSpec(slot, itemId, charCfg) {
   // both the live avatar and the equipment preview.
   const isClothHood = slot === 'head' &&
     (lowerId === 'hood_cloth' || objectModelKey === 'hood_cloth');
-  const glbUrl = isClothHood ? '../model_samples/hood.glb' : configuredGlbUrl;
+  // Always respect the model URL saved in the admin catalog; never substitute a sample asset.
+  const glbUrl = configuredGlbUrl;
 
   const normalizedCustom =
     typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
@@ -230,9 +231,6 @@ function resolveGearSpec(slot, itemId, charCfg) {
     ...normalizedObj,
     ...(catalogEntry || {}),
     ...normalizedCustom,
-    // The supplied hood is authored at near-human scale; normalize it to a
-    // wearable head-and-nape height while preserving its original proportions.
-    ...(isClothHood ? { centerBounds: true, targetHeight: 0.42 } : {}),
   };
 }
 
@@ -282,6 +280,8 @@ async function buildGlbGearNode(spec, { castShadow = true, receiveShadow = false
   pivot.position.set(Number(posArr[0]) || 0, Number(posArr[1]) || 0, Number(posArr[2]) || 0);
   pivot.rotation.set(Number(rotArr[0]) || 0, Number(rotArr[1]) || 0, Number(rotArr[2]) || 0);
   pivot.scale.setScalar(finalScale);
+  // Retain the catalog scale as a multiplier after automatic avatar fitting.
+  pivot.userData.gearScaleMultiplier = Number(spec.scale) || 1;
 
   pivot.traverse((child) => {
     if (child.isMesh) {
@@ -334,20 +334,43 @@ function createFallbackSlotMesh(slot, itemId, coatColor, accentColor) {
 }
 
 /**
- * Measure only vertices substantially influenced by the head bone. This avoids
- * fitting headwear to the full-body SkinnedMesh bounding box.
+ * Measure the skinned avatar region belonging to an equipment slot, expressed
+ * in the attachment bone's local space. This makes fitting independent of the
+ * source GLB's authored units and works with different humanoid rig names.
  */
-function measureHeadBoundsLocal(headBone, searchRoot) {
-  if (!headBone || !searchRoot) return null;
+function measureWearableRegion(anchorBone, searchRoot, slot) {
+  if (!anchorBone || !searchRoot) return null;
+
+  const regionCandidates = {
+    head: ['head', 'neck'],
+    torso: [
+      'spine_01', 'spine_1', 'spine1', 'spine_02', 'spine_2', 'spine2',
+      'spine_03', 'spine_3', 'spine3', 'chest', 'clavicle_l', 'clavicle_r',
+      'shoulder_l', 'shoulder_r', 'leftshoulder', 'rightshoulder',
+    ],
+    legs: [
+      'pelvis', 'hips', 'thigh_l', 'thigh_r', 'leftupleg', 'rightupleg',
+      'calf_l', 'calf_r', 'leftleg', 'rightleg',
+    ],
+  }[slot];
+
+  if (!regionCandidates) return null;
+  const regionNames = new Set([anchorBone.name, ...regionCandidates].map((name) => String(name).toLowerCase()));
+
   searchRoot.updateMatrixWorld(true);
-  headBone.updateMatrixWorld(true);
+  anchorBone.updateMatrixWorld(true);
+
   const bounds = new THREE.Box3();
   let samples = 0;
 
   searchRoot.traverse((mesh) => {
     if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
-    const boneIndex = mesh.skeleton.bones.indexOf(headBone);
-    if (boneIndex < 0) return;
+    const regionIndices = new Set();
+    mesh.skeleton.bones.forEach((bone, index) => {
+      if (bone?.name && regionNames.has(bone.name.toLowerCase())) regionIndices.add(index);
+    });
+    if (!regionIndices.size) return;
+
     const indices = mesh.geometry?.getAttribute('skinIndex');
     const weights = mesh.geometry?.getAttribute('skinWeight');
     const positions = mesh.geometry?.getAttribute('position');
@@ -357,7 +380,7 @@ function measureHeadBoundsLocal(headBone, searchRoot) {
     for (let i = 0; i < positions.count; i += 1) {
       let influence = 0;
       for (let lane = 0; lane < 4; lane += 1) {
-        if (indices.getComponent(i, lane) === boneIndex) {
+        if (regionIndices.has(indices.getComponent(i, lane))) {
           influence += weights.getComponent(i, lane);
         }
       }
@@ -366,7 +389,7 @@ function measureHeadBoundsLocal(headBone, searchRoot) {
       vertex.fromBufferAttribute(positions, i);
       mesh.applyBoneTransform(i, vertex);
       mesh.localToWorld(vertex);
-      headBone.worldToLocal(vertex);
+      anchorBone.worldToLocal(vertex);
       bounds.expandByPoint(vertex);
       samples += 1;
     }
@@ -381,38 +404,52 @@ function measureHeadBoundsLocal(headBone, searchRoot) {
   return { size, center };
 }
 
-function fitHeadwearToHead(node, headBone, searchRoot) {
-  const measured = measureHeadBoundsLocal(headBone, searchRoot);
-  const shell = node.getObjectByName('hood_fabric_crown');
-  if (!measured || !shell?.geometry) {
-    console.warn('[avatarGear] Could not measure head/hood geometry; leaving authored hood fit.');
-    return;
+/**
+ * Automatically fit a wearable GLB to the matching skinned body region.
+ * The authored rotation and position offsets are retained, while scale is
+ * normalized from the actual avatar geometry. Weapons are intentionally not
+ * passed here because their scale and grip point are authored independently.
+ */
+function fitWearableToRig(node, slot, anchorBone, searchRoot) {
+  const measured = measureWearableRegion(anchorBone, searchRoot, slot);
+  if (!measured) {
+    console.warn(`[avatarGear] Could not measure the avatar's ${slot} region; keeping the equipment's authored scale.`);
+    return false;
   }
 
-  // Fit from the shell's actual transformed geometry bounds. This includes its
-  // authored mesh scale and offset; fitting against the sphere's theoretical
-  // radius alone ignored both and repeatedly placed the hood too low.
-  shell.geometry.computeBoundingBox();
-  shell.updateMatrix();
-  const shellBounds = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrix);
-  const shellSize = new THREE.Vector3();
-  const shellCenter = new THREE.Vector3();
-  shellBounds.getSize(shellSize);
-  shellBounds.getCenter(shellCenter);
-  if (shellSize.x < 0.01 || shellSize.y < 0.01 || shellSize.z < 0.01) return;
+  const authoredOffset = node.position.clone();
+  node.position.set(0, 0, 0);
+  node.updateMatrixWorld(true);
 
-  const clearance = 1.035;
-  node.scale.set(
-    (measured.size.x * clearance) / shellSize.x,
-    (measured.size.y * clearance) / shellSize.y,
-    (measured.size.z * clearance) / shellSize.z
-  );
+  const modelBounds = new THREE.Box3().setFromObject(node);
+  if (modelBounds.isEmpty()) return false;
+
+  const modelSize = new THREE.Vector3();
+  const modelCenter = new THREE.Vector3();
+  modelBounds.getSize(modelSize);
+  modelBounds.getCenter(modelCenter);
+  if (modelSize.x < 0.0001 || modelSize.y < 0.0001 || modelSize.z < 0.0001) return false;
+
+  // Small positive clearance prevents visible clipping without the large,
+  // slot-specific multipliers that previously made some GLBs oversized.
+  const clearance = slot === 'head' ? 1.06 : (slot === 'torso' ? 1.045 : 1.035);
+  const authoredMultiplier = Number(node.userData.gearScaleMultiplier) || 1;
+  const fit = new THREE.Vector3(
+    (measured.size.x * clearance) / modelSize.x,
+    (measured.size.y * clearance) / modelSize.y,
+    (measured.size.z * clearance) / modelSize.z
+  ).multiplyScalar(authoredMultiplier);
+
+  node.scale.multiply(fit);
   node.position.set(
-    measured.center.x - shellCenter.x * node.scale.x,
-    measured.center.y - shellCenter.y * node.scale.y + measured.size.y * 0.025,
-    measured.center.z - shellCenter.z * node.scale.z
+    measured.center.x - modelCenter.x * fit.x + authoredOffset.x,
+    measured.center.y - modelCenter.y * fit.y + authoredOffset.y,
+    measured.center.z - modelCenter.z * fit.z + authoredOffset.z
   );
+  node.updateMatrixWorld(true);
+  return true;
 }
+
 /**
  * Add a small body-clearance allowance to every equipped wearable model.
  * Gear remains parented to its animation bone, so the allowance follows the rig.
@@ -481,9 +518,10 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
     const node = await buildGlbGearNode(legSpec, { castShadow: true, receiveShadow: false });
     if (tokenRef.cancelled || !node) return;
     node.name = 'swarmlord_gear_legs';
-    applyWearableClearance(node, 'legs');
     const pelvis = rigBones.pelvis || rigBones.hips ||
-      findRigBone(boneSearchRoot, ['pelvis', 'hips', 'mixamorigHips', 'root']);
+      findRigBone(boneSearchRoot, ['pelvis', 'hips', 'mixamorigHips']);
+    const fitted = pelvis ? fitWearableToRig(node, 'legs', pelvis, boneSearchRoot) : false;
+    if (!fitted) applyWearableClearance(node, 'legs');
     (pelvis || boneSearchRoot).add(node);
     return;
   }
@@ -583,13 +621,15 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (tokenRef.cancelled) return false;
     if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
     if (!node) continue;
-    if (target.slot === 'head' && !spec.glbUrl && target.bone) {
-      fitHeadwearToHead(node, target.bone, boneSearchRoot);
-    }
-    // Procedural headwear has already been fitted to the measured head-bone
-    // bounds. Applying the generic 22% head clearance again balloons the hood.
-    if (target.slot !== 'weapon' && !(target.slot === 'head' && !spec.glbUrl && target.bone)) {
-      applyWearableClearance(node, target.slot);
+    if (target.slot !== 'weapon') {
+      const fitted = target.bone && spec.glbUrl
+        ? fitWearableToRig(node, target.slot, target.bone, boneSearchRoot)
+        : false;
+      if (!fitted && target.slot === 'head' && !spec.glbUrl && target.bone) {
+        fitHeadwearToHead(node, target.bone, boneSearchRoot);
+      } else if (!fitted && !(target.slot === 'head' && !spec.glbUrl && target.bone)) {
+        applyWearableClearance(node, target.slot);
+      }
     }
     node.name = `swarmlord_gear_${target.slot}`;
     if (target.slot === 'weapon' && target.bone) {
