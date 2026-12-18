@@ -1204,17 +1204,15 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // the regular minion's in-world scale.
     if (spec.kind === 'chicken') group.scale.setScalar(0.62);
 
-    let x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
-    // Keep livestock outside all building collision rings at spawn.
-    for (let attempt = 0; attempt < 24; attempt++) {
+    let x = 30, z = 30;
+    // Keep livestock outside every building collision ring at spawn.
+    for (let attempt = 0; attempt < 64; attempt++) {
+      const candidateX = (rng() - 0.5) * 54;
+      const candidateZ = (rng() - 0.5) * 54;
       const blocked = buildings.some(building =>
-        Math.hypot(x - building.x, z - building.z) < building.radius * 1.025 + 0.85
+        Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 0.85
       );
-      if (!blocked) break;
-      const angle = rng() * Math.PI * 2;
-      const distance = 19 + rng() * 5;
-      x = Math.cos(angle) * distance;
-      z = Math.sin(angle) * distance;
+      if (!blocked) { x = candidateX; z = candidateZ; break; }
     }
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
