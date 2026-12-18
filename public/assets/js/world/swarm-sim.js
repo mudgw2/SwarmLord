@@ -546,9 +546,10 @@ export function createSwarmSimulation({
 
   async function rebuildMinionsToCount(targetCount) {
     const token = ++buildToken;
+    const requestedCount = Number(targetCount);
     const clamped = Math.max(
-      1,
-      Math.min(MAX_TEST_MINIONS, Math.floor(Number(targetCount) || 1))
+      0,
+      Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
 
     while (minions.length > clamped) {
@@ -596,9 +597,11 @@ export function createSwarmSimulation({
     }
   }
 
+  // Only explicitly saved roster entries are minions. Swarm capacity is
+  // a limit, not a spawn count; NPCs must never be auto-enlisted.
   const startMinionCount = Math.max(
-    1,
-    Number(initialMinionCount ?? characterConfig?.starting_minions ?? 1) || 1
+    0,
+    Math.min(MAX_TEST_MINIONS, Math.floor(Number(initialMinionCount ?? savedMinionRoster.length) || 0))
   );
   activeMinionCount = startMinionCount;
   if (typeof onMinionCountChange === 'function') {
