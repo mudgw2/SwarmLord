@@ -417,7 +417,8 @@ export function createSwarmSimulation({
 
   function createMinionRecord(index) {
     const spec = resolveSwarmSpec(index);
-    const isHero = index === 0;
+    const saved = savedMinionRoster[index] || null;
+    const isHero = index === 0 || saved?.rank === 'hero' || saved?.rank === 'commander';
     const isFlying = isFlyingMinionSpec(spec);
     const seedVal = index * 13.7 + 3.14;
     const flightLift = getFlightAltitudeOffset(spec, seedVal);
@@ -425,9 +426,10 @@ export function createSwarmSimulation({
     const bobFreq = 3.2 + (Math.sin(seedVal * 9.71) * 0.5 + 0.5) * 2.6;
     const bobAmp = 0.08 + (Math.sin(seedVal * 15.37) * 0.5 + 0.5) * 0.14;
 
-    const squadIndex = isHero ? -1 : Math.floor((index - 1) / SQUAD_SIZE);
-    const squadSlot = isHero ? -1 : (index - 1) % SQUAD_SIZE;
-    const squad = isHero ? null : ensureSquad(squadIndex);
+    // Hierarchy relationships now determine formation anchors; no fixed-size squads are created.
+    const squadIndex = -1;
+    const squadSlot = -1;
+    const squad = null;
 
     const ang = index * 2.39996;
     const slotOffset = isHero ? { x: 0, z: 0 } : SQUAD_FOUR_OFFSETS[squadSlot];
@@ -488,7 +490,7 @@ export function createSwarmSimulation({
 
   async function hydrateMinionRecord(rec, index, token) {
     if (!rec || !rec.holder) return;
-    const isHero = index === 0;
+    const isHero = rec.rank === 'hero' || rec.rank === 'commander';
     const scaleMult = isHero ? 1.5 : 1.0;
 
     if (rec.glbAvatar && typeof rec.glbAvatar.dispose === 'function') {
@@ -509,7 +511,7 @@ export function createSwarmSimulation({
       return;
     }
 
-    if (isHero && minionGlbUrl && rec.spec.source_mode !== 'procedural') {
+    if (isHero && minionGlbUrl) {
       try {
         const inst = await createAvatarInstance({
           glbUrl: minionGlbUrl,
@@ -857,110 +859,75 @@ export function createSwarmSimulation({
     if (count === 0) return;
 
     const target = rallyAndCamera.getTargetPosition();
-    const explicitRally = rallyAndCamera.hasExplicitRally();
-    const flapStride = count > 3500 ? 3 : count > 1500 ? 2 : 1;
-
-    stepSquadAnchors(safeDt, stepCounter, target, explicitRally);
+    const followersByLeader = new Map();
+    const followerOrder = new Map();
+    const minionById = new Map();
+    for (const m of minions) minionById.set(m.id, m);
+    for (const m of minions) {
+      if (m.dismissed) continue;
+      const key = m.commander_id && minionById.has(m.commander_id) && !minionById.get(m.commander_id).dismissed
+        ? m.commander_id : '__player__';
+      if (!followersByLeader.has(key)) followersByLeader.set(key, []);
+      const group = followersByLeader.get(key);
+      followerOrder.set(m.id, group.length);
+      group.push(m);
+    }
 
     for (let i = 0; i < count; i += 1) {
       const m = minions[i];
       if (m.dismissed) { if (m.holder) m.holder.visible = false; continue; }
       if (m.holder) m.holder.visible = true;
-      const isHero = i === 0;
 
-      if (isHero) {
-        const ang = 0.4;
-        const slotRad = explicitRally ? 0.9 : 1.65;
-        const goalX = target.x + Math.cos(ang) * slotRad;
-        const goalZ = target.z + Math.sin(ang) * slotRad;
-        const dx = goalX - m.pos.x;
-        const dz = goalZ - m.pos.z;
-        const dist = Math.hypot(dx, dz);
-
-        if (dist > 0.15) {
-          const stepSpeed = Math.min(m.speed * 1.15, dist * 4.5);
-          m.vel.x = (dx / dist) * stepSpeed;
-          m.vel.z = (dz / dist) * stepSpeed;
-          const next = resolveMinionMove(m.pos.x, m.pos.z,
-            m.pos.x + m.vel.x * safeDt, m.pos.z + m.vel.z * safeDt, 0.26);
-          m.pos.x = next.x;
-          m.pos.z = next.z;
-          if (next.blocked) { m.vel.x = 0; m.vel.z = 0; }
-          m.yaw = Math.atan2(m.vel.x, m.vel.z);
-        } else {
-          m.vel.x *= 0.8;
-          m.vel.z *= 0.8;
-        }
-        m.groundY = terrain.getGroundHeight(m.pos.x, m.pos.z);
-        m.pos.y = computeMinionAltitude(m, m.groundY, elapsedTimeSec);
-
-        if (m.holder) {
-          m.holder.position.copy(m.pos);
-          m.holder.rotation.y = m.yaw;
-        }
-        if (m.morphRoot && m.isFlying) {
-          applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, Math.hypot(m.vel.x, m.vel.z), {
-            flapStride: 1,
-            stepTick: stepCounter + i,
-          });
-        }
-        if (m.glbAvatar) {
-          m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
-          if (typeof m.glbAvatar.update === 'function') {
-            m.glbAvatar.update(safeDt, {
-              speed: Math.hypot(m.vel.x, m.vel.z),
-              isGrounded: !m.isFlying,
-            });
-          }
-        }
-        continue;
-      }
-
-      const sq = squads[m.squadIndex];
-      if (!sq) continue;
-
-      const slot = SQUAD_FOUR_OFFSETS[m.squadSlot] || SQUAD_FOUR_OFFSETS[0];
-      const cosY = Math.cos(sq.yaw);
-      const sinY = Math.sin(sq.yaw);
-      const localX = slot.x * cosY + slot.z * sinY;
-      const localZ = -slot.x * sinY + slot.z * cosY;
-
-      const goalX = sq.pos.x + localX;
-      const goalZ = sq.pos.z + localZ;
-
+      const leader = m.commander_id ? minionById.get(m.commander_id) : null;
+      const followsLeader = Boolean(leader && !leader.dismissed);
+      const anchorX = followsLeader ? leader.pos.x : target.x;
+      const anchorZ = followsLeader ? leader.pos.z : target.z;
+      const groupKey = followsLeader ? leader.id : '__player__';
+      const formationIndex = followerOrder.get(m.id) || 0;
+      const angle = formationIndex * 2.39996;
+      const radiusBase = m.rank === 'commander' ? 2.7 : m.rank === 'hero' ? 1.85 : 1.15;
+      const radiusStep = m.rank === 'commander' ? 0.72 : m.rank === 'hero' ? 0.56 : 0.42;
+      const ringRadius = radiusBase + Math.sqrt(formationIndex) * radiusStep;
+      const goalX = anchorX + Math.cos(angle) * ringRadius;
+      const goalZ = anchorZ + Math.sin(angle) * ringRadius;
       const dx = goalX - m.pos.x;
       const dz = goalZ - m.pos.z;
-      const distSq = dx * dx + dz * dz;
+      const dist = Math.hypot(dx, dz);
 
-      if (distSq > 0.01) {
-        const blend = Math.min(1, safeDt * 11);
+      if (dist > 0.12) {
+        const stepSpeed = Math.min(m.speed * 1.12, dist * 4.5);
+        m.vel.x = (dx / dist) * stepSpeed;
+        m.vel.z = (dz / dist) * stepSpeed;
         const next = resolveMinionMove(m.pos.x, m.pos.z,
-          m.pos.x + dx * blend, m.pos.z + dz * blend, 0.24);
+          m.pos.x + m.vel.x * safeDt, m.pos.z + m.vel.z * safeDt, m.rank === 'soldier' ? 0.22 : 0.28);
         m.pos.x = next.x;
         m.pos.z = next.z;
+        if (next.blocked) { m.vel.x = 0; m.vel.z = 0; }
+        m.yaw = Math.atan2(m.vel.x, m.vel.z);
+      } else {
+        m.vel.x *= 0.8;
+        m.vel.z *= 0.8;
       }
 
-      const movedSq =
-        (m.pos.x - m.lastGroundX) * (m.pos.x - m.lastGroundX) +
-        (m.pos.z - m.lastGroundZ) * (m.pos.z - m.lastGroundZ);
+      const movedSq = (m.pos.x - m.lastGroundX) ** 2 + (m.pos.z - m.lastGroundZ) ** 2;
       if (movedSq > (count > 1200 ? 0.25 : 0.08) || (i + stepCounter) % 16 === 0) {
         m.groundY = terrain.getGroundHeight(m.pos.x, m.pos.z);
         m.lastGroundX = m.pos.x;
         m.lastGroundZ = m.pos.z;
       }
-
-      m.pos.y = m.isFlying
-        ? computeMinionAltitude(m, m.groundY, elapsedTimeSec)
-        : m.groundY;
-      m.yaw = sq.yaw;
-
+      m.pos.y = computeMinionAltitude(m, m.groundY, elapsedTimeSec);
       if (m.holder) {
         m.holder.position.copy(m.pos);
         m.holder.rotation.y = m.yaw;
       }
+      const moveSpeed = Math.hypot(m.vel.x, m.vel.z);
+      if (m.glbAvatar) {
+        m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
+        m.glbAvatar.update?.(safeDt, { speed: moveSpeed, isGrounded: !m.isFlying });
+      }
       if (m.morphRoot && m.isFlying) {
-        applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, Math.hypot(sq.vel.x, sq.vel.z), {
-          flapStride,
+        applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, moveSpeed, {
+          flapStride: count > 3500 ? 3 : count > 1500 ? 2 : 1,
           stepTick: stepCounter + i,
         });
       }
@@ -996,6 +963,15 @@ export function createSwarmSimulation({
     squads,
     getActiveMinionCount: () => activeMinionCount,
     selectMinion,
+    async refreshMinionModel(id) {
+      const index = minions.findIndex((m) => m.id === String(id));
+      if (index < 0) return false;
+      const rec = minions[index];
+      rec.scaleFactor = rec.rank === 'hero' || rec.rank === 'commander' ? 1.5 : 1.0;
+      await hydrateMinionRecord(rec, index, buildToken);
+      if (selectedMinionId === rec.id) selectMinion(rec.id);
+      return true;
+    },
     setMinionTypeDisengaged(typeKey, disengaged = true) {
       const normalized = String(typeKey || '').toLowerCase().trim();
       if (!normalized) return;
