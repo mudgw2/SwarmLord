@@ -160,12 +160,20 @@ export function createTrainingDummy(scene, terrain, x, z) {
       ? 180 * distanceFactor * stanceFactor * movementFactor * facingFactor
       : 0;
     const safeDt = Math.max(0, Math.min(0.5, Number(dt) || 0));
-    const response = desiredExposure > exposureDegrees ? 1 - Math.exp(-safeDt * 2.4) : 1 - Math.exp(-safeDt * 4.8);
-    exposureDegrees += (desiredExposure - exposureDegrees) * response;
+    // Exposure builds the longer a target can continuously see the player.
+    // A clear view accumulates toward 180 degrees; cover/out-of-range breaks
+    // visibility and lets exposure fall away more quickly.
+    if (hasLineOfSight) {
+      const accumulationRate = 42 * distanceFactor * stanceFactor * movementFactor * facingFactor;
+      exposureDegrees = Math.min(180, exposureDegrees + accumulationRate * safeDt);
+    } else {
+      exposureDegrees = Math.max(0, exposureDegrees - 72 * safeDt);
+    }
     if (Math.abs(exposureDegrees - lastEyeDegrees) >= 2 || lastEyeDegrees < 0) {
       drawExposureEye(exposureDegrees);
     }
-    eyeSprite.visible = distance < 34;
+    // A fully closed eye is hidden entirely, rather than rendered as a line.
+    eyeSprite.visible = distance < 34 && exposureDegrees > 1.5;
     return { degrees: exposureDegrees, visible: hasLineOfSight, distance };
   }
 
