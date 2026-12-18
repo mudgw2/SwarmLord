@@ -223,7 +223,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       tread.name = isHall ? `town-hall-entry-tread-${step + 1}` : `hut-entry-tread-${step + 1}`;
       tread.rotation.y = doorAngle;
       tread.receiveShadow = true;
-      if (step > 0) {
+      {
         const riserDistance = stairOuterDistance - step * stairDepth;
         const riserX = x + Math.sin(doorAngle) * riserDistance;
         const riserZ = z + Math.cos(doorAngle) * riserDistance;
@@ -267,7 +267,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       z + dz * (radius - 0.02) - Math.sin(doorAngle) * 0.76);
     jambRight.rotation.y = doorAngle;
     const threshold = addMesh(new THREE.BoxGeometry(1.5, 0.12, 0.38), materials.wood,
-      x + dx * (radius - 0.08), interiorFloorY + 0.06, z + dz * (radius - 0.08));
+      x + dx * (radius - 0.08), interiorFloorY - 0.042, z + dz * (radius - 0.08));
     threshold.rotation.y = doorAngle;
     // Hinge the door at its left edge (as viewed from outside), not its center.
     const doorPivot = new THREE.Group();
