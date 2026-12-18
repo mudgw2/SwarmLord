@@ -700,10 +700,11 @@ export function createSwarmSimulation({
     // The count controls are an explicit development-only spawn tool.
     // Acquired minions remain the persistent roster; any additional records
     // created here are temporary test minions and are never saved to the roster.
-    // Test controls may add temporary minions, but may not remove acquired
-    // roster entries from the live session or accidentally save a truncated roster.
+    // The development Set control changes the live test population in either
+    // direction. The saved roster remains untouched in characterConfig and is
+    // restored on the next world load; reducing this live count is not a roster deletion.
     const clamped = Math.max(
-      savedMinionRoster.length,
+      0,
       Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
 
