@@ -70,50 +70,60 @@ function createSheep() {
   const root = new THREE.Group();
   const legs = [];
 
-  // Procedural low-poly sheep: one woolly body, one head, and exactly
-  // four independently animated legs. No imported mesh or hidden rig.
-  const body = addFaceted(root, materials.wool, [-.08, 1.02, 0], [.82, .57, .49]);
+  // Match the supplied sheep.glb's proportions and +Z-facing silhouette:
+  // compact, broad fleece body; raised dark face; short ears; four short legs.
+  // The source mesh's fifth limb is intentionally not represented.
+  const body = addFaceted(root, materials.wool, [0, 1.02, -0.08], [.49, .49, .67]);
 
-  // Overlapping faceted wool locks build a rounded fleece silhouette.
-  // These stay attached to the torso and are deliberately not leg-shaped.
+  // Low-poly fleece follows the oval body instead of forming a row of
+  // oversized beads. The side locks keep the rounded, shaggy GLB silhouette.
   const fleece = [
-    [-.66,1.18,0,.28,.30,.36],[-.39,1.39,0,.31,.27,.39],
-    [-.04,1.43,0,.33,.27,.40],[.30,1.37,0,.31,.28,.39],
-    [.55,1.18,0,.27,.29,.35],
-    [-.45,1.00,.39,.30,.31,.16],[-.08,1.04,.43,.34,.32,.16],
-    [.28,1.02,.39,.30,.30,.16],
-    [-.45,1.00,-.39,.30,.31,.16],[-.08,1.04,-.43,.34,.32,.16],
-    [.28,1.02,-.39,.30,.30,.16],
-    [-.48,.83,0,.28,.23,.36],[.00,.80,0,.31,.22,.38],
-    [.36,.84,0,.25,.22,.34]
+    [-.34,1.27,-.48,.20,.22,.23],[0,1.39,-.48,.22,.20,.24],[.34,1.27,-.48,.20,.22,.23],
+    [-.42,1.17,-.12,.18,.25,.25],[.42,1.17,-.12,.18,.25,.25],
+    [-.40,1.15,.25,.18,.23,.23],[.40,1.15,.25,.18,.23,.23],
+    [-.27,1.38,.02,.22,.20,.28],[.08,1.43,.02,.23,.19,.29],[.34,1.34,.04,.20,.20,.25],
+    [-.28,.91,-.43,.19,.20,.23],[.08,.91,-.47,.22,.19,.24],[.34,.93,-.38,.18,.20,.22],
+    [-.34,.91,.02,.18,.21,.25],[.35,.92,.02,.18,.21,.25],
+    [-.22,1.02,.40,.19,.20,.20],[.18,1.04,.39,.20,.20,.20]
   ];
   for (const [x,y,z,sx,sy,sz] of fleece) {
     addFaceted(root, materials.woolLight, [x,y,z], [sx,sy,sz]);
   }
 
+  // The face sits forward of the fleece and points along +Z, matching
+  // the supplied model's long, upright dark head rather than a side-facing head.
   const head = new THREE.Group();
-  head.position.set(.57, 1.22, 0);
+  head.position.set(0, 1.18, .48);
   root.add(head);
-  addFaceted(head, materials.sheepFace, [.13,-.01,0], [.34,.37,.27]);
-  addFaceted(head, materials.sheepFace, [.34,-.17,0], [.25,.19,.22]);
-  addFaceted(head, materials.sheepFace, [.47,-.18,0], [.12,.11,.16], eyeGeo);
+  addFaceted(head, materials.sheepFace, [0,.03,.13], [.235,.31,.29]);
+  addFaceted(head, materials.sheepFace, [0,-.17,.34], [.17,.16,.17], eyeGeo);
+  addFaceted(head, materials.sheepFace, [0,-.04,.45], [.115,.095,.09], eyeGeo);
 
-  // Soft ears extend sideways/back from the skull.
   for (const side of [-1,1]) {
-    addSegment(head, materials.sheepEar, [.00,.08,side*.16], [-.24,.02,side*.34], .075,.045,5);
-    addFaceted(head, materials.sheepEar, [-.23,.02,side*.34], [.10,.055,.065]);
-    addFaceted(head, materials.eye, [.24,.07,side*.235], [.035,.045,.025], eyeGeo);
+    addSegment(head, materials.sheepEar, [side*.15,.18,.02], [side*.38,.25,-.08], .075,.045,5);
+    addFaceted(head, materials.sheepEar, [side*.38,.25,-.08], [.10,.055,.13]);
+    addFaceted(head, materials.eye, [side*.205,.09,.29], [.027,.038,.025], eyeGeo);
   }
 
-  // Small wool cap and a short tail finish the recognizable sheep profile.
-  addFaceted(head, materials.woolLight, [-.02,.30,0], [.25,.15,.24]);
-  addSegment(root, materials.wool, [-.82,1.12,0], [-1.00,.98,0], .095,.055,5);
-  addFaceted(root, materials.woolLight, [-1.01,.96,0], [.09,.10,.09]);
+  // Wool cap blends the skull into the fleece; tail sits at the rear.
+  addFaceted(head, materials.woolLight, [0,.29,-.08], [.22,.15,.23]);
+  addSegment(root, materials.wool, [0,1.04,-.69], [0,1.00,-.91], .085,.05,5);
+  addFaceted(root, materials.woolLight, [0,.98,-.92], [.085,.09,.09]);
 
-  // Two longitudinal positions x two sides = four legs, no extras.
-  addLegs(root, 'sheep', [-.48,.47], [-.29,.29], materials.sheepFace, materials.hoof, legs);
+  // Four legs only: two front and two rear, spaced across the body width.
+  // Their positions follow the original mesh footprint without its extra limb.
+  for (const x of [-.27,.27]) {
+    for (const z of [-.49,.39]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x,.66,z);
+      root.add(pivot);
+      addSegment(pivot, materials.sheepFace, [0,0,0], [0,-.62,0], .075,.052,5);
+      addFaceted(pivot, materials.hoof, [0,-.59,.025], [.085,.075,.095], eyeGeo);
+      legs.push(pivot);
+    }
+  }
 
-  const model = {
+  return {
     root,
     legPivots: legs,
     wingPivots: [],
@@ -122,15 +132,14 @@ function createSheep() {
     ready: true,
     readyPromise: Promise.resolve(),
     updateAnimation(phase, moving) {
-      const gait = moving ? .34 : .025;
+      const gait = moving ? .30 : .018;
       for (let i = 0; i < legs.length; i++) {
         const pairPhase = (i === 0 || i === 3) ? 0 : Math.PI;
-        legs[i].rotation.z = Math.sin(phase * 2.8 + pairPhase) * gait;
+        legs[i].rotation.x = Math.sin(phase * 2.8 + pairPhase) * gait;
       }
-      head.rotation.z = Math.sin(phase * (moving ? 2.2 : .8)) * (moving ? .035 : .012);
+      head.rotation.x = Math.sin(phase * (moving ? 2.0 : .7)) * (moving ? .025 : .009);
     }
   };
-  return model;
 }
 
 function createCow() {
