@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
-import { createVillage } from './world/village.js?v=20261218-npc-wall-collision-1';
+import { createVillage } from './world/village.js?v=20261218-npc-identity-separation-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-ground-revision-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-minion-visible-count-fix-2';
 import { createHudAndMap } from './world/hud-map.js';
@@ -105,6 +105,43 @@ if (cfg) {
   });
 
   const village = createVillage({ scene: worldStage.scene, terrain, glbUrl: './assets/models/core-humanoid.glb' });
+
+  // Development diagnostic: show stable actor identity when the cursor is over an NPC/animal.
+  const actorHoverTip = document.createElement('div');
+  actorHoverTip.className = 'swarm-actor-hover-tip';
+  Object.assign(actorHoverTip.style, { position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: '120',
+    padding: '6px 9px', borderRadius: '5px', background: 'rgba(8,12,18,.92)', color: '#e5edf5',
+    font: '12px/1.35 monospace', whiteSpace: 'nowrap', boxShadow: '0 3px 12px rgba(0,0,0,.45)',
+    transform: 'translate(12px,12px)' });
+  stage.appendChild(actorHoverTip);
+  const actorHoverRay = new THREE.Raycaster();
+  const actorHoverNdc = new THREE.Vector2();
+  function updateActorHover(event) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    actorHoverNdc.set(((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    actorHoverRay.setFromCamera(actorHoverNdc, worldStage.camera);
+    const hits = actorHoverRay.intersectObjects(village.pickTargets, true);
+    let data = null;
+    for (const hit of hits) {
+      let node = hit.object;
+      while (node && node !== village.root) {
+        if (node.userData?.worldEntityId) { data = node.userData; break; }
+        node = node.parent;
+      }
+      if (data) break;
+    }
+    if (!data) { actorHoverTip.style.display = 'none'; canvas.style.cursor = ''; return; }
+    actorHoverTip.textContent = `${data.worldEntityId} · ${data.worldEntityLabel || data.worldEntityType}`;
+    const stageRect = stage.getBoundingClientRect();
+    actorHoverTip.style.left = `${event.clientX - stageRect.left}px`;
+    actorHoverTip.style.top = `${event.clientY - stageRect.top}px`;
+    actorHoverTip.style.display = 'block';
+    canvas.style.cursor = 'help';
+  }
+  canvas.addEventListener('pointermove', updateActorHover);
+  canvas.addEventListener('pointerleave', () => { actorHoverTip.style.display = 'none'; canvas.style.cursor = ''; });
   // Chunks (including their trees, rocks and bushes) load before the village.
   // Now that building/path/farm footprints are registered, purge overlaps.
   worldStage.pruneNaturalObjects();
