@@ -226,6 +226,39 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       font-weight: 400;
     }
 
+    .world-pause-menu {
+      position: absolute; z-index: 60; left: 50%; top: 50%;
+      width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px);
+      display: none; flex-direction: column; overflow: hidden;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(160deg, rgba(16, 27, 47, .98), rgba(5, 9, 18, .98));
+      border: 1px solid rgba(148, 163, 184, .5);
+      box-shadow: 0 24px 80px rgba(0,0,0,.7);
+    }
+    .world-pause-menu.is-open { display: flex; }
+    .world-pause-header { position: relative; padding: 18px 22px 14px; border-bottom: 1px solid rgba(148,163,184,.2); }
+    .world-pause-version { position: absolute; top: 8px; right: 10px; color: #94a3b8; font-size: 9px; letter-spacing: .04em; }
+    .world-pause-title { color: #f8fafc; font-size: 22px; font-weight: 800; letter-spacing: .12em; }
+    .world-pause-subtitle { color: #94a3b8; font-size: 11px; }
+    .world-pause-body { padding: 16px 22px 20px; overflow-y: auto; }
+    .world-pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .world-pause-actions button, .world-pause-actions a {
+      min-height: 44px; display: flex; align-items: center; justify-content: flex-start;
+      text-align: left; padding: 10px 13px; color: #e2e8f0;
+      background: rgba(51,65,85,.48); border: 1px solid rgba(148,163,184,.2);
+      text-decoration: none; font-size: 13px; font-weight: 600;
+    }
+    .world-pause-actions button:hover, .world-pause-actions a:hover {
+      background: rgba(30,64,100,.8); border-color: rgba(96,165,250,.65); color: #fff;
+    }
+    .world-pause-actions .exit-action { color: #fca5a5; }
+    .world-pause-section { display: none; margin-top: 15px; padding: 13px; background: rgba(15,23,42,.75); border: 1px solid rgba(148,163,184,.2); }
+    .world-pause-section.is-active { display: block; }
+    .world-pause-section label { display: block; margin: 9px 0 4px; color: #cbd5e1; font-size: 12px; }
+    .world-pause-section input, .world-pause-section select { width: 100%; }
+    .world-pause-section .form-text { color: #94a3b8; font-size: 10px; }
+    .world-pause-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+    @media (max-width: 480px) { .world-pause-actions { grid-template-columns: 1fr; } }
     .world-overlay-hud .card,
     .world-overlay-hud .card-header,
     .world-overlay-hud .card-body,
@@ -296,6 +329,54 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
     <canvas id="world-canvas"></canvas>
 
     <div class="world-fps-badge" id="hud-fps">FPS: --</div>
+
+    <section class="world-pause-menu" id="world-pause-menu" aria-label="Game menu" aria-hidden="true">
+      <header class="world-pause-header">
+        <span class="world-pause-version" id="world-game-version">DEV BUILD · 2026.12.17</span>
+        <div class="world-pause-title">SWARMLORD</div>
+        <div class="world-pause-subtitle">Game Menu <span class="ms-1">· ESC to resume</span></div>
+      </header>
+      <div class="world-pause-body">
+        <nav class="world-pause-actions" aria-label="Game options">
+          <button type="button" data-menu-section="keybindings">⌨ &nbsp; Keybindings</button>
+          <button type="button" data-menu-section="audio">♫ &nbsp; Audio</button>
+          <button type="button" data-menu-section="graphics">▧ &nbsp; Graphics</button>
+          <button type="button" data-menu-section="world">◎ &nbsp; World Settings</button>
+          <a href="roster.php">♙ &nbsp; Switch Character</a>
+          <a class="exit-action" href="logout.php">↪ &nbsp; Exit Game</a>
+        </nav>
+        <section class="world-pause-section" data-menu-panel="keybindings">
+          <h6 class="text-info">Keybindings</h6>
+          <div class="small text-light">WASD / Arrows — Move<br>Right Mouse — Orbit camera<br>Mouse 1 / F — Attack<br>Shift + Left Click — Rally swarm<br>Ctrl — Toggle crouch / stealth<br>Space — Jump<br>I — Inventory &amp; Gear<br>M — World Map<br>Esc — Game Menu</div>
+        </section>
+        <section class="world-pause-section" data-menu-panel="audio">
+          <h6 class="text-info">Audio</h6>
+          <label for="world-audio-volume">Master Volume <output id="world-audio-volume-value">100%</output></label>
+          <input id="world-audio-volume" type="range" min="0" max="100" value="100">
+          <div class="form-text">Volume preference is saved locally. Audio playback will use this setting as game audio is added.</div>
+        </section>
+        <section class="world-pause-section" data-menu-panel="graphics">
+          <h6 class="text-info">Graphics</h6>
+          <label for="world-graphics-quality">Quality Preset</label>
+          <select id="world-graphics-quality" class="form-select form-select-sm bg-dark text-light">
+            <option value="high">High</option><option value="balanced">Balanced</option><option value="performance">Performance</option>
+          </select>
+          <div class="form-text">Adjusts renderer pixel ratio and shadow quality.</div>
+        </section>
+        <section class="world-pause-section" data-menu-panel="world">
+          <h6 class="text-info">World Settings</h6>
+          <label for="world-setting-time">Time of Day</label>
+          <input id="world-setting-time" class="form-control form-control-sm bg-dark text-light" type="time" value="12:00">
+          <label for="world-setting-day-length">Full Day Length (real minutes)</label>
+          <input id="world-setting-day-length" class="form-control form-control-sm bg-dark text-light" type="number" min="2" max="240" value="24">
+          <button type="button" class="btn btn-sm btn-info mt-3" id="world-setting-apply">Apply World Settings</button>
+        </section>
+        <div class="world-pause-footer">
+          <span class="small text-secondary">ESC · Resume Game</span>
+          <button type="button" class="btn btn-sm btn-outline-light" id="world-menu-resume">Resume</button>
+        </div>
+      </div>
+    </section>
 
     <section class="world-map-window" id="world-map-window" aria-label="World map" aria-hidden="true">
       <header class="world-map-titlebar" id="world-map-titlebar">
