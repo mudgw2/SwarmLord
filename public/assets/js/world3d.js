@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
+import { createVillage } from './world/village.js';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
 import { createSwarmSimulation } from './world/swarm-sim.js';
 import { createHudAndMap } from './world/hud-map.js';
@@ -101,6 +102,8 @@ if (cfg) {
     worldSeed: terrain.seed,
     initialDist: Math.hypot(startX, startZ),
   });
+
+  const village = createVillage({ scene: worldStage.scene, terrain, glbUrl: './assets/models/core-humanoid.glb' });
 
   const minionCatalog = Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [];
 
@@ -289,7 +292,10 @@ if (cfg) {
       lastChunkZ = chunkZ;
     }
     const t2 = performance.now();
-    if (!gameMenuOpen) worldStage.updateDayNight(dt);
+    if (!gameMenuOpen) {
+      worldStage.updateDayNight(dt);
+      village.update(dt, worldStage.getWorldTime().hours);
+    }
     worldStage.updateSunTarget(swarm.playerGroup.position);
     worldTimeHudAccumulator += dt;
     if (worldTimeHud && worldTimeHudAccumulator >= 0.25) {
