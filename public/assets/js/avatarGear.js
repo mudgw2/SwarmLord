@@ -577,7 +577,11 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (target.slot === 'head' && !spec.glbUrl && target.bone) {
       fitHeadwearToHead(node, target.bone, boneSearchRoot);
     }
-    if (target.slot !== 'weapon') applyWearableClearance(node, target.slot);
+    // Procedural headwear has already been fitted to the measured head-bone
+    // bounds. Applying the generic 22% head clearance again balloons the hood.
+    if (target.slot !== 'weapon' && !(target.slot === 'head' && !spec.glbUrl && target.bone)) {
+      applyWearableClearance(node, target.slot);
+    }
     node.name = `swarmlord_gear_${target.slot}`;
     if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
