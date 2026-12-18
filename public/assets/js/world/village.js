@@ -639,7 +639,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   // Tiki torches punctuate the village loop, its main approach, and each
   // cultivated area without crowding doorways or the walking surface.
-  for ((let i = 0; i < 8; i++)) {
+  for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2 + Math.PI / 8;
     addTikiTorch(Math.cos(angle) * 10.9, Math.sin(angle) * 10.9);
   }
