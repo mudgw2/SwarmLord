@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-reference-3';
+import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-reference-4';
 import { attachWeaponAtGrip } from './weaponGrip.js';
 
 const gltfCache = new Map();
