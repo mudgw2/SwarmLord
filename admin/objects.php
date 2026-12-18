@@ -375,7 +375,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-glb-1';
+  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-glb-2';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
@@ -449,7 +449,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
             const isClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
-            const effectiveGlbPath = isClothHood ? '../public/model_samples/hood.glb' : glbPath;
+            const effectiveGlbPath = isClothHood ? '../model_samples/hood.glb' : glbPath;
             if (effectiveGlbPath) {
               try {
                 // Admin pages live one directory above /public, so convert the
