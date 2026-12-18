@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js?v=20261218-animation-lod-1';
 import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js?v=20261217-clothmotion-2';
-import { createRallyAndCamera } from './rally-camera.js?v=20261217-furniture-fix-1';
+import { createRallyAndCamera } from './rally-camera.js?v=20261218-showcase-input-toggle-1';
 import { createTrainingDummy } from './combat.js';
 import {
   applyMinionFlightMotion,
@@ -57,6 +57,8 @@ export function createSwarmSimulation({
   glbUrl = './assets/models/core-humanoid.glb',
   minionGlbUrl = './assets/models/core-humanoid.glb',
   initialDisengagedTypes = [],
+  enableInput = true,
+  showTrainingDummy = true,
 }) {
   characterConfig = characterConfig || {};
   if (!characterConfig.gear || typeof characterConfig.gear !== 'object') characterConfig.gear = {};
@@ -95,6 +97,7 @@ export function createSwarmSimulation({
   scene.add(playerGroup);
 
   const trainingDummy = createTrainingDummy(scene, terrain, startX, startZ + 3.1);
+  if (!showTrainingDummy && trainingDummy.root) trainingDummy.root.visible = false;
   const combatStatus = document.getElementById('hud-combat');
   const stealthStatus = document.getElementById('hud-stealth');
   let activeAttack = null;
@@ -139,8 +142,10 @@ export function createSwarmSimulation({
     beginPlayerAttack();
   }
 
-  window.addEventListener('keydown', onCombatKeyDown);
-  canvas?.addEventListener('mousedown', onCombatMouseDown);
+  if (enableInput) {
+    window.addEventListener('keydown', onCombatKeyDown);
+    canvas?.addEventListener('mousedown', onCombatMouseDown);
+  }
 
   let playerAvatar = null;
   let activePlayerFurnitureInteraction = null;
@@ -247,6 +252,7 @@ export function createSwarmSimulation({
       }
       return true;
     },
+    enableInput,
     onFurnitureWake: () => {
       if (!activePlayerFurnitureInteraction) return;
       const interaction = activePlayerFurnitureInteraction;

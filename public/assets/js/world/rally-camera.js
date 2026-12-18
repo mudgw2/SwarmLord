@@ -17,6 +17,7 @@ export function createRallyAndCamera({
   onFurnitureInteraction = null,
   onFurnitureWake = null,
   collisionWorld = null,
+  enableInput = true,
 }) {
   const rallyMarker = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.72, 24),
@@ -111,8 +112,10 @@ export function createRallyAndCamera({
     keys.delete(e.code);
   }
 
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  if (enableInput) {
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+  }
 
   let isDragging = false;
   let dragMoved = false;
@@ -175,7 +178,7 @@ export function createRallyAndCamera({
     camDist = Math.max(0.65, Math.min(34, camDist + e.deltaY * 0.01));
   }
 
-  if (canvas) {
+  if (canvas && enableInput) {
     canvas.addEventListener('mousedown', onMouseDown);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', onMouseMove);
