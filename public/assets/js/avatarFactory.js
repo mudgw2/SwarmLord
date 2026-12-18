@@ -68,6 +68,8 @@ export async function createAvatarInstance(options = {}) {
   let combatActionRemaining = 0;
   let state = { ...DEFAULT_APPEARANCE, ...options };
   let resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
+  let stealthDimmed = false;
+  const appearanceTint = new THREE.Color(0xffffff);
 
   const animationNames = rig.animations.map((clip) => clip.name);
   const attackPattern = /(attack|swing|slash|strike|melee|sword|axe|staff|club|punch|combat)/i;
@@ -174,6 +176,17 @@ export async function createAvatarInstance(options = {}) {
     });
   }
 
+  function setStealthDimmed(dimmed, force = false) {
+    const next = Boolean(dimmed);
+    if (stealthDimmed === next && !force) return;
+    stealthDimmed = next;
+    const brightness = stealthDimmed ? 0.48 : 1.0;
+    for (const mat of clonedMaterials.values()) {
+      if (mat.color) mat.color.copy(appearanceTint).multiplyScalar(brightness);
+      mat.needsUpdate = true;
+    }
+  }
+
   function applyAppearance(nextAppearance = {}) {
     state = { ...state, ...nextAppearance };
     resolvedJumpClip = resolveJumpClipName(rig.animationsByName, state.jumpClip);
@@ -193,12 +206,12 @@ export async function createAvatarInstance(options = {}) {
       }
     }
 
+    appearanceTint.copy(targetTint);
     for (const mat of clonedMaterials.values()) {
-      if (mat.color) {
-        mat.color.copy(targetTint);
-      }
+      if (mat.color) mat.color.copy(appearanceTint);
       mat.needsUpdate = true;
     }
+    setStealthDimmed(stealthDimmed, true);
 
     playAnimation(state.idleClip || 'Idle_A', { loop: true, fadeDuration: 0.15 });
   }
@@ -317,6 +330,7 @@ export async function createAvatarInstance(options = {}) {
     setStaticPose,
     triggerJumpAnimation,
     applyAppearance,
+    setStealthDimmed,
     triggerPreviewImpulse,
     setWorldTransform,
     update,

@@ -255,6 +255,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
           <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
           <div class="text-info mt-1" id="save-status">Ready</div>
           <div class="text-warning mt-1 fw-semibold" id="hud-combat">Training Dummy · Mouse 1 / F to attack</div>
+          <div class="text-success mt-1 fw-semibold" id="hud-stealth">Stealth: crouch to reduce exposure</div>
         </div>
       </div>
 
@@ -263,7 +264,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
         <div class="card-body py-2 small hud-muted">
           <ul class="mb-0 ps-3">
             <li><strong>WASD / Arrows:</strong> Move character</li>
-            <li><strong>Ctrl:</strong> Toggle crouch (slower movement)</li>
+            <li><strong>Ctrl:</strong> Toggle crouch / stealth (reduced visibility)</li>
             <li><strong>Right-drag / Q &amp; E:</strong> Orbit camera</li>
             <li><strong>Mouse 1:</strong> Attack · <strong>Shift + Left Click:</strong> Rally swarm</li>
             <li><strong>F:</strong> Attack training dummy (keyboard fallback)</li>

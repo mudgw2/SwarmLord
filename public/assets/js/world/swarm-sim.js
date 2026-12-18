@@ -32,6 +32,7 @@ export function createSwarmSimulation({
   camera,
   canvas,
   groundMeshes,
+  getStealthOccluders = null,
   terrain,
   initialPos,
   initialMinionCount,
@@ -86,8 +87,10 @@ export function createSwarmSimulation({
 
   const trainingDummy = createTrainingDummy(scene, terrain, startX, startZ + 3.1);
   const combatStatus = document.getElementById('hud-combat');
+  const stealthStatus = document.getElementById('hud-stealth');
   let activeAttack = null;
   let attackCooldown = 0;
+  let stealthUpdateAccumulator = 0;
 
   function setCombatStatus(message, isHit = false) {
     if (!combatStatus) return;
@@ -650,6 +653,7 @@ export function createSwarmSimulation({
 
     const playerMove = rallyAndCamera.stepPlayerAndCamera(safeDt);
     if (playerAvatar) {
+      playerAvatar.setStealthDimmed?.(playerMove.isCrouching);
       playerAvatar.setWorldTransform(0, 0, 0, 0);
       playerAvatar.update(safeDt, {
         speed: playerMove.speed,
@@ -660,6 +664,25 @@ export function createSwarmSimulation({
     }
 
     trainingDummy.update(safeDt);
+    stealthUpdateAccumulator += safeDt;
+    if (stealthUpdateAccumulator >= 0.12) {
+      const awareness = trainingDummy.updateAwareness({
+        playerPosition: playerGroup.position,
+        crouching: playerMove.isCrouching,
+        speed: playerMove.speed,
+        occluders: typeof getStealthOccluders === 'function' ? getStealthOccluders() : [],
+        dt: stealthUpdateAccumulator,
+      });
+      if (stealthStatus) {
+        stealthStatus.textContent = awareness.visible
+          ? `Exposure to dummy: ${Math.round(awareness.degrees)}°`
+          : `Hidden from dummy · ${Math.round(awareness.degrees)}°`;
+        stealthStatus.style.color = awareness.degrees >= 120
+          ? '#f87171'
+          : awareness.degrees >= 55 ? '#fbbf24' : '#4ade80';
+      }
+      stealthUpdateAccumulator = 0;
+    }
     attackCooldown = Math.max(0, attackCooldown - safeDt);
     if (activeAttack) {
       activeAttack.elapsed += safeDt;
