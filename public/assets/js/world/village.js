@@ -593,7 +593,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         const touchingWall = Math.abs(toDistance - wallRadius) < actorRadius + 0.08;
         if (!crossedWall && !touchingWall) continue;
         const angle = Math.atan2(toDx, toDz);
-        const angularHalfWidth = Math.asin(Math.min(0.95, (0.62 + actorRadius) / wallRadius));
+        const angularHalfWidth = Math.asin(Math.min(0.95, ((building.doorWidth || 1.24) * 0.5 + actorRadius) / wallRadius));
         let angleDelta = angle - building.doorAngle;
         while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
         while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
