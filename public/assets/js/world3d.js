@@ -141,7 +141,7 @@ if (cfg) {
     collisionWorld: village.collision,
     terrain,
     initialPos: { x: startX, z: startZ },
-    initialMinionCount: Number(cfg.swarm_cap) || 20,
+    initialMinionCount: Array.isArray(cfg.minion_roster) ? cfg.minion_roster.length : 0,
     minionCountInput,
     applyMinionCountBtn,
     add100MinionsBtn,
