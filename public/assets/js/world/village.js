@@ -85,6 +85,29 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const flatGroundY = terrain.getGroundHeight(x, z);
     const y = flatGroundY + 0.035;
     const interiorFloorY = flatGroundY + 0.055;
+
+    // The streamed terrain uses relatively coarse chunk triangles. Add a
+    // dense, sampled ground cap over each construction pad so the surface
+    // actually meets the circular wall and doorway instead of leaving
+    // interpolation gaps between distant terrain vertices.
+    const capRadius = padRadius + 2.4;
+    const capSegments = 72;
+    const capGeometry = new THREE.PlaneGeometry(capRadius * 2, capRadius * 2, capSegments, capSegments);
+    capGeometry.rotateX(-Math.PI / 2);
+    const capPositions = capGeometry.attributes.position;
+    for (let i = 0; i < capPositions.count; i++) {
+      const worldX = x + capPositions.getX(i);
+      const worldZ = z + capPositions.getZ(i);
+      capPositions.setY(i, terrain.getGroundHeight(worldX, worldZ) + 0.012 - flatGroundY);
+    }
+    capGeometry.computeVertexNormals();
+    const groundCap = new THREE.Mesh(capGeometry, materials.grass);
+    groundCap.name = isHall ? 'town-hall-dense-ground-transition' : 'hut-dense-ground-transition';
+    groundCap.position.set(x, flatGroundY, z);
+    groundCap.receiveShadow = true;
+    groundCap.material.side = THREE.DoubleSide;
+    root.add(groundCap);
+
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
     // Leave a real doorway gap in the circular wall. The wall and roof are
