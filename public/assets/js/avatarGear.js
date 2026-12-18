@@ -505,11 +505,11 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
  * transform nodes rather than touching vertices or running a physics solver.
  */
 export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpeed = 0) {
-  const gearRoot = avatarInst?.root?.getObjectByName('swarmlord_equipped_gear');
-  if (!gearRoot) return;
+  const avatarRoot = avatarInst?.root;
+  if (!avatarRoot) return;
   const speed = THREE.MathUtils.clamp(Number(movementSpeed) / 7, 0, 1);
   const sway = 0.012 + speed * 0.045;
-  gearRoot.traverse((obj) => {
+  avatarRoot.traverse((obj) => {
     if (obj.name === 'swarmlord_cloth_hood_drape') {
       obj.rotation.x = Math.sin(timeSec * 3.1) * (0.012 + speed * 0.028);
       obj.rotation.z = Math.sin(timeSec * 2.2 + 0.7) * sway;
