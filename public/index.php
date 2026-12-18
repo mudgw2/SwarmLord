@@ -29,39 +29,57 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 }
 
-$minionCatalog = swarmlord_load_minions();
+$minionCatalog = array_values(swarmlord_load_minions());
+$showcaseRoster = $minionCatalog;
+shuffle($showcaseRoster);
+$showcaseCount = min(count($showcaseRoster), random_int(7, 11));
 $minionRoster = [];
-$catalogCount = count($minionCatalog);
-$showcaseCount = 18;
-for ($i = 0; $i < $showcaseCount && $catalogCount > 0; $i++) {
-    $definition = $minionCatalog[$i % $catalogCount];
+$showcaseRoster = array_slice($showcaseRoster, 0, $showcaseCount);
+$heroId = 'landing-showcase-minion-1';
+foreach ($showcaseRoster as $i => $definition) {
+    $hp = (int)($definition['stats']['hp'] ?? 25);
     $minionRoster[] = [
         'id' => 'landing-showcase-minion-' . ($i + 1),
         'definition_id' => (string)($definition['id'] ?? ''),
         'spec' => $definition,
         'rank' => $i === 0 ? 'hero' : 'soldier',
-        'leader_id' => $i === 0 ? null : 'landing-showcase-minion-1',
-        'hp' => (int)($definition['stats']['hp'] ?? 25),
-        'max_hp' => (int)($definition['stats']['hp'] ?? 25),
+        'leader_id' => $i === 0 ? null : $heroId,
+        'hp' => $hp,
+        'max_hp' => $hp,
         'damage' => (int)($definition['stats']['attack'] ?? 6),
         'speed' => (float)($definition['stats']['speed'] ?? 7.2),
     ];
 }
 
+$archetypes = ['Broodbinder', 'Warden', 'Vermin Shepherd', 'Blight Weaver', 'Carrion Warden'];
+$appearances = [
+    ['coat' => '#3b5978', 'accent' => '#c6a45f', 'morality' => 0],
+    ['coat' => '#5b314f', 'accent' => '#d6a36b', 'morality' => -55],
+    ['coat' => '#42664d', 'accent' => '#d2bd70', 'morality' => 55],
+    ['coat' => '#68605a', 'accent' => '#8bb4b8', 'morality' => 12],
+    ['coat' => '#55477a', 'accent' => '#c78b70', 'morality' => -28],
+];
+$appearance = $appearances[random_int(0, count($appearances) - 1)];
+$archetype = $archetypes[random_int(0, count($archetypes) - 1)];
+$gearSets = [
+    ['head' => 'none', 'torso' => 'tunic_cloth', 'legs' => 'trousers_cloth', 'weapon' => 'staff_wood'],
+    ['head' => 'hood_leather', 'torso' => 'tunic_leather', 'legs' => 'trousers_leather', 'weapon' => 'sword_iron'],
+    ['head' => 'helm_iron', 'torso' => 'armor_iron', 'legs' => 'greaves_iron', 'weapon' => 'axe_iron'],
+    ['head' => 'none', 'torso' => 'robe_cloth', 'legs' => 'trousers_cloth', 'weapon' => 'wand_wood'],
+];
 $landingConfig = [
     'id' => 'landing-showcase',
-    'name' => 'Swarmlord',
-    'archetype' => 'Broodbinder',
-    'level' => 12,
-    'world_seed' => 1337,
+    'name' => 'Wanderer',
+    'archetype' => $archetype,
+    'level' => random_int(4, 18),
+    'world_seed' => random_int(1000, 999999),
     'pos_x' => 0,
     'pos_z' => 0,
-    'coat_hex' => '#3b5978',
-    'accent_hex' => '#c6a45f',
-    'morality' => 0,
-    'gear' => [],
+    'coat_hex' => $appearance['coat'],
+    'accent_hex' => $appearance['accent'],
+    'morality' => $appearance['morality'],
+    'gear' => $gearSets[random_int(0, count($gearSets) - 1)],
     'inventory' => [],
-    'starting_minion' => $catalogCount > 0 ? $minionCatalog[0] : [],
     'minion_roster' => $minionRoster,
 ];
 ?>
@@ -227,6 +245,6 @@ $landingConfig = [
     window.SWARMLORD_LANDING_MINIONS = <?= json_encode($minionCatalog, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   </script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="./assets/js/landing-showcase.js?v=20261218-flat-showcase-1"></script>
+  <script type="module" src="./assets/js/landing-showcase.js?v=20261218-random-exploration-1"></script>
 </body>
 </html>
