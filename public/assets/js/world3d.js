@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
-import { createVillage } from './world/village.js?v=20261217-furniture-fix-1';
-import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
+import { createVillage } from './world/village.js?v=20261218-continuous-ground-1';
+import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-continuous-ground-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-minion-visible-count-fix-2';
 import { createHudAndMap } from './world/hud-map.js';
 import { initMinionManagement } from './world/minion-management.js?v=20261218-minion-visible-count-fix-2';
