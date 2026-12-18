@@ -15,9 +15,11 @@ export function chunkKey(cx, cz) {
 export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x141923);
-  scene.fog = new THREE.Fog(0x141923, 145, 350);
+  // Distant terrain is deliberately atmospheric and non-interactive. Keep the near
+  // chunk simulation unchanged while allowing the visual horizon to extend outward.
+  scene.fog = new THREE.Fog(0x141923, 145, 1550);
 
-  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 380);
+  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 1850);
 
   // The world is a continuously animated 3D scene. Rendering at 2x device
   // pixel ratio multiplies fragment work by up to 4x on high-DPI displays.
@@ -73,6 +75,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   const groundMeshes = [];
   const stealthOccluders = [];
   let appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? 0;
+  let distantTerrainMesh = null;
+  let distantTerrainBuildKey = '';
 
   // Ground geometry is never destructively cut for authored buildings.
   // Building floors cover the continuous terrain surface; keeping every
@@ -327,6 +331,97 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     return true;
   }
 
+  // A single coarse, seed-consistent terrain mesh gives the world a distant
+  // horizon without streaming distant gameplay chunks, vegetation, collision,
+  // resources, or actors. The central square is omitted so full-detail chunks
+  // remain the sole owner of nearby ground.
+  function rebuildDistantTerrain(px, pz) {
+    const chunkX = Math.floor(px / CHUNK_SIZE);
+    const chunkZ = Math.floor(pz / CHUNK_SIZE);
+    const groundRevision = terrain.getGroundRenderRevision?.() ?? 0;
+    const buildKey = `${chunkX},${chunkZ}:${groundRevision}`;
+    if (buildKey === distantTerrainBuildKey) return;
+
+    const segments = 112;
+    const span = 3584;
+    const cellSize = span / segments;
+    const centerX = chunkX * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const centerZ = chunkZ * CHUNK_SIZE + CHUNK_SIZE * 0.5;
+    const originX = centerX - span * 0.5;
+    const originZ = centerZ - span * 0.5;
+    const row = segments + 1;
+    const vertexCount = row * row;
+    const positions = new Float32Array(vertexCount * 3);
+    const colors = new Float32Array(vertexCount * 3);
+    const color = new THREE.Color();
+
+    for (let z = 0; z <= segments; z++) {
+      const worldZ = originZ + z * cellSize;
+      for (let x = 0; x <= segments; x++) {
+        const worldX = originX + x * cellSize;
+        const index = z * row + x;
+        const offset = index * 3;
+        positions[offset] = worldX;
+        positions[offset + 1] = terrain.getGroundRenderHeight?.(worldX, worldZ) ?? terrain.getGroundHeight(worldX, worldZ);
+        positions[offset + 2] = worldZ;
+        const biome = terrain.getBiomeAt(worldX, worldZ);
+        color.setHex(biome.groundHex);
+        colors[offset] = color.r;
+        colors[offset + 1] = color.g;
+        colors[offset + 2] = color.b;
+      }
+    }
+
+    const indices = [];
+    const nearHalfExtent = 160;
+    for (let z = 0; z < segments; z++) {
+      const minZ = originZ + z * cellSize;
+      const maxZ = minZ + cellSize;
+      for (let x = 0; x < segments; x++) {
+        const minX = originX + x * cellSize;
+        const maxX = minX + cellSize;
+        // Omit every cell touching the near-world square. This leaves a small
+        // safety margin around the streamed chunks and prevents z-fighting.
+        if (minX < px + nearHalfExtent && maxX > px - nearHalfExtent &&
+            minZ < pz + nearHalfExtent && maxZ > pz - nearHalfExtent) continue;
+        const a = z * row + x;
+        const b = a + 1;
+        const d = a + row;
+        const c = d + 1;
+        // Winding is upward-facing for the X/Z ground plane.
+        indices.push(a, d, b, b, d, c);
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    const material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      flatShading: true,
+      fog: true
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'distant-world-terrain-lod';
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.frustumCulled = true;
+
+    if (distantTerrainMesh) {
+      scene.remove(distantTerrainMesh);
+      distantTerrainMesh.geometry.dispose();
+      distantTerrainMesh.material.dispose();
+    }
+    scene.add(mesh);
+    distantTerrainMesh = mesh;
+    distantTerrainBuildKey = buildKey;
+  }
+
   function updateChunksAround(px, pz) {
     refreshGroundMeshesIfNeeded();
     const pcx = Math.floor(px / CHUNK_SIZE);
@@ -372,6 +467,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     // Re-check after chunk creation. The initial prune can run before any
     // chunks exist, and later streamed chunks must also respect authored pads.
     pruneNaturalObjects();
+    rebuildDistantTerrain(px, pz);
 
     if (changed && typeof onDiscoveryChange === 'function') {
       onDiscoveryChange();
