@@ -79,9 +79,9 @@ function getPalmSocketOffset(handBone) {
   const roots = [];
   handBone.traverse((obj) => {
     if (!obj.isBone || obj === handBone) return;
-    let parent = obj.parent;
-    while (parent && parent !== handBone) parent = parent.parent;
-    if (parent !== handBone) return;
+    let firstBone = obj;
+    while (firstBone.parent && firstBone.parent !== handBone) firstBone = firstBone.parent;
+    if (firstBone !== obj || firstBone.parent !== handBone) return;
     const world = new THREE.Vector3();
     obj.getWorldPosition(world);
     const local = handBone.worldToLocal(world);
