@@ -1452,7 +1452,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5),
       phase: rng() * 6, walkPhase: rng() * Math.PI * 2,
       legPivots, wingPivots, animatedBody, isMoving: false,
-      headPivot: model.headPivot,\n      model,
+      headPivot: model.headPivot,
+      model,
     };
     const animalIndex = animals.filter(entry => entry.kind === spec.kind).length + 1;
     animal.kind = spec.kind;
@@ -1755,7 +1756,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         const pairOffset = legIndex % 2 === 0 ? 0 : Math.PI;
         animal.legPivots[legIndex].rotation.z = Math.sin(animal.walkPhase + pairOffset) * stride;
       }
-      animal.model?.updateAnimation?.(animal.walkPhase, animal.isMoving);\n      for (const wing of animal.wingPivots) {
+      animal.model?.updateAnimation?.(animal.walkPhase, animal.isMoving);
+      for (const wing of animal.wingPivots) {
         wing.pivot.rotation.x = Math.sin(animal.walkPhase * 1.7) * (animal.isMoving ? 0.12 : 0.025) * wing.side;
         wing.pivot.rotation.z = Math.sin(animal.walkPhase * 1.7) * (animal.isMoving ? 0.08 : 0.015);
       }

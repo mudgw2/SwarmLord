@@ -182,7 +182,7 @@ function rigChickenMesh(source) {
     const leg=smooth01((min.y+height*.43-y)/(height*.24))*smooth01((Math.abs(x)-.035)/.12);
     const headW=smooth01((z-.22)/.38)*smooth01((y-min.y-height*.38)/(height*.30));
     const tailW=smooth01((-.28-z)/.40)*smooth01((y-min.y-height*.34)/(height*.32));
-    const weights=[Math.max(.04,1-Math.max(wing,leg,headW,tailW)),0,headW*.88,side?wing*.88:0,side?0:wing*.88,side?leg*.92:0,side?0:leg*.92,tailW*.82];
+    const weights=[0,Math.max(.04,1-Math.max(wing,leg,headW,tailW)),headW*.88,side?wing*.88:0,side?0:wing*.88,side?leg*.92:0,side?0:leg*.92,tailW*.82];
     const sum=weights.reduce((a,b)=>a+b,0);
     const selected=weights.map((weight,index)=>({weight:weight/sum,index})).filter(v=>v.weight>.001).sort((a,b)=>b.weight-a.weight).slice(0,4);
     const selectedSum=selected.reduce((a,v)=>a+v.weight,0);
@@ -207,7 +207,7 @@ function createChicken() {
     updateAnimation(phase,moving) {
       if(!model.ready)return;
       const gait=moving?1:.2;
-      const flap=Math.sin(phase*(moving?3.2:1.15))*(moving?.10:.025);
+      const flap=Math.sin(phase*(moving?3.2:1.15))*(moving ? 0.10 : 0.025);
       rig.head.rotation.x=Math.sin(phase*1.25)*.07;
       rig.wingL.rotation.z=-flap; rig.wingR.rotation.z=flap;
       rig.legL.rotation.x=Math.sin(phase)*.24*gait;
