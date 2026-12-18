@@ -944,7 +944,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   // Solid-world collision: roundhouse walls are circular wall rings with
   // an operable doorway; the well is a solid cylinder.
-  const cameraStructureMeshes = buildings.flatMap((building) => [building.wallMesh, building.doorMesh]);
+  // Only include actual renderable meshes. Some structure variants may
+  // intentionally omit a wall shell or door mesh; camera obstruction must
+  // never assume every optional visual exists.
+  const cameraStructureMeshes = buildings
+    .flatMap((building) => [building.wallMesh, building.doorMesh])
+    .filter((mesh) => mesh && typeof mesh.updateWorldMatrix === 'function' && mesh.isObject3D);
   const cameraStructureRay = new THREE.Raycaster();
   const collision = {
     isInsideStructure(x, z) {
@@ -954,8 +959,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       cameraStructureRay.set(origin, direction);
       cameraStructureRay.near = 0.05;
       cameraStructureRay.far = maxDistance;
-      for (const mesh of cameraStructureMeshes) mesh.updateWorldMatrix(true, false);
-      const hits = cameraStructureRay.intersectObjects(cameraStructureMeshes, false);
+      for (const mesh of cameraStructureMeshes) {
+        if (mesh.parent) mesh.updateWorldMatrix(true, false);
+      }
+      const hits = cameraStructureRay.intersectObjects(
+        cameraStructureMeshes.filter((mesh) => mesh.parent), false
+      );
       return hits.length ? hits[0].distance : null;
     },
     getStairHeight(x, z, fallbackY = terrain.getGroundHeight(x, z), actorRadius = 0.42) {
