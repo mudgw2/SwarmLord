@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
+import { createWorldCombatant } from './combat.js';
 import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export function createVillage({ scene, terrain, glbUrl = './assets/models/core-humanoid.glb' }) {
@@ -188,6 +189,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   // Low-poly livestock: sheep, chickens and a small goat-like animal.
   const animals = [];
+  const combatants = [];
   const animalSpecs = [
     { kind: 'sheep', count: 2, color: 0xd8d1bd, speed: 1.0 },
     { kind: 'goat', count: 1, color: 0x8d765d, speed: 1.25 },
@@ -211,7 +213,10 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
-    animals.push({ group, x, z, targetX: x, targetZ: z, wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5), phase: rng() * 6 });
+    const animal = { group, x, z, targetX: x, targetZ: z, wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5), phase: rng() * 6 };
+    animal.combatant = createWorldCombatant(group, { eyeHeight: spec.kind === 'chicken' ? 1.05 : 1.65, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
+    combatants.push({ ...animal.combatant, kind: spec.kind, label: spec.kind });
+    animals.push(animal);
   }
 
   // NPCs use the same normalized humanoid avatar as the player. Their
@@ -234,6 +239,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       routine, index, yaw: 0 };
     villager.group.position.set(villager.x, terrain.getGroundHeight(villager.x, villager.z), villager.z);
     root.add(villager.group);
+    villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 2.35, maxHp: 60, forward: 'z' });
+    combatants.push({ ...villager.combatant, kind: 'villager', label: 'Villager' });
     villagers.push(villager);
     createAvatarInstance({ glbUrl, archetype: 'Broodbinder', tintHex: ['#b58b65','#758b73','#9a7d9e','#b3a16b','#6d849b','#a8785d'][index],
       accentHex: '#c9a76a', idleClip: 'Idle_A', moveClip: 'Walk', castShadow: true, receiveShadow: true })
@@ -300,8 +307,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   function dispose() {
     disposed = true;
-    for (const v of villagers) v.avatar?.dispose?.();
+    for (const v of villagers) { v.avatar?.dispose?.(); v.combatant?.dispose?.(); }
+    for (const animal of animals) animal.combatant?.dispose?.();
     scene.remove(root);
   }
-  return { root, update, dispose, villagers, animals };
+  return { root, update, dispose, villagers, animals, combatants };
 }
