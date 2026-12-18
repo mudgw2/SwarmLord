@@ -105,6 +105,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
+  <link href="assets/css/arpgHud.css" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
@@ -330,6 +331,44 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
 
     <div class="world-fps-badge" id="hud-fps">FPS: --</div>
 
+    <section id="sl-arpg-hud" aria-label="Character combat HUD">
+      <div class="sl-arpg-bottom">
+        <div class="sl-orb health" aria-label="Health">
+          <div class="sl-orb-fill" id="sl-hp-fill"></div>
+          <div class="sl-orb-label"><span>Health</span><strong id="sl-hp-value">-- / --</strong></div>
+        </div>
+        <div class="sl-actionbar" aria-label="Action bar">
+          <button class="sl-action-slot" type="button" title="Attack · Mouse 1 / F" data-action="attack">⚔<small>F</small></button>
+          <button class="sl-action-slot" type="button" title="Inventory · I" data-action="inventory">▣<small>I</small></button>
+          <button class="sl-action-slot" type="button" title="World map · M" data-action="map">⌖<small>M</small></button>
+          <button class="sl-action-slot" type="button" title="Jump · Space" data-action="jump">↟<small>␣</small></button>
+          <button class="sl-action-slot" type="button" title="Rally swarm · Shift + click" data-action="rally">✥<small>⇧</small></button>
+          <button class="sl-action-slot" type="button" title="Character stats · C" data-action="character">☷<small>C</small></button>
+        </div>
+        <div class="sl-orb stamina" aria-label="Stamina">
+          <div class="sl-orb-fill" id="sl-stamina-fill"></div>
+          <div class="sl-orb-label"><span>Stamina</span><strong id="sl-stamina-value">100 / 100</strong></div>
+        </div>
+      </div>
+      <div class="sl-arpg-name"><?= $escape((string)($activeChar['name'] ?? 'Adventurer')) ?> · LEVEL <?= (int)($activeChar['level'] ?? 1) ?></div>
+      <div class="sl-xp-wrap" title="Experience"><div class="sl-xp-fill" id="sl-xp-fill"></div></div>
+      <button class="sl-panel-toggle" id="sl-character-toggle" type="button" aria-expanded="false">CHARACTER · C</button>
+      <aside class="sl-arpg-panel" id="sl-character-panel" aria-label="Character statistics">
+        <h3>Character</h3>
+        <div class="sl-stat-row"><span>Level</span><strong><?= (int)($activeChar['level'] ?? 1) ?></strong></div>
+        <div class="sl-stat-row"><span>Experience</span><strong><?= (int)($activeChar['xp'] ?? 0) ?> XP</strong></div>
+        <div class="sl-stat-row"><span>Archetype</span><strong><?= $escape((string)($activeChar['archetype'] ?? 'Broodbinder')) ?></strong></div>
+        <div class="sl-stat-row"><span>Health</span><strong><?= (int)($activeChar['stats']['hp'] ?? 100) ?> / <?= (int)($activeChar['stats']['max_hp'] ?? 100) ?></strong></div>
+        <div class="sl-stat-row"><span>Attack</span><strong><?= (int)($activeChar['stats']['attack'] ?? 0) ?></strong></div>
+        <div class="sl-stat-row"><span>Defense</span><strong><?= (int)($activeChar['stats']['defense'] ?? 0) ?></strong></div>
+        <div class="sl-stat-row"><span>Minion health</span><strong><?= (int)($activeChar['stats']['minion_hp'] ?? 0) ?></strong></div>
+        <div class="sl-stat-row"><span>Minion damage</span><strong><?= (int)($activeChar['stats']['minion_damage'] ?? 0) ?></strong></div>
+        <div class="sl-stat-row"><span>Swarm capacity</span><strong><?= (int)($activeChar['swarm_cap'] ?? 1) ?></strong></div>
+        <div class="sl-stat-row"><span>Morality</span><strong><?= (int)($activeChar['morality'] ?? 0) ?></strong></div>
+        <div class="sl-stat-row"><span>Weapon</span><strong><?= $escape((string)($activeChar['gear']['weapon'] ?? 'None')) ?></strong></div>
+      </aside>
+    </section>
+
     <section class="world-pause-menu" id="world-pause-menu" aria-label="Game menu" aria-hidden="true">
       <header class="world-pause-header">
         <span class="world-pause-version" id="world-game-version">DEV BUILD · 2026.12.17</span>
@@ -453,6 +492,20 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
     }
   </script>
   <script type="module" src="./assets/js/world3d.js"></script>
+  <script type="module">
+    import { initArpgHud } from './assets/js/arpgHud.js';
+    const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});
+    document.querySelectorAll('#sl-arpg-hud [data-action]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.action;
+        if (action === 'inventory') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
+        if (action === 'map') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true }));
+        if (action === 'character') document.getElementById('sl-character-toggle')?.click();
+        if (action === 'attack') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
+        if (action === 'jump') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+      });
+    });
+  </script>
   <script type="module">
     import { initInventoryGearUI } from './assets/js/inventoryGearUi.js';
 
