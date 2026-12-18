@@ -995,7 +995,7 @@ function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
       const cz = Math.floor(point.z / cellSize);
       const candidates = [];
       // Collect local body samples, not a single arbitrary nearest vertex.
-      for (let radius = 1; radius <= 5 && candidates.length < 24; radius += 2) {
+      for (let radius = 1; radius <= 9 && candidates.length < 24; radius += 2) {
         for (let x = -radius; x <= radius; x++) {
           for (let y = -radius; y <= radius; y++) {
             for (let z = -radius; z <= radius; z++) {
@@ -1004,23 +1004,16 @@ function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
               for (const candidate of bucket) {
                 sample.fromBufferAttribute(sourcePosition, candidate);
                 const d2 = sample.distanceToSquared(point);
-                if (d2 < 0.36) candidates.push({ index: candidate, d2 });
+                if (d2 < 4.0) candidates.push({ index: candidate, d2 });
               }
             }
           }
         }
       }
-      if (!candidates.length) {
-        // A broad fallback scan is intentionally bounded to the source mesh;
-        // it prevents unweighted vertices at garment hems and sleeves.
-        let nearest = -1, nearestD2 = Infinity;
-        for (let j = 0; j < sourcePosition.count; j++) {
-          sample.fromBufferAttribute(sourcePosition, j);
-          const d2 = sample.distanceToSquared(point);
-          if (d2 < nearestD2) { nearestD2 = d2; nearest = j; }
-        }
-        if (nearest >= 0) candidates.push({ index: nearest, d2: nearestD2 });
-      }
+      // Do not run a full body-vertex scan per garment vertex: the expanded
+      // spatial search above covers the robe's nearby body region efficiently.
+      // Any vertex with no local sample remains zero-weight and is counted in
+      // diagnostics rather than causing an unbounded O(robe × body) operation.
       candidates.sort((a, b) => a.d2 - b.d2);
       const blended = new Map();
       for (const candidate of candidates.slice(0, 4)) {
