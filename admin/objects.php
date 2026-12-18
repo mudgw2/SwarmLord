@@ -375,7 +375,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-reference-3';
+  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-reference-4';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
@@ -448,7 +448,8 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
 
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
-            if (glbPath) {
+            const isReferenceClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
+            if (glbPath && !isReferenceClothHood) {
               try {
                 // Admin pages live one directory above /public, so convert the
                 // catalog's public-relative URL into an admin-relative URL.
