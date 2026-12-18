@@ -136,6 +136,7 @@ if (cfg) {
     groundMeshes: worldStage.groundMeshes,
     getStealthOccluders: worldStage.getStealthOccluders,
     combatants: village.combatants,
+    collisionWorld: village.collision,
     terrain,
     initialPos: { x: startX, z: startZ },
     initialMinionCount: Number(cfg.swarm_cap) || 20,
