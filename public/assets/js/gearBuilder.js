@@ -20,34 +20,10 @@ async function loadGearScene(url) {
 }
 
 function makeGearMaterials(coatHex = '#3b5978', accentHex = '#38bdf8') {
-  const coatMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(coatHex),
-    roughness: 0.72,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
-  });
-
-  const coatDarkMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(coatHex).multiplyScalar(0.68),
-    roughness: 0.82,
-    metalness: 0.06,
-    side: THREE.DoubleSide,
-  });
-
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(accentHex),
-    roughness: 0.42,
-    metalness: 0.35,
-    side: THREE.DoubleSide,
-  });
-
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(accentHex).lerp(new THREE.Color('#ffffff'), 0.25),
-    roughness: 0.45,
-    metalness: 0.25,
-    side: THREE.DoubleSide,
-  });
-
+  const coatMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(coatHex), roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide });
+  const coatDarkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(coatHex).multiplyScalar(0.68), roughness: 0.82, metalness: 0.06, side: THREE.DoubleSide });
+  const accentMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accentHex), roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide });
+  const trimMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accentHex).lerp(new THREE.Color('#ffffff'), 0.25), roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide });
   return { coatMat, coatDarkMat, accentMat, trimMat };
 }
 
@@ -56,12 +32,10 @@ function createLathedGarment(points, coatMat, accentMat, segments = 24, addTrimR
   const pts = points.map(([r, y]) => new THREE.Vector2(Math.max(0.004, r), y));
   const geo = new THREE.LatheGeometry(pts, segments);
   geo.computeVertexNormals();
-
   const mesh = new THREE.Mesh(geo, coatMat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
-
   if (typeof addTrimRingY === 'number') {
     const ringGeo = new THREE.TorusGeometry(trimRadius, 0.012, 10, segments);
     ringGeo.rotateX(Math.PI / 2);
@@ -70,11 +44,10 @@ function createLathedGarment(points, coatMat, accentMat, segments = 24, addTrimR
     ring.castShadow = true;
     group.add(ring);
   }
-
   return group;
 }
 
-function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
+export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
   const key = String(modelKey || '').toLowerCase();
   const s = String(slot || '').toLowerCase();
   const { coatMat, coatDarkMat, accentMat, trimMat } = makeGearMaterials(coatHex, accentHex);
@@ -82,76 +55,24 @@ function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
   group.name = `procedural_${s}_${key || 'item'}`;
 
   if (s === 'head') {
-    const hood = createLathedGarment(
-      [
-        [0.005, 0.22],
-        [0.11, 0.19],
-        [0.165, 0.11],
-        [0.175, 0.01],
-        [0.155, -0.07],
-        [0.17, -0.11],
-      ],
-      coatMat,
-      trimMat,
-      24,
-      -0.06,
-      0.162
-    );
+    const hood = createLathedGarment([[0.005, 0.22], [0.11, 0.19], [0.165, 0.11], [0.175, 0.01], [0.155, -0.07], [0.17, -0.11]], coatMat, trimMat, 24, -0.06, 0.162);
     hood.position.set(0, 0.02, -0.015);
     group.add(hood);
-
     if (key.includes('helm') || key.includes('iron') || key.includes('crown')) {
       const crest = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.09, 0.2), accentMat);
       crest.position.set(0, 0.21, 0.01);
       group.add(crest);
     }
   } else if (s === 'torso') {
-    const tunic = createLathedGarment(
-      [
-        [0.12, 0.24],
-        [0.21, 0.16],
-        [0.17, 0.02],
-        [0.185, -0.06],
-        [0.25, -0.24],
-        [0.31, -0.38],
-      ],
-      coatMat,
-      accentMat,
-      24,
-      -0.02,
-      0.182
-    );
+    const tunic = createLathedGarment([[0.12, 0.24], [0.21, 0.16], [0.17, 0.02], [0.185, -0.06], [0.25, -0.24], [0.31, -0.38]], coatMat, accentMat, 24, -0.02, 0.182);
     tunic.scale.set(1.15, 1.0, 0.82);
     group.add(tunic);
-
-    const mantle = createLathedGarment(
-      [
-        [0.14, 0.23],
-        [0.24, 0.14],
-        [0.34, -0.12],
-        [0.42, -0.34],
-      ],
-      coatDarkMat,
-      trimMat,
-      20
-    );
+    const mantle = createLathedGarment([[0.14, 0.23], [0.24, 0.14], [0.34, -0.12], [0.42, -0.34]], coatDarkMat, trimMat, 20);
     mantle.scale.set(1.1, 1.0, 0.72);
     mantle.position.set(0, 0.02, -0.05);
     group.add(mantle);
   } else if (s === 'legs') {
-    const cuff = createLathedGarment(
-      [
-        [0.095, 0.12],
-        [0.085, 0.0],
-        [0.095, -0.12],
-        [0.075, -0.16],
-      ],
-      coatDarkMat,
-      accentMat,
-      18,
-      -0.11,
-      0.092
-    );
+    const cuff = createLathedGarment([[0.095, 0.12], [0.085, 0.0], [0.095, -0.12], [0.075, -0.16]], coatDarkMat, accentMat, 18, -0.11, 0.092);
     group.add(cuff);
   } else if (s === 'weapon') {
     if (key.includes('blade') || key.includes('sword') || key.includes('dagger') || key.includes('bone')) {
@@ -173,23 +94,13 @@ function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
       group.add(shaft, finial, ring);
     }
   } else {
-    const fallback = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), accentMat);
-    group.add(fallback);
+    group.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), accentMat));
   }
-
   return group;
 }
 
 export async function createHybridGearMesh(options = {}) {
-  const {
-    slot = '',
-    modelKey = '',
-    glbUrl = null,
-    coatHex = '#3b5978',
-    accentHex = '#38bdf8',
-    gltfScene = null,
-  } = options;
-
+  const { slot = '', modelKey = '', glbUrl = null, coatHex = '#3b5978', accentHex = '#38bdf8', gltfScene = null } = options;
   if (!gltfScene && glbUrl) {
     try {
       gltfScene = await loadGearScene(glbUrl);
@@ -197,24 +108,15 @@ export async function createHybridGearMesh(options = {}) {
       console.warn(`[Swarmlord] GLB load failed for ${glbUrl}; using procedural gear fallback.`, error);
     }
   }
-
   if (gltfScene) {
     let hasSkinned = false;
-    gltfScene.traverse((obj) => {
-      if (obj.isSkinnedMesh) hasSkinned = true;
-    });
+    gltfScene.traverse((obj) => { if (obj.isSkinnedMesh) hasSkinned = true; });
     const root = hasSkinned ? skeletonClone(gltfScene) : gltfScene.clone(true);
-    root.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-    });
+    root.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; } });
     root.userData.gearSource = 'glb';
     if (glbUrl) root.userData.gearUrl = glbUrl;
     return root;
   }
-
   const proc = createProceduralGearFallback(slot, modelKey, coatHex, accentHex);
   proc.userData.gearSource = 'procedural';
   return proc;
