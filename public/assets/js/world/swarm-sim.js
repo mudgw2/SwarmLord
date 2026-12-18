@@ -218,7 +218,15 @@ export function createSwarmSimulation({
     onFurnitureWake: () => {
       if (!activePlayerFurnitureInteraction) return;
       const interaction = activePlayerFurnitureInteraction;
-      if (interaction.blanket) collisionWorld?.removeBedBlanket?.(interaction.blanket);
+      if (interaction.blanket?.mesh) {
+        const blanketMesh = interaction.blanket.mesh;
+        // A brief outward/upward flick reads as the blanket being tossed
+        // aside; the bed-owned transient is then disposed rather than saved.
+        blanketMesh.position.x += 0.38;
+        blanketMesh.position.y += 0.18;
+        blanketMesh.rotation.z = -0.58;
+        setTimeout(() => collisionWorld?.removeBedBlanket?.(interaction.blanket), 380);
+      }
       activePlayerFurnitureInteraction = null;
       if (playerAvatar) {
         playerAvatar.root.position.y = 0;
