@@ -530,15 +530,6 @@ function applyWearableClearance(node, slot) {
 
 function initializeVertexCloth(node, config) {
   if (!config?.enabled || config.mode !== 'physics') return;
-  // A hood is a shaped head covering, not a free-hanging cloth panel. The
-  // supplied hood GLB is one continuous static mesh with no cloth-region mask
-  // or head collision surface. Applying gravity to its lower vertices pulls
-  // the face opening down over the avatar's face, so preserve its authored
-  // silhouette until the hood is split into rigid shell + drape meshes.
-  if (config.preset === 'hood') {
-    console.info('[avatarGear] Hood vertex physics skipped to preserve authored shape; cloth-region separation is required.');
-    return;
-  }
   const settings = {
     stiffness: THREE.MathUtils.clamp(Number(config.stiffness ?? 0.72), 0.05, 1),
     damping: THREE.MathUtils.clamp(Number(config.damping ?? 0.035), 0, 0.25),
@@ -546,6 +537,7 @@ function initializeVertexCloth(node, config) {
     movementResponse: THREE.MathUtils.clamp(Number(config.movement_response ?? 1), 0, 3),
     pinRatio: THREE.MathUtils.clamp(Number(config.pin_ratio ?? 0.72), 0.35, 0.98),
     weldTolerance: 0.00001,
+    hoodDrapeMask: config.preset === 'hood',
   };
   const simulations = [];
   let totalRenderVertices = 0;
@@ -598,20 +590,54 @@ function initializeVertexCloth(node, config) {
     const original = new Float32Array(uniquePositions);
     const current = new Float32Array(uniquePositions);
     const previous = new Float32Array(uniquePositions);
+    let minX = Infinity, maxX = -Infinity;
     let minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < count; i++) {
-      const y = original[i * 3 + 1];
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
+      const o = i * 3;
+      minX = Math.min(minX, original[o]); maxX = Math.max(maxX, original[o]);
+      minY = Math.min(minY, original[o + 1]); maxY = Math.max(maxY, original[o + 1]);
+      minZ = Math.min(minZ, original[o + 2]); maxZ = Math.max(maxZ, original[o + 2]);
     }
     const pinY = minY + (maxY - minY) * settings.pinRatio;
     const pinned = new Uint8Array(count);
     let pinnedCount = 0;
+    let hoodDrapeCount = 0;
+    // The supplied hood GLB is a single mesh. Keep the crown, face frame,
+    // cheeks and front half rigid; only the lower rear (+Z) cowl is cloth.
+    // Its upper edge remains attached to the rigid shell by pinning the seam.
+    const hoodRearStartZ = minZ + (maxZ - minZ) * 0.58;
+    const hoodDrapeHemY = minY + (maxY - minY) * 0.55;
     for (let i = 0; i < count; i++) {
-      if (original[i * 3 + 1] >= pinY) {
+      const o = i * 3;
+      let isPinned;
+      if (settings.hoodDrapeMask) {
+        const isRearDrape = original[o + 2] >= hoodRearStartZ &&
+          original[o + 1] < hoodDrapeHemY;
+        if (isRearDrape) hoodDrapeCount++;
+        isPinned = !isRearDrape;
+      } else {
+        isPinned = original[o + 1] >= pinY;
+      }
+      if (isPinned) {
         pinned[i] = 1;
         pinnedCount++;
       }
+    }
+    if (settings.hoodDrapeMask && hoodDrapeCount < 24) {
+      geometry.dispose();
+      mesh.geometry = sourceGeometry;
+      console.warn('[avatarGear] Hood drape mask found too few rear-cowl vertices; physics safely skipped.', { hoodDrapeCount });
+      return;
+    }
+    if (settings.hoodDrapeMask) {
+      console.info('[avatarGear] Hood rigid-shell/drape mask:', {
+        renderVertices: renderCount,
+        simulatedDrapeVertices: hoodDrapeCount,
+        pinnedShellVertices: pinnedCount,
+        rearStartZ: Number(hoodRearStartZ.toFixed(4)),
+        drapeHemY: Number(hoodDrapeHemY.toFixed(4)),
+      });
     }
     if (pinnedCount < 3) {
       const sorted = Array.from({ length: count }, (_, i) => i)
