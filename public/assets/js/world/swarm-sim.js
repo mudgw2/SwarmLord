@@ -361,6 +361,31 @@ export function createSwarmSimulation({
     rec.instancedParts = null;
   }
 
+  function getInstancedMaterial(sourceMaterial) {
+    const key = [
+      sourceMaterial.type,
+      sourceMaterial.roughness,
+      sourceMaterial.metalness,
+      sourceMaterial.flatShading,
+      sourceMaterial.side,
+      sourceMaterial.transparent,
+      sourceMaterial.opacity,
+      sourceMaterial.depthWrite,
+      sourceMaterial.depthTest,
+      sourceMaterial.blending,
+      sourceMaterial.alphaTest,
+    ].join('|');
+    let material = instancedMaterialCache.get(key);
+    if (!material) {
+      material = sourceMaterial.clone();
+      // The original material color is carried by each instance's color
+      // attribute, allowing differently colored Admin minions to batch.
+      material.color.set(0xffffff);
+      instancedMaterialCache.set(key, material);
+    }
+    return { key, material };
+  }
+
   function updateMinionInstances(rec, dirtyMeshes = null) {
     if (!Array.isArray(rec?.instancedParts)) return;
     instancePosition.set(rec.pos.x, rec.pos.y, rec.pos.z);
@@ -399,10 +424,11 @@ export function createSwarmSimulation({
     const parts = [];
     template.traverse((child) => {
       if (!child.isMesh || !child.geometry || !child.material || Array.isArray(child.material)) return;
-      const batchKey = `${child.geometry.uuid}|${child.material.uuid}`;
+      const materialInfo = getInstancedMaterial(child.material);
+      const batchKey = `${child.geometry.uuid}|${materialInfo.key}`;
       let batch = instancedBatches.get(batchKey);
       if (!batch) {
-        const mesh = new THREE.InstancedMesh(child.geometry, child.material, MAX_TEST_MINIONS);
+        const mesh = new THREE.InstancedMesh(child.geometry, materialInfo.material, MAX_TEST_MINIONS);
         mesh.name = 'SwarmSoldierInstanceBatch';
         mesh.count = 0;
         mesh.castShadow = false;
@@ -420,6 +446,10 @@ export function createSwarmSimulation({
           : -1;
       if (index < 0) return;
       batch.mesh.count = Math.max(batch.mesh.count, index + 1);
+      // Set per-creature color once at allocation time. Transform updates do
+      // not need to touch this attribute, keeping the hot frame loop lean.
+      batch.mesh.setColorAt(index, child.material.color);
+      if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
       parts.push({
         mesh: batch.mesh,
         batch,
@@ -511,6 +541,9 @@ export function createSwarmSimulation({
   // flying units, and authored GLB models retain their individual scene graphs.
   const instancedTemplatePromises = new Map();
   const instancedBatches = new Map();
+  // Instance colors let creatures with the same anatomy share a GPU batch
+  // even when their Admin definitions use different coat/accent colors.
+  const instancedMaterialCache = new Map();
   const instancePosition = new THREE.Vector3();
   const instanceQuaternion = new THREE.Quaternion();
   const instanceUpAxis = new THREE.Vector3(0, 1, 0);
@@ -1285,6 +1318,8 @@ export function createSwarmSimulation({
       }
       instancedBatches.clear();
       instancedTemplatePromises.clear();
+      for (const material of instancedMaterialCache.values()) material.dispose();
+      instancedMaterialCache.clear();
       selectionRingGeometry.dispose();
       selectionRingMaterial.dispose();
       fallbackMesh.geometry?.dispose?.();
