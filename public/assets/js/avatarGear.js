@@ -994,6 +994,7 @@ function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
       const cy = Math.floor(point.y / cellSize);
       const cz = Math.floor(point.z / cellSize);
       const candidates = [];
+      let nearestLocal = null;
       // Collect local body samples, not a single arbitrary nearest vertex.
       for (let radius = 1; radius <= 9 && candidates.length < 24; radius += 2) {
         for (let x = -radius; x <= radius; x++) {
@@ -1004,16 +1005,18 @@ function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
               for (const candidate of bucket) {
                 sample.fromBufferAttribute(sourcePosition, candidate);
                 const d2 = sample.distanceToSquared(point);
+                if (!nearestLocal || d2 < nearestLocal.d2) nearestLocal = { index: candidate, d2 };
                 if (d2 < 4.0) candidates.push({ index: candidate, d2 });
               }
             }
           }
         }
       }
-      // Do not run a full body-vertex scan per garment vertex: the expanded
-      // spatial search above covers the robe's nearby body region efficiently.
-      // Any vertex with no local sample remains zero-weight and is counted in
-      // diagnostics rather than causing an unbounded O(robe × body) operation.
+      // If the garment vertex lies outside the normal clearance threshold,
+      // still use the closest sample in the expanded local neighborhood.
+      // This avoids zero-weight vertices collapsing to the origin, without
+      // the old unbounded full-body scan for every garment vertex.
+      if (!candidates.length && nearestLocal) candidates.push(nearestLocal);
       candidates.sort((a, b) => a.d2 - b.d2);
       const blended = new Map();
       for (const candidate of candidates.slice(0, 4)) {
