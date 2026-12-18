@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
 import { attachPlayerGear } from '../avatarGear.js';
 import { createRallyAndCamera } from './rally-camera.js';
+import { createTrainingDummy } from './combat.js';
 import {
   applyMinionFlightMotion,
   createMinionMorphMesh,
