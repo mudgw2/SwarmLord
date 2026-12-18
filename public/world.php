@@ -717,7 +717,7 @@ $initialCount = max(0, min(5000, count(
       }
     }
   </script>
-  <script type="module" src="./assets/js/world3d.js?v=20261218-livestock-shape-fix-5"></script>
+  <script type="module" src="./assets/js/world3d.js?v=20261218-chicken-glb-rig-1"></script>
   <script type="module">
     import { initArpgHud } from './assets/js/arpgHud.js?v=20261217-window-torch-1';
     const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});

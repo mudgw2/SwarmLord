@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Shared, deliberately faceted geometry keeps the livestock in the same
 // stylized low-poly family as the procedural minions.
@@ -137,51 +138,92 @@ function createCow() {
   return { root, legPivots: legs, wingPivots: [], animatedBody: body, headPivot: head };
 }
 
+let chickenSourcePromise;
+function loadChickenSource() {
+  if (!chickenSourcePromise) {
+    chickenSourcePromise = new GLTFLoader()
+      .loadAsync(new URL('../../models/livestock/chicken.glb', import.meta.url).href)
+      .then(gltf => {
+        let mesh = null;
+        gltf.scene.traverse(node => { if (!mesh && node.isMesh) mesh = node; });
+        if (!mesh) throw new Error('chicken.glb contains no mesh');
+        return mesh;
+      })
+      .catch(error => { chickenSourcePromise = null; throw error; });
+  }
+  return chickenSourcePromise;
+}
+
+const clamp01 = value => Math.max(0, Math.min(1, value));
+const smooth01 = value => { const t = clamp01(value); return t*t*(3-2*t); };
+
+function rigChickenMesh(source) {
+  const geometry = source.geometry.clone();
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const pos = geometry.getAttribute('position');
+  const skinIndex = new Uint16Array(pos.count * 4);
+  const skinWeight = new Float32Array(pos.count * 4);
+  const rootBone = new THREE.Bone(); rootBone.name = 'ChickenRoot';
+  const body = new THREE.Bone(); body.name = 'Body';
+  const head = new THREE.Bone(); head.name = 'Head'; head.position.set(0,.28,.40);
+  const wingL = new THREE.Bone(); wingL.name = 'Wing.L'; wingL.position.set(.28,.10,.02);
+  const wingR = new THREE.Bone(); wingR.name = 'Wing.R'; wingR.position.set(-.28,.10,.02);
+  const legL = new THREE.Bone(); legL.name = 'Leg.L'; legL.position.set(.13,-.43,0);
+  const legR = new THREE.Bone(); legR.name = 'Leg.R'; legR.position.set(-.13,-.43,0);
+  const tail = new THREE.Bone(); tail.name = 'Tail'; tail.position.set(0,.08,-.48);
+  rootBone.add(body); body.add(head,wingL,wingR,legL,legR,tail);
+  rootBone.updateMatrixWorld(true);
+  const bones = [rootBone,body,head,wingL,wingR,legL,legR,tail];
+  const height = Math.max(.001,max.y-min.y);
+  for (let i=0;i<pos.count;i++) {
+    const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i), side=x>=0;
+    const wing=smooth01((Math.abs(x)-.16)/.30)*smooth01((y-min.y-height*.20)/(height*.38));
+    const leg=smooth01((min.y+height*.43-y)/(height*.24))*smooth01((Math.abs(x)-.035)/.12);
+    const headW=smooth01((z-.22)/.38)*smooth01((y-min.y-height*.38)/(height*.30));
+    const tailW=smooth01((-.28-z)/.40)*smooth01((y-min.y-height*.34)/(height*.32));
+    const weights=[Math.max(.04,1-Math.max(wing,leg,headW,tailW)),0,headW*.88,side?wing*.88:0,side?0:wing*.88,side?leg*.92:0,side?0:leg*.92,tailW*.82];
+    const sum=weights.reduce((a,b)=>a+b,0);
+    const selected=weights.map((weight,index)=>({weight:weight/sum,index})).filter(v=>v.weight>.001).sort((a,b)=>b.weight-a.weight).slice(0,4);
+    const selectedSum=selected.reduce((a,v)=>a+v.weight,0);
+    selected.forEach((v,k)=>{skinIndex[i*4+k]=v.index;skinWeight[i*4+k]=v.weight/selectedSum;});
+  }
+  geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(skinIndex,4));
+  geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(skinWeight,4));
+  const skinned=new THREE.SkinnedMesh(geometry,source.material);
+  skinned.name='ChickenSkinnedMesh'; skinned.castShadow=true; skinned.receiveShadow=true; skinned.frustumCulled=false;
+  skinned.add(rootBone);
+  skinned.bind(new THREE.Skeleton(bones));
+  return {skinned,head,wingL,wingR,legL,legR,tail};
+}
+
 function createChicken() {
-  const root = new THREE.Group();
-  const legs = [];
-  const wings = [];
-
-  // Keep the bird as one compact silhouette. The previous layered wing
-  // feathers projected beyond the body on both sides and read as a second,
-  // synchronized chicken at normal gameplay camera distances.
-  const body = addFaceted(root, materials.chicken, [-.06,.59,0], [.48,.36,.34]);
-  addFaceted(root, materials.chicken, [.25,.78,0], [.16,.27,.16]);
-
-  const head = new THREE.Group();
-  head.position.set(.39,.98,0);
-  root.add(head);
-  addFaceted(head, materials.chicken, [.04,.02,0], [.22,.22,.20]);
-  addFaceted(head, materials.beak, [.25,-.02,0], [.13,.075,.10]);
-  addFaceted(head, materials.comb, [.00,.24,0], [.09,.14,.11]);
-  addFaceted(head, materials.comb, [.10,.22,0], [.075,.11,.09]);
-  for (const side of [-1,1]) {
-    addFaceted(head, materials.eye, [.10,.08,side*.17], [.025,.035,.022], eyeGeo);
-  }
-
-  // One shallow wing per flank, seated against the body rather than layered
-  // into multiple offset ellipsoids. The far wing stays mostly occluded.
-  for (const side of [-1,1]) {
-    const wing = new THREE.Group();
-    wing.position.set(-.08,.65,side*.255);
-    root.add(wing);
-    addFaceted(wing, materials.chickenWing, [-.015,0,0], [.255,.135,.052]);
-    wings.push({pivot:wing,side});
-  }
-
-  // A tight tail fan: distinct feather tips, but no broad second-body shape.
-  for (let i=0;i<3;i++) {
-    const feather = addFaceted(
-      root,
-      materials.chickenWing,
-      [-.455,.72,(i-1)*.055],
-      [.135,.055,.038]
-    );
-    feather.rotation.z=.30;
-  }
-
-  addLegs(root,'chicken',[-.13,.16],[-.13,.13],materials.chickenLeg,materials.chickenLeg,legs);
-  return { root, legPivots: legs, wingPivots: wings, animatedBody: body, headPivot: head };
+  const root=new THREE.Group();
+  const visual=new THREE.Group();
+  // The sample mesh is oriented along local +Z; game locomotion faces +X.
+  visual.rotation.y=Math.PI/2;
+  root.add(visual);
+  const model={root,legPivots:[],wingPivots:[],animatedBody:null,headPivot:null,ready:false,
+    updateAnimation(phase,moving) {
+      if(!model.ready)return;
+      const gait=moving?1:.2;
+      const flap=Math.sin(phase*(moving?3.2:1.15))*(moving?.10:.025);
+      rig.head.rotation.x=Math.sin(phase*1.25)*.07;
+      rig.wingL.rotation.z=-flap; rig.wingR.rotation.z=flap;
+      rig.legL.rotation.x=Math.sin(phase)*.24*gait;
+      rig.legR.rotation.x=Math.sin(phase+Math.PI)*.24*gait;
+      rig.tail.rotation.x=Math.sin(phase*.8)*.055;
+    }
+  };
+  let rig=null;
+  model.readyPromise=loadChickenSource().then(source=>{
+    if(!root.parent)return model;
+    rig=rigChickenMesh(source);
+    visual.add(rig.skinned);
+    model.ready=true;
+    return model;
+  }).catch(error=>{console.error('[SwarmLord] Unable to load chicken.glb',error);return model;});
+  return model;
 }
 export function createLivestockModel(kind) {
   if (kind === 'cow') return createCow();
