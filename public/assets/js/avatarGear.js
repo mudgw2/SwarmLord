@@ -64,6 +64,30 @@ function findRigBone(root, candidateNames = []) {
   return found;
 }
 
+/**
+ * The hand bone origin is normally the wrist joint, not the palm centre.
+ * Find the proximal finger bones and place the weapon socket toward their
+ * bases, so the handle sits in the palm instead of emerging from the wrist.
+ */
+function getPalmSocketOffset(handBone) {
+  if (!handBone) return new THREE.Vector3();
+  handBone.updateWorldMatrix(true, true);
+  const fingerBases = [];
+  const fingerPattern = /(right.?hand.?|hand.?)(index|middle|ring|pinky|little).?(1|01)(.?r)?$/i;
+  handBone.traverse((obj) => {
+    if (obj === handBone || !obj.isBone || !fingerPattern.test(obj.name || '')) return;
+    const world = new THREE.Vector3();
+    obj.getWorldPosition(world);
+    fingerBases.push(handBone.worldToLocal(world));
+  });
+  if (!fingerBases.length) return new THREE.Vector3();
+  const average = fingerBases.reduce((sum, point) => sum.add(point), new THREE.Vector3())
+    .multiplyScalar(1 / fingerBases.length);
+  // Finger roots mark the far edge of the palm; use 65% of the wrist-to-root
+  // distance to put the grip at the palm centre rather than between fingers.
+  return average.multiplyScalar(0.65);
+}
+
 function disposeProceduralNode(node) {
   const geometries = new Set();
   const materials = new Set();
@@ -408,7 +432,7 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
   const slotTargets = [
     { slot: 'head', bone: rigBones.head || findRigBone(boneSearchRoot, ['head', 'Head', 'mixamorigHead']), fallbackPos: [0, 1.62, 0] },
     { slot: 'torso', bone: rigBones.spine_03 || rigBones.spine_02 || findRigBone(boneSearchRoot, ['spine_03', 'spine_02', 'chest', 'Spine2', 'mixamorigSpine2']), fallbackPos: [0, 1.24, 0] },
-    { slot: 'weapon', bone: rigBones.hand_r || findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand', 'mixamorigRightHandIndex1']), fallbackPos: [0.36, 1.05, 0.14] },
+    { slot: 'weapon', bone: rigBones.hand_r || findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand']), fallbackPos: [0.36, 1.05, 0.14] },
   ];
 
   for (const target of slotTargets) {
@@ -432,7 +456,9 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
       attachWeaponAtGrip(target.bone, node, {
         gripPoint,
         gripRotation: spec.gripRotation,
-        handOffset: spec.handOffset,
+        handOffset: Array.isArray(spec.handOffset)
+          ? spec.handOffset
+          : getPalmSocketOffset(target.bone).toArray(),
         handRotation: spec.handRotation,
       });
     } else if (target.bone) {
