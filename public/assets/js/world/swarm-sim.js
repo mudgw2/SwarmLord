@@ -601,6 +601,7 @@ export function createSwarmSimulation({
   const cellHead = new Int32Array(HASH_TABLE_SIZE).fill(-1);
   const cellNext = new Int32Array(MAX_TEST_MINIONS);
   const dirtyBuckets = new Int32Array(MAX_TEST_MINIONS);
+  const followerOrderByIndex = new Int32Array(MAX_TEST_MINIONS);
 
   function hashCell(gx, gz) {
     return ((gx * 73856093) ^ (gz * 19349663)) & HASH_MASK;
@@ -1105,18 +1106,20 @@ export function createSwarmSimulation({
     const dirtyInstancedMeshes = new Set();
 
     const target = rallyAndCamera.getTargetPosition();
-    const followersByLeader = new Map();
-    const followerOrder = new Map();
     const minionById = new Map();
     for (const m of minions) minionById.set(m.id, m);
-    for (const m of minions) {
+
+    // Formation order is only a per-step integer. Avoid allocating a Map entry
+    // and a temporary follower array for every minion on every simulation tick.
+    const followerCounts = new Map();
+    for (let i = 0; i < count; i += 1) {
+      const m = minions[i];
       if (m.dismissed) continue;
-      const key = m.leader_id && minionById.has(m.leader_id) && !minionById.get(m.leader_id).dismissed
-        ? m.leader_id : '__player__';
-      if (!followersByLeader.has(key)) followersByLeader.set(key, []);
-      const group = followersByLeader.get(key);
-      followerOrder.set(m.id, group.length);
-      group.push(m);
+      const leader = m.leader_id ? minionById.get(m.leader_id) : null;
+      const leaderKey = leader && !leader.dismissed ? leader.slot : 0;
+      const order = followerCounts.get(leaderKey) || 0;
+      followerOrderByIndex[i] = order;
+      followerCounts.set(leaderKey, order + 1);
     }
 
     for (let i = 0; i < count; i += 1) {
@@ -1132,7 +1135,7 @@ export function createSwarmSimulation({
       const followsLeader = Boolean(leader && !leader.dismissed);
       const anchorX = followsLeader ? leader.pos.x : target.x;
       const anchorZ = followsLeader ? leader.pos.z : target.z;
-      const formationIndex = followerOrder.get(m.id) || 0;
+      const formationIndex = followerOrderByIndex[i] || 0;
       const angle = formationIndex * 2.39996;
       const radiusBase = m.rank === 'hero' ? 1.85 : 1.15;
       const radiusStep = m.rank === 'hero' ? 0.56 : 0.42;
