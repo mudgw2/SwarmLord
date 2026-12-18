@@ -828,6 +828,9 @@ export function createSwarmSimulation({
       playerBuildToken += 1;
       playerGearRefreshToken += 1;
       rallyAndCamera.dispose();
+      window.removeEventListener('keydown', onCombatKeyDown);
+      trainingDummy.dispose();
+      activeAttack = null;
       squads.length = 0;
       if (playerAvatar && typeof playerAvatar.dispose === 'function') {
         playerAvatar.dispose();
