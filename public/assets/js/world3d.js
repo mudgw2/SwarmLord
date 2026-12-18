@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
 import { createVillage } from './world/village.js?v=20261217-furniture-fix-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
-import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-two-tier-hierarchy-2';
+import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-two-tier-hierarchy-3';
 import { createHudAndMap } from './world/hud-map.js';
-import { initMinionManagement } from './world/minion-management.js?v=20261218-two-tier-hierarchy-2';
+import { initMinionManagement } from './world/minion-management.js?v=20261218-two-tier-hierarchy-3';
 
 const cfg = window.SWARMLORD_WORLD_CONFIG;
 if (cfg) {
@@ -141,7 +141,6 @@ if (cfg) {
     collisionWorld: village.collision,
     terrain,
     initialPos: { x: startX, z: startZ },
-    initialMinionCount: Array.isArray(cfg.minion_roster) ? cfg.minion_roster.length : 0,
     minionCountInput,
     applyMinionCountBtn,
     add100MinionsBtn,
