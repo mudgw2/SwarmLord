@@ -27,7 +27,7 @@ try {
         ensure_data_store();
     }
 
-    if (!function_exists('require_admin')) { function require_admin(): array { return require_admin_login(); } }
+    if (!function_exists('require_admin')) { function require_admin(): array { return require_login(); } }
 
     $adminUser = require_admin();
 
