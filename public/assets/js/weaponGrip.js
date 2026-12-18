@@ -44,13 +44,16 @@ export function attachWeaponAtGrip(handBone, weaponNode, options = {}) {
   socket.rotation.copy(euler(handRotation));
   handBone.add(socket);
 
-  // Keep the weapon model's authored scale. Apply only its grip correction,
-  // then translate its grip marker onto the socket origin.
+  // Preserve the catalog-authored pivot offset (for example iron_sword's
+  // pos field). The previous implementation zeroed this value, silently
+  // discarding item-specific fitting data on every weapon attachment.
+  const authoredOffset = weaponNode.position.clone();
   weaponNode.rotation.copy(euler(gripRotation));
-  weaponNode.position.set(0, 0, 0);
   weaponNode.updateMatrix();
-  const localGrip = vector3(gripPoint).multiply(weaponNode.scale).applyEuler(weaponNode.rotation);
-  weaponNode.position.copy(localGrip).multiplyScalar(-1);
+  const localGrip = vector3(gripPoint)
+    .multiply(weaponNode.scale)
+    .applyEuler(weaponNode.rotation);
+  weaponNode.position.copy(authoredOffset).sub(localGrip);
 
   socket.add(weaponNode);
   socket.updateMatrixWorld(true);
