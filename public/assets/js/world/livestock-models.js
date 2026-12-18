@@ -219,7 +219,8 @@ function createChicken() {
   model.readyPromise=loadChickenSource().then(source=>{
     if(!root.parent)return model;
     rig=rigChickenMesh(source);
-    visual.position.y = rig.groundOffset + 0.025;\n    visual.add(rig.skinned);
+    visual.position.y = rig.groundOffset + 0.025;
+    visual.add(rig.skinned);
     model.ready=true;
     return model;
   }).catch(error=>{console.error('[SwarmLord] Unable to load chicken.glb',error);return model;});
