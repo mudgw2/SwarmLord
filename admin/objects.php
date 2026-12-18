@@ -10,7 +10,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/objects.php';
 
-$admin = require_admin_login();
+$admin = require_login(); // Development phase: keep admin tools available to authenticated testers.
 $msg = '';
 $err = '';
 
