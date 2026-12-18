@@ -78,8 +78,23 @@ export function createTerrainModel(worldSeed) {
     if (modifier.type === 'circle' && !(modifier.radius > 0)) return null;
     if (!['path', 'rect', 'circle'].includes(modifier.type)) return null;
     if (modifier.type !== 'path') {
-      modifier.targetHeight = Number.isFinite(modifier.targetHeight)
-        ? modifier.targetHeight : getBaseHeight(modifier.x, modifier.z);
+      if (Number.isFinite(modifier.targetHeight)) {
+        modifier.targetHeight = modifier.targetHeight;
+      } else if (modifier.type === 'rect' && modifier.targetMode === 'max') {
+        // Farm terraces are cut to the highest natural point in their footprint.
+        // This guarantees the level pad never floats above the uphill terrain.
+        const halfW = modifier.width * 0.5;
+        const halfD = modifier.depth * 0.5;
+        let highest = -Infinity;
+        for (let z = -halfD; z <= halfD + 0.001; z += 0.5) {
+          for (let x = -halfW; x <= halfW + 0.001; x += 0.5) {
+            highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
+          }
+        }
+        modifier.targetHeight = highest;
+      } else {
+        modifier.targetHeight = getBaseHeight(modifier.x, modifier.z);
+      }
     }
     groundConformity.push(modifier);
     return modifier.id;
