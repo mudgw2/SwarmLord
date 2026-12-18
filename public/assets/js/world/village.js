@@ -293,7 +293,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     detailBox('hearth-firewood', [0.62, 0.09, 0.1], -0.04, 0.29, -radius * 0.72, grain, [0, 0.18, 0]);
     detailBox('hearth-firewood', [0.62, 0.09, 0.1], 0.04, 0.3, -radius * 0.72, grain, [0, -0.18, 0]);
     return {
-      x, z, radius, doorAngle, doorMesh: door, doorPivot, doorOpen: false,
+      x, z, radius, doorAngle, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
@@ -333,7 +333,20 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   // Solid-world collision: roundhouse walls are circular wall rings with
   // an operable doorway; the well is a solid cylinder.
   const buildings = [hall, ...huts];
+  const cameraStructureMeshes = buildings.flatMap((building) => [building.wallMesh, building.doorMesh]);
+  const cameraStructureRay = new THREE.Raycaster();
   const collision = {
+    isInsideStructure(x, z) {
+      return buildings.some((building) => Math.hypot(x - building.x, z - building.z) < building.radius - 0.35);
+    },
+    getCameraObstruction(origin, direction, maxDistance) {
+      cameraStructureRay.set(origin, direction);
+      cameraStructureRay.near = 0.05;
+      cameraStructureRay.far = maxDistance;
+      for (const mesh of cameraStructureMeshes) mesh.updateWorldMatrix(true, false);
+      const hits = cameraStructureRay.intersectObjects(cameraStructureMeshes, false);
+      return hits.length ? hits[0].distance : null;
+    },
     resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42) {
       const x = toX, z = toZ;
       for (const building of buildings) {
