@@ -112,6 +112,16 @@ function disposeProceduralNode(node) {
   materials.forEach((material) => material.dispose());
 }
 
+function disposeClothSimulation(node) {
+  for (const simulation of node?.userData?.vertexClothSimulations || []) {
+    simulation.geometry?.dispose?.();
+  }
+  if (node?.userData) {
+    delete node.userData.vertexClothSimulations;
+    delete node.userData.clothSimulationState;
+  }
+}
+
 export function clearPreviousGear(avatarInst) {
   if (!avatarInst?.root) return;
   if (avatarInst._gearAttachToken) avatarInst._gearAttachToken.cancelled = true;
@@ -127,6 +137,7 @@ export function clearPreviousGear(avatarInst) {
   }
   for (const obj of removed) {
     if (obj.parent) obj.parent.remove(obj);
+    disposeClothSimulation(obj);
     if (obj.userData?.swarmlordProcedural) disposeProceduralNode(obj);
   }
 }
@@ -529,11 +540,13 @@ function initializeVertexCloth(node, config) {
   const simulations = [];
   node.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry?.attributes?.position || mesh.isSkinnedMesh) return;
-    const geometry = mesh.geometry.clone();
+    const sourceGeometry = mesh.geometry;
+    const sourcePosition = sourceGeometry.getAttribute('position');
+    const count = sourcePosition.count;
+    if (count < 24 || count > 4500) return;
+    const geometry = sourceGeometry.clone();
     mesh.geometry = geometry;
     const position = geometry.getAttribute('position');
-    const count = position.count;
-    if (count < 24 || count > 4500) return;
     const original = new Float32Array(position.array);
     const previous = new Float32Array(position.array);
     let minY = Infinity, maxY = -Infinity;
