@@ -1,6 +1,6 @@
 // File: public/assets/js/world/swarm-sim.js
 import * as THREE from 'three';
-import { createAvatarInstance } from '../avatarFactory.js?v=20261217-furniture-fix-2';
+import { createAvatarInstance } from '../avatarFactory.js?v=20261218-animation-lod-1';
 import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js?v=20261217-clothmotion-2';
 import { createRallyAndCamera } from './rally-camera.js?v=20261217-furniture-fix-1';
 import { createTrainingDummy } from './combat.js';
@@ -19,6 +19,16 @@ const GRID_CELL_SIZE = 1.4;
 const GRID_INV_CELL = 1 / GRID_CELL_SIZE;
 const HASH_TABLE_SIZE = 16384;
 const HASH_MASK = HASH_TABLE_SIZE - 1;
+
+// Skeletal animation is more expensive than moving a minion's root transform.
+// Keep nearby characters responsive, but reduce mixer work as they recede.
+const MINION_ANIMATION_LOD = [
+  { maxDistanceSq: 20 * 20, interval: 0 },
+  { maxDistanceSq: 45 * 45, interval: 1 / 30 },
+  { maxDistanceSq: 85 * 85, interval: 1 / 15 },
+  { maxDistanceSq: 140 * 140, interval: 1 / 10 },
+  { maxDistanceSq: Infinity, interval: 1 / 6 },
+];
 
 const SQUAD_FOUR_OFFSETS = [
   { x: -0.55, z: -0.55 },
@@ -490,6 +500,7 @@ export function createSwarmSimulation({
       holder,
       morphRoot: null,
       glbAvatar: null,
+      animationAccumulator: 0,
     };
   }
 
@@ -934,7 +945,31 @@ export function createSwarmSimulation({
       const moveSpeed = Math.hypot(m.vel.x, m.vel.z);
       if (m.glbAvatar) {
         m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
-        m.glbAvatar.update?.(safeDt, { speed: moveSpeed, isGrounded: !m.isFlying });
+
+        // The transform and simulation remain current every step; only the
+        // skeletal mixer/locomotion selection is distance-throttled.
+        const cameraPosition = camera?.position;
+        const dxCamera = cameraPosition ? m.pos.x - cameraPosition.x : 0;
+        const dyCamera = cameraPosition ? m.pos.y - cameraPosition.y : 0;
+        const dzCamera = cameraPosition ? m.pos.z - cameraPosition.z : 0;
+        const cameraDistanceSq = cameraPosition
+          ? dxCamera * dxCamera + dyCamera * dyCamera + dzCamera * dzCamera
+          : 0;
+        const animationTier = MINION_ANIMATION_LOD.find(
+          (tier) => cameraDistanceSq <= tier.maxDistanceSq
+        ) || MINION_ANIMATION_LOD[MINION_ANIMATION_LOD.length - 1];
+
+        if (animationTier.interval === 0) {
+          m.animationAccumulator = 0;
+          m.glbAvatar.update?.(safeDt, { speed: moveSpeed, isGrounded: !m.isFlying });
+        } else {
+          m.animationAccumulator = Math.min(0.25, (m.animationAccumulator || 0) + safeDt);
+          if (m.animationAccumulator >= animationTier.interval) {
+            const animationDt = m.animationAccumulator;
+            m.animationAccumulator = 0;
+            m.glbAvatar.update?.(animationDt, { speed: moveSpeed, isGrounded: !m.isFlying });
+          }
+        }
       }
       if (m.morphRoot && m.isFlying) {
         applyMinionFlightMotion(m.morphRoot, elapsedTimeSec, moveSpeed, {
