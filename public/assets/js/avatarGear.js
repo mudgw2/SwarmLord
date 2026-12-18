@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { createProceduralGearFallback } from './gearBuilder.js';
 
 const gltfCache = new Map();
 const loader = new GLTFLoader();
@@ -261,44 +262,26 @@ function makeFallbackMaterials(coatColor, accentColor) {
 
 function createFallbackSlotMesh(slot, itemId, coatColor, accentColor) {
   if (!USE_FALLBACK_GEAR_WHEN_NO_GLB) return null;
-  const id = String(itemId || '').toLowerCase().trim();
-  if (!id || id === 'none') return null;
+  const id = String(itemId || '').trim();
+  if (!id || id.toLowerCase() === 'none') return null;
 
-  const { coatMat, accentMat } = makeFallbackMaterials(coatColor, accentColor);
-  const group = new THREE.Group();
-  group.userData.swarmlordProcedural = true;
-
-  if (slot === 'head') {
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.075, 0.14), accentMat);
-    crest.position.set(0, 0.14, 0);
-    group.add(crest);
-  } else if (slot === 'torso') {
-    const cape = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.03), coatMat);
-    cape.position.set(0, -0.14, -0.13);
-    cape.rotation.x = 0.14;
-    group.add(cape);
-
-    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), accentMat);
-    clasp.position.set(0, 0.06, -0.12);
-    group.add(clasp);
-  } else if (slot === 'weapon') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.9, 6), coatMat);
-    shaft.position.set(0, 0.25, 0);
-    group.add(shaft);
-
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 4), accentMat);
-    tip.position.set(0, 0.75, 0);
-    group.add(tip);
-  }
-
-  group.traverse((child) => {
+  // Use the exact same procedural model builder as item previews and roster
+  // equipment. Previously the live avatar used a crude pole-and-cone weapon
+  // while inventory previews showed a different sword model.
+  const node = createProceduralGearFallback(
+    slot,
+    id,
+    `#${coatColor.getHexString()}`,
+    `#${accentColor.getHexString()}`
+  );
+  node.userData.swarmlordProcedural = true;
+  node.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
       child.receiveShadow = false;
     }
   });
-
-  return group;
+  return node;
 }
 
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
@@ -419,7 +402,7 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
   const slotTargets = [
     { slot: 'head', bone: rigBones.head || findRigBone(boneSearchRoot, ['head', 'Head', 'mixamorigHead']), fallbackPos: [0, 1.62, 0] },
     { slot: 'torso', bone: rigBones.spine_03 || rigBones.spine_02 || findRigBone(boneSearchRoot, ['spine_03', 'spine_02', 'chest', 'Spine2', 'mixamorigSpine2']), fallbackPos: [0, 1.24, 0] },
-    { slot: 'weapon', bone: rigBones.hand_r || rigBones.lowerarm_r || findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand', 'lowerarm_r']), fallbackPos: [0.36, 1.05, 0.14] },
+    { slot: 'weapon', bone: rigBones.hand_r || findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand', 'mixamorigRightHandIndex1']), fallbackPos: [0.36, 1.05, 0.14] },
   ];
 
   for (const target of slotTargets) {
