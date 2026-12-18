@@ -87,9 +87,10 @@ $landingConfig = [
     body { color:#e8e5dc; }
     #landing-screen { position:relative; width:100%; height:100%; min-height:100svh; overflow:hidden; background:#080b10; }
     #landing-brand {
-      position:relative; z-index:5; display:flex; align-items:center; justify-content:center;
+      position:absolute; z-index:5; top:0; left:0; right:0;
+      display:flex; align-items:center; justify-content:center;
       width:100%; height:20vh; min-height:112px; max-height:230px; padding:5px 1.5vw;
-      background:transparent; isolation:isolate;
+      background:transparent; isolation:isolate; pointer-events:none;
     }
     /* A whisper of drifting-looking haze improves contrast without putting a panel behind the wordmark. */
     #landing-brand::before {
@@ -104,8 +105,9 @@ $landingConfig = [
       position:relative; display:block; width:100%; height:100%;
       object-fit:contain; object-position:center; filter:drop-shadow(0 2px 8px rgba(0,0,0,.34));
     }
+    /* The world continues behind the alpha-transparent logo instead of exposing the page's black body background. */
     #landing-world-stage {
-      position:absolute; inset:20vh 0 0; height:80vh; overflow:hidden; background:#121923;
+      position:absolute; inset:0; height:100%; overflow:hidden; background:#121923;
     }
     #landing-world-canvas { display:block; width:100%; height:100%; outline:0; }
     #landing-login {
@@ -142,12 +144,12 @@ $landingConfig = [
     #landing-login .dev-login { border:0; color:#b8c8ba; background:rgba(54,105,69,.25); }
     @media (max-width:700px) {
       #landing-brand { min-height:96px; height:17vh; padding:5px 2vw; }
-      #landing-world-stage { inset:17vh 0 0; height:83vh; }
+      #landing-world-stage { inset:0; height:100%; }
       #landing-login { right:12px; bottom:12px; width:min(360px,calc(100vw - 24px)); }
     }
     @media (max-height:560px) {
       #landing-brand { min-height:76px; height:17vh; }
-      #landing-world-stage { inset:17vh 0 0; height:83vh; }
+      #landing-world-stage { inset:0; height:100%; }
       #landing-login { max-height:68vh; }
     }
   </style>
