@@ -105,7 +105,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
-  <link href="assets/css/arpgHud.css?v=20261217-fire-night-1" rel="stylesheet">
+  <link href="assets/css/arpgHud.css?v=20261217-village-fix-1" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
@@ -492,9 +492,9 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       }
     }
   </script>
-  <script type="module" src="./assets/js/world3d.js?v=20261217-fire-night-1"></script>
+  <script type="module" src="./assets/js/world3d.js?v=20261217-village-fix-1"></script>
   <script type="module">
-    import { initArpgHud } from './assets/js/arpgHud.js?v=20261217-fire-night-1';
+    import { initArpgHud } from './assets/js/arpgHud.js?v=20261217-village-fix-1';
     const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});
     document.querySelectorAll('#sl-arpg-hud [data-action]').forEach((button) => {
       button.addEventListener('click', () => {
