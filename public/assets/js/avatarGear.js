@@ -86,6 +86,7 @@ export function clearPreviousGear(avatarInst) {
     searchRoot.traverse((obj) => {
       if (!obj || removed.has(obj) || typeof obj.name !== 'string') return;
       if (obj.name === 'swarmlord_equipped_gear' ||
+          obj.name === 'swarmlord_weapon_grip_socket' ||
           obj.name.startsWith('swarmlord_gear_') ||
           obj.name.startsWith('swarmlord_trouser_')) removed.add(obj);
     });
@@ -425,7 +426,7 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
       // authored origin is not already at the handle/palm contact point.
       const gripPoint = Array.isArray(spec.gripPoint)
         ? spec.gripPoint
-        : (node.userData?.gearSource === 'procedural' || node.name.startsWith('procedural_')
+        : (node.userData?.swarmlordProcedural || node.userData?.gearSource === 'procedural' || node.name.startsWith('procedural_')
           ? [0, -0.04, 0]
           : [0, 0, 0]);
       attachWeaponAtGrip(target.bone, node, {
