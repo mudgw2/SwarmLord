@@ -510,10 +510,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     lintel.rotation.y = doorAngle;
     addWallTorch(x, z, radius, doorAngle, flatGroundY, isHall);
 
+    let furnitureRoot = null;
     if (!isHall) {
       // Interior furnishings are placed in a local doorway-facing coordinate
       // frame so every hut has a readable, furnished room when entered.
       const interior = new THREE.Group();
+      furnitureRoot = interior;
       interior.position.set(x, interiorFloorY + 0.025, z);
       interior.rotation.y = doorAngle;
       root.add(interior);
@@ -755,7 +757,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     }
 
     return {
-      x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorWidth, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
+      x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorWidth, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false, furnitureRoot,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
@@ -1067,7 +1069,60 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       building.doorPivot.rotation.y = building.doorAngle + (building.doorOpen ? 1.2 : 0);
       return true;
     },
+    findFurnitureInteraction(x, z) {
+      let nearest = null;
+      let nearestDistance = 1.85;
+      for (const building of buildings) {
+        if (!building.furnitureRoot) continue;
+        const c = Math.cos(building.doorAngle), s = Math.sin(building.doorAngle);
+        const toWorld = (lx, lz) => ({
+          x: building.x + lx * c + lz * s,
+          z: building.z - lx * s + lz * c,
+        });
+        const stoolX = building.radius * 0.28;
+        const stoolZ = building.radius * 0.52;
+        const seat = toWorld(stoolX, stoolZ + 0.78);
+        const seatDistance = Math.hypot(x - seat.x, z - seat.z);
+        if (seatDistance < nearestDistance) {
+          nearestDistance = seatDistance;
+          nearest = { type: 'sit', x: seat.x, z: seat.z, y: building.flatGroundY + 0.085,
+            yaw: building.doorAngle + Math.PI, building };
+        }
+        const bedX = -building.radius * 0.34;
+        const bedZ = -building.radius * 0.34;
+        const bed = toWorld(bedX, bedZ + 1.18);
+        const bedDistance = Math.hypot(x - bed.x, z - bed.z);
+        if (bedDistance < nearestDistance) {
+          nearestDistance = bedDistance;
+          nearest = { type: 'sleep', x: bed.x, z: bed.z, y: building.flatGroundY + 0.085,
+            yaw: building.doorAngle + Math.PI, building, bedX, bedZ };
+        }
+      }
+      return nearest;
+    },
+    createBedBlanket(interaction) {
+      const building = interaction?.building;
+      if (!building?.furnitureRoot) return null;
+      const material = new THREE.MeshStandardMaterial({ color: 0x7d5140, roughness: 1 });
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.055, 0.86), material);
+      blanket.name = 'transient-bed-owned-sleep-blanket';
+      blanket.position.set(interaction.bedX, 0.57, interaction.bedZ + 0.25);
+      blanket.rotation.y = 0;
+      blanket.castShadow = true;
+      blanket.receiveShadow = true;
+      building.furnitureRoot.add(blanket);
+      return { mesh: blanket, building };
+    },
+    removeBedBlanket(blanketHandle) {
+      const mesh = blanketHandle?.mesh;
+      if (!mesh) return;
+      mesh.parent?.remove(mesh);
+      mesh.geometry?.dispose?.();
+      mesh.material?.dispose?.();
+    },
     interact(x, z) {
+      const furniture = this.findFurnitureInteraction(x, z);
+      if (furniture) return furniture;
       let nearest = null, nearestDistance = 2.8;
       for (const building of buildings) {
         const distance = Math.hypot(x - building.doorX, z - building.doorZ);
