@@ -108,7 +108,7 @@ $initialCount = max(0, min(5000, count(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — 3D World</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="assets/css/swarmlord.css" rel="stylesheet">
+  <link href="assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
   <link href="assets/css/arpgHud.css?v=20261217-minion-roster-visuals-1" rel="stylesheet">
   <style>
@@ -296,22 +296,144 @@ $initialCount = max(0, min(5000, count(
     .world-overlay-hud .hud-muted {
       color: #e2e8f0 !important;
     }
+
+    /* Silver/gold smoked-glass world chrome. The health/stamina orbs and
+       actionbar retain their existing sizing and visual treatment. */
+    .world-topbar {
+      min-height: 58px;
+      padding: 7px 12px !important;
+      background: linear-gradient(110deg, rgba(5,8,13,.92), rgba(20,23,29,.86)) !important;
+      border-bottom: 1px solid rgba(198,164,95,.42) !important;
+      box-shadow: 0 8px 26px rgba(0,0,0,.32);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .world-topbar .btn,
+    .world-topbar .input-group-text,
+    .world-topbar .form-control {
+      border: 1px solid rgba(174,185,198,.28) !important;
+      background: rgba(8,12,18,.72) !important;
+      color: #dce1e8 !important;
+      border-radius: 3px !important;
+      box-shadow: inset 0 1px rgba(255,255,255,.04), 0 4px 12px rgba(0,0,0,.22) !important;
+    }
+    .world-topbar .btn:hover {
+      border-color: rgba(229,199,127,.72) !important;
+      color: #f0d99d !important;
+      background: rgba(115,91,49,.28) !important;
+    }
+    .world-topbar .btn-warning {
+      background: linear-gradient(135deg,#dfc17d,#a8874d) !important;
+      color: #17130c !important;
+    }
+    .world-brand {
+      display: flex;
+      align-items: center;
+      flex: 0 0 auto;
+      min-width: 0;
+      padding-right: 12px;
+    }
+    .world-brand img {
+      display: block;
+      width: 116px;
+      height: 40px;
+      object-fit: contain;
+      object-position: left center;
+      filter: drop-shadow(0 3px 9px rgba(0,0,0,.7));
+    }
+    .world-brand .sl-brand-wordmark { font-size: 12px; }
+    .world-topbar-controls { margin-left: auto; justify-content: flex-end; }
+    .world-pause-menu {
+      background: linear-gradient(150deg,rgba(26,29,34,.97),rgba(5,8,13,.98)) !important;
+      border: 1px solid rgba(198,164,95,.5) !important;
+      box-shadow: 0 24px 90px rgba(0,0,0,.78), inset 0 1px rgba(255,255,255,.07) !important;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .world-pause-header {
+      background: linear-gradient(100deg,rgba(177,190,204,.08),rgba(198,164,95,.09));
+      border-bottom-color: rgba(198,164,95,.28) !important;
+    }
+    .world-pause-title { color: #e3c783 !important; text-shadow: 0 2px 14px #000; }
+    .world-pause-subtitle { color: #aeb8c4 !important; }
+    .world-pause-actions button, .world-pause-actions a {
+      background: rgba(122,132,145,.12) !important;
+      border-color: rgba(173,185,198,.2) !important;
+      color: #d9dfe6 !important;
+      box-shadow: inset 0 1px rgba(255,255,255,.04);
+    }
+    .world-pause-actions button:hover, .world-pause-actions a:hover {
+      background: rgba(164,132,72,.2) !important;
+      border-color: rgba(229,199,127,.58) !important;
+      color: #f4dfaa !important;
+    }
+    .world-pause-section {
+      background: rgba(5,8,13,.66) !important;
+      border-color: rgba(173,185,198,.18) !important;
+      color: #dce1e8;
+    }
+    .world-pause-section h6 { color: #e2c47e !important; }
+    .world-character-summary {
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: 8px 16px;
+      margin-top: 13px;
+      padding: 12px;
+      background: rgba(3,6,10,.42);
+      border: 1px solid rgba(173,185,198,.16);
+    }
+    .world-character-summary span {
+      display: block;
+      color: #8f9aa8;
+      font-size: 9px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .world-character-summary strong {
+      color: #e5d09a;
+      font-size: 12px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .world-overlay-hud .card {
+      background: rgba(7,11,17,.78) !important;
+      border: 1px solid rgba(173,185,198,.18) !important;
+      box-shadow: 0 12px 32px rgba(0,0,0,.36), inset 0 1px rgba(255,255,255,.04) !important;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .world-overlay-hud .card-header {
+      color: #e2c47e !important;
+      background: rgba(164,132,72,.12) !important;
+      border-bottom: 1px solid rgba(198,164,95,.2) !important;
+    }
+    .world-map-window {
+      background: rgba(7,11,17,.94) !important;
+      border-color: rgba(198,164,95,.45) !important;
+      box-shadow: 0 20px 70px rgba(0,0,0,.72) !important;
+      backdrop-filter: blur(16px);
+    }
+    .world-map-titlebar {
+      color: #e2c47e !important;
+      background: rgba(164,132,72,.12) !important;
+      border-bottom-color: rgba(198,164,95,.22) !important;
+    }
+    @media (max-width: 760px) {
+      .world-topbar { align-items: stretch !important; }
+      .world-brand { padding-right: 0; }
+      .world-brand img { width: 96px; height: 34px; }
+      .world-topbar-controls { width: 100%; margin-left: 0; justify-content: flex-start; }
+      .world-viewport-wrap { height: calc(100vh - 104px) !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="world-topbar px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <div>
-      <span class="fw-bold fs-5 text-light"><?= $escape((string)($activeChar['name'] ?? 'Swarmlord')) ?></span>
-      <span class="badge bg-info text-dark ms-1">
-        <?= $escape((string)($activeChar['archetype'] ?? 'Broodbinder')) ?> · Lv. <?= (int)($activeChar['level'] ?? 1) ?>
-      </span>
-      <span class="text-light small ms-2">
-        Zone: <strong><?= $escape((string)($activeChar['zone'] ?? 'Frontier')) ?></strong> ·
-        Seed: <strong>#<?= (int)($activeChar['world_seed'] ?? 0) ?></strong> ·
-        Morality: <strong><?= (int)($activeChar['morality'] ?? 0) ?></strong>
-      </span>
-    </div>
-    <div class="d-flex flex-wrap align-items-center gap-2">
+  <div class="world-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <a class="world-brand" href="roster.php" aria-label="Swarmlord — character selection">
+      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
+      <span class="sl-brand-wordmark">SWARMLORD</span>
+    </a>
+    <div class="world-topbar-controls d-flex flex-wrap align-items-center gap-2">
       <div class="input-group input-group-sm" style="width: 185px;">
         <span class="input-group-text bg-secondary text-light">Minions</span>
         <input
@@ -382,6 +504,7 @@ $initialCount = max(0, min(5000, count(
       </header>
       <div class="world-pause-body">
         <nav class="world-pause-actions" aria-label="Game options">
+          <button type="button" data-menu-section="character">♙ &nbsp; Character / World</button>
           <button type="button" data-menu-section="keybindings">⌨ &nbsp; Keybindings</button>
           <button type="button" data-menu-section="audio">♫ &nbsp; Audio</button>
           <button type="button" data-menu-section="graphics">▧ &nbsp; Graphics</button>
@@ -389,12 +512,23 @@ $initialCount = max(0, min(5000, count(
           <a href="roster.php">♙ &nbsp; Switch Character</a>
           <a class="exit-action" href="logout.php">↪ &nbsp; Exit Game</a>
         </nav>
+        <section class="world-pause-section" data-menu-panel="character">
+          <h6>Character / World</h6>
+          <div class="world-character-summary">
+            <div><span>Character</span><strong><?= $escape((string)($activeChar['name'] ?? 'Swarmlord')) ?></strong></div>
+            <div><span>Archetype</span><strong><?= $escape((string)($activeChar['archetype'] ?? 'Broodbinder')) ?></strong></div>
+            <div><span>Level</span><strong><?= (int)($activeChar['level'] ?? 1) ?></strong></div>
+            <div><span>Zone</span><strong><?= $escape((string)($activeChar['zone'] ?? 'Frontier')) ?></strong></div>
+            <div><span>World Seed</span><strong>#<?= (int)($activeChar['world_seed'] ?? 0) ?></strong></div>
+            <div><span>Morality</span><strong><?= (int)($activeChar['morality'] ?? 0) ?></strong></div>
+          </div>
+        </section>
         <section class="world-pause-section" data-menu-panel="keybindings">
           <h6 class="text-info">Keybindings</h6>
           <div class="small text-light mb-3">
             WASD / Arrows — Move<br>
             Right Mouse Drag — Orbit camera<br>
-            Mouse 1 / F — Attack<br>
+            Training Dummy · Mouse 1 / F to attack<br>
             Shift + Left Click — Rally swarm<br>
             Ctrl — Toggle crouch / stealth<br>
             Space — Jump<br>
@@ -468,7 +602,6 @@ $initialCount = max(0, min(5000, count(
           <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
           <div class="text-info mt-1" id="save-status">Ready</div>
           <div class="text-info mt-1 fw-semibold" id="hud-world-time">World Time: 12:00 · Day</div>
-          <div class="text-warning mt-1 fw-semibold" id="hud-combat">Training Dummy · Mouse 1 / F to attack</div>
           <div class="text-success mt-1 fw-semibold" id="hud-stealth">Stealth: crouch to reduce exposure</div>
         </div>
       </div>
