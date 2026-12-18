@@ -13,8 +13,6 @@ import {
 } from '../minionMorphBuilder.js';
 
 export const MAX_TEST_MINIONS = 5000;
-export const SQUAD_SIZE = 4;
-
 const GRID_CELL_SIZE = 1.4;
 const GRID_INV_CELL = 1 / GRID_CELL_SIZE;
 const HASH_TABLE_SIZE = 16384;
@@ -553,7 +551,14 @@ export function createSwarmSimulation({
     minionGroup.add(holder);
 
     holder.visible = !Boolean(saved?.dismissed);
-    const stableId = String(saved?.id || `test_spawn_${index + 1}`);
+    let stableId = String(saved?.id || `test_spawn_${index + 1}`);
+    if (!saved) {
+      const usedIds = new Set(savedMinionRoster.map((entry) => String(entry.id || '')));
+      for (const existing of minions) usedIds.add(String(existing.id));
+      const baseId = stableId;
+      let suffix = 1;
+      while (usedIds.has(stableId)) stableId = `${baseId}_${suffix++}`;
+    }
     return {
       id: stableId,
       is_test_minion: !saved,
@@ -608,8 +613,12 @@ export function createSwarmSimulation({
       String(rec.spec?.source_mode || 'procedural').toLowerCase() !== 'glb' &&
       !isMinionDisengaged(rec.spec)
     ) {
-      await hydrateInstancedSoldier(rec, token);
-      return;
+      try {
+        await hydrateInstancedSoldier(rec, token);
+        if (token !== buildToken || rec.instancedParts?.length) return;
+      } catch (error) {
+        console.warn('[Swarm] Instanced Soldier hydration failed; using visible fallback:', rec.id, error);
+      }
     }
 
     if (isMinionDisengaged(rec.spec)) {
@@ -647,18 +656,33 @@ export function createSwarmSimulation({
       } catch (_) {}
     }
 
-    const morphMesh = await createMinionMorphMesh(rec.spec, {
-      modelsBaseUrl,
-      motionSeed: index + 1,
-    });
-    if (token !== buildToken || !rec.holder) {
-      return;
+    try {
+      const morphMesh = await createMinionMorphMesh(rec.spec, {
+        modelsBaseUrl,
+        motionSeed: index + 1,
+      });
+      if (token !== buildToken || !rec.holder) return;
+      if (morphMesh) {
+        morphMesh.scale.multiplyScalar(scaleMult);
+        rec.morphRoot = morphMesh;
+        rec.holder.add(morphMesh);
+        return;
+      }
+    } catch (error) {
+      console.warn('[Swarm] Minion model hydration failed; using visible fallback:', rec.id, error);
     }
-    if (morphMesh) {
-      morphMesh.scale.multiplyScalar(scaleMult);
-      rec.morphRoot = morphMesh;
-      rec.holder.add(morphMesh);
-    }
+
+    // A failed/missing authored or procedural model must never turn a valid
+    // roster entry into an invisible minion.
+    if (token !== buildToken || !rec.holder) return;
+    const fallback = new THREE.Mesh(
+      pyramidFallbackGeo,
+      getPyramidMaterial(isHero ? rec.spec.accent_hex : rec.spec.coat_hex)
+    );
+    fallback.position.y = 0.425 * scaleMult;
+    fallback.scale.setScalar(scaleMult);
+    rec.holder.add(fallback);
+    rec.renderFallback = true;
   }
 
   async function rebuildMinionsToCount(targetCount) {
@@ -667,8 +691,10 @@ export function createSwarmSimulation({
     // The count controls are an explicit development-only spawn tool.
     // Acquired minions remain the persistent roster; any additional records
     // created here are temporary test minions and are never saved to the roster.
+    // Test controls may add temporary minions, but may not remove acquired
+    // roster entries from the live session or accidentally save a truncated roster.
     const clamped = Math.max(
-      0,
+      savedMinionRoster.length,
       Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
 
