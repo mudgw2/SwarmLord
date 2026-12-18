@@ -375,7 +375,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-fit-2';
+  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-reference-3';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
