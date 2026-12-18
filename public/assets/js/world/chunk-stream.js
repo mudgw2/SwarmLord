@@ -196,6 +196,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       const rz = originZ + 4 + rng() * (CHUNK_SIZE - 8);
       if (Math.hypot(rx, rz) < 4.5) continue;
       const sy = 0.45 + Math.pow(rng(), 1.8) * 3.2;
+      if (terrain.isNaturalPlacementBlocked?.(rx, rz, 1.7)) continue;
+      if (terrain.getWaterLevelAt?.(rx, rz) != null) continue;
       instanceTransform.position.set(rx, terrain.getGroundHeight(rx, rz) + 0.5 * sy, rz);
       instanceTransform.rotation.set(0, rng() * Math.PI * 2, 0);
       instanceTransform.scale.set(0.9 + rng() * 0.5, sy, 0.9 + rng() * 0.5);
@@ -225,9 +227,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         const tx = originX + 3 + rng() * (CHUNK_SIZE - 6);
         const tz = originZ + 3 + rng() * (CHUNK_SIZE - 6);
         if (Math.hypot(tx, tz) < 5) continue;
+        const scale = 0.65 + rng() * 1.15;
+        if (terrain.isNaturalPlacementBlocked?.(tx, tz, 1.65 * scale)) continue;
         const ground = terrain.getGroundHeight(tx, tz);
         if (terrain.getWaterLevelAt?.(tx, tz) !== null && terrain.getWaterLevelAt?.(tx, tz) !== undefined) continue;
-        const scale = 0.65 + rng() * 1.15;
         instanceTransform.position.set(tx, ground + 1.2 * scale, tz);
         instanceTransform.rotation.set(0, rng() * Math.PI * 2, 0);
         instanceTransform.scale.set(scale, scale, scale);
@@ -256,9 +259,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         const bx = originX + 2 + rng() * (CHUNK_SIZE - 4);
         const bz = originZ + 2 + rng() * (CHUNK_SIZE - 4);
         if (Math.hypot(bx, bz) < 4.5) continue;
+        const scale = 0.35 + rng() * 0.75;
+        if (terrain.isNaturalPlacementBlocked?.(bx, bz, 1.25 * scale)) continue;
         const ground = terrain.getGroundHeight(bx, bz);
         if (terrain.getWaterLevelAt?.(bx, bz) != null) continue;
-        const scale = 0.35 + rng() * 0.75;
         instanceTransform.position.set(bx, ground + 0.45 * scale, bz);
         instanceTransform.rotation.set(rng() * 0.3, rng() * Math.PI * 2, rng() * 0.3);
         instanceTransform.scale.set(scale * 1.25, scale, scale);
