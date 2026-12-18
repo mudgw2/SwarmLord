@@ -1110,9 +1110,9 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
       if (!fitted) applyWearableClearance(node, target.slot);
     }
     node.name = `swarmlord_gear_${target.slot}`;
-    if (isFullBodyRobe && boneSearchRoot && bindStaticGarmentToAvatar(node, boneSearchRoot)) {
-      continue;
-    }
+    // Keep the authored robe mesh rigidly attached to the pelvis. Runtime
+    // skin-weight transfer is disabled: nearest-vertex weights distorted this
+    // static GLB because its bind-space coordinates do not match the avatar rig.
     if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
       // GLB weapons should provide grip_point in objects.json when their
