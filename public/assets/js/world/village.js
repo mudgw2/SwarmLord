@@ -1327,7 +1327,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
             v.sleepState = 'sleep';
             v.wait = 0;
             const sleepClip = v.sleepClip;
-            if (sleepClip && v.avatar) v.avatar.playAnimation(sleepClip, { loop: true, fadeDuration: 0.2, restart: true });
+            if (v.avatar) {
+              // Raise the rig onto the authored mattress surface before
+              // starting the full-body lying/sleeping clip.
+              v.avatar.root.position.y = 0.43;
+              if (sleepClip) v.avatar.playAnimation(sleepClip, { loop: true, fadeDuration: 0.2, restart: true });
+            }
           }
         } else if (v.sleepState === 'sleep') {
           v.targetX = bed.x; v.targetZ = bed.z;
@@ -1342,6 +1347,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           if (Math.hypot(v.x - doorX, v.z - doorZ) < 0.62) {
             collision.setDoorOpen(home, false);
             v.sleepState = null;
+            if (v.avatar) v.avatar.root.position.y = 0;
             v.wait = 1 + rng() * 2;
             const target = chooseVillagerDestination(v, hour);
             v.targetX = target.x; v.targetZ = target.z;
@@ -1383,12 +1389,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           animal.targetX = THREE.MathUtils.clamp(animal.x + (rng() - 0.5) * 9, -25, 25);
           animal.targetZ = THREE.MathUtils.clamp(animal.z + (rng() - 0.5) * 9, -25, 25);
         } else {
-          const move = Math.min(distance, animal.speed * safeDt);
-          animal.x += dx / distance * move; animal.z += dz / distance * move;
+          const move = moveVillager(animal, animal.targetX, animal.targetZ, safeDt);
           // Livestock models face local +X. Rotate that axis onto the actual
-          // travel vector so they walk forward instead of appearing to strafe.
-          animal.group.rotation.y = Math.atan2(-dz, dx);
-          animal.group.position.set(animal.x, terrain.getGroundHeight(animal.x, animal.z), animal.z);
+          // resolved travel vector so collision sliding does not make them
+          // appear to strafe or walk through building walls.
+          if (move > 0.0005) animal.group.rotation.y = Math.atan2(-dz, dx);
           animal.isMoving = move > 0.0005;
         }
       } else {
