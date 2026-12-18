@@ -203,10 +203,29 @@ export function createSwarmSimulation({
       const pattern = interaction.type === 'sleep'
         ? /sleep|lying|lie.?down|lay.?down|resting/i
         : /sit|sitting|chair/i;
-      const clip = names.find(name => pattern.test(name));
+      const candidates = names.filter(name => pattern.test(name));
+      candidates.sort((a, b) => {
+        const score = name => {
+          let value = 0;
+          if (interaction.type === 'sit' && /(idle|loop|hold|sitting)/i.test(name)) value += 5;
+          if (/(down|start|transition)/i.test(name)) value -= 4;
+          if (interaction.type === 'sleep' && /(sleep|rest|lying)/i.test(name)) value += 4;
+          return value;
+        };
+        return score(b) - score(a);
+      });
+      const clip = candidates[0];
       if (clip) {
-        playerAvatar.root.position.y = interaction.type === 'sleep' ? 0.43 : 0;
-        playerAvatar.playAnimation(clip, { loop: true, fadeDuration: 0.22, restart: true });
+        // Keep the rig root at floor level. The previous +0.43m offset was
+        // additive to the bed's own raised mattress and visibly lifted the
+        // entire avatar above the sleeping surface.
+        playerAvatar.root.position.y = interaction.type === 'sleep' ? 0.04 : 0;
+        const loopingSleepIdle = interaction.type === 'sleep' && /(idle|loop|resting)/i.test(clip);
+        playerAvatar.playAnimation(clip, {
+          loop: loopingSleepIdle,
+          fadeDuration: 0.22,
+          restart: true
+        });
       } else {
         console.warn('[PlayerInteraction] No matching authored pose animation found:', interaction.type, names);
       }
@@ -722,7 +741,8 @@ export function createSwarmSimulation({
       if (!activePlayerFurnitureInteraction) playerAvatar.setWorldTransform(0, 0, 0, 0);
       playerAvatar.update(safeDt, {
         speed: playerMove.speed,
-        isSleeping: Boolean(activePlayerFurnitureInteraction),
+        isSleeping: activePlayerFurnitureInteraction?.type === 'sleep',
+        isFurnitureInteracting: Boolean(activePlayerFurnitureInteraction),
         isGrounded: playerMove.isGrounded,
         isJumping: playerMove.isJumping,
         isCrouching: playerMove.isCrouching,
