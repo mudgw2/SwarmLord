@@ -648,6 +648,33 @@ export function createSwarmSimulation({
       });
     }
 
+    trainingDummy.update(safeDt);
+    attackCooldown = Math.max(0, attackCooldown - safeDt);
+    if (activeAttack) {
+      activeAttack.elapsed += safeDt;
+      const hitMoment = Math.max(0.12, activeAttack.duration * 0.42);
+      if (!activeAttack.hitChecked && activeAttack.elapsed >= hitMoment) {
+        activeAttack.hitChecked = true;
+        const dx = trainingDummy.position.x - playerGroup.position.x;
+        const dz = trainingDummy.position.z - playerGroup.position.z;
+        const distance = Math.hypot(dx, dz);
+        const invDistance = distance > 0.0001 ? 1 / distance : 0;
+        const forwardX = Math.sin(playerGroup.rotation.y);
+        const forwardZ = Math.cos(playerGroup.rotation.y);
+        const facingDot = (forwardX * dx + forwardZ * dz) * invDistance;
+        if (distance <= 3.85 && facingDot >= 0.45) {
+          const catalog = Array.isArray(window.SWARMLORD_OBJECTS_CATALOG) ? window.SWARMLORD_OBJECTS_CATALOG : [];
+          const weapon = catalog.find((item) => item && item.id === String(characterConfig?.gear?.weapon || ''));
+          const damage = Math.max(1, 8 + Number(weapon?.stats?.attack || 0));
+          const result = trainingDummy.receiveHit(damage);
+          setCombatStatus(`HIT! ${activeAttack.clipName} · -${result.damage} · Dummy ${result.hp}/${result.maxHp} HP`, true);
+        } else {
+          setCombatStatus(`MISS · ${distance.toFixed(1)}m away · turn toward the dummy`);
+        }
+      }
+      if (activeAttack.elapsed >= activeAttack.duration) activeAttack = null;
+    }
+
     const count = minions.length;
     if (count === 0) return;
 
