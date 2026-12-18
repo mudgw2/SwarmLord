@@ -194,7 +194,7 @@ function rigChickenMesh(source) {
   skinned.name='ChickenSkinnedMesh'; skinned.castShadow=true; skinned.receiveShadow=true; skinned.frustumCulled=false;
   skinned.add(rootBone);
   skinned.bind(new THREE.Skeleton(bones));
-  return {skinned,head,wingL,wingR,legL,legR,tail};
+  return {skinned,head,wingL,wingR,legL,legR,tail,groundOffset:-min.y};
 }
 
 function createChicken() {
@@ -219,7 +219,7 @@ function createChicken() {
   model.readyPromise=loadChickenSource().then(source=>{
     if(!root.parent)return model;
     rig=rigChickenMesh(source);
-    visual.add(rig.skinned);
+    visual.position.y = rig.groundOffset + 0.025;\n    visual.add(rig.skinned);
     model.ready=true;
     return model;
   }).catch(error=>{console.error('[SwarmLord] Unable to load chicken.glb',error);return model;});
