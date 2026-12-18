@@ -150,3 +150,11 @@
 }
 .sl-minion-detail input,.sl-minion-detail select {border:1px solid rgba(190,174,135,.2)!important}
 @media(max-width:700px){.sl-actionbar{gap:3px;padding:7px}.sl-action-slot{width:34px;height:38px}}
+
+/* Final border policy: no framed controls or panels in the game HUD.
+   Preserve the orb silhouettes, fills and dimensions; remove their drawn strokes. */
+.sl-orb { border:0!important; }
+.sl-orb::after { border:0!important; box-shadow:inset 0 0 20px rgba(0,0,0,.62); }
+.sl-action-slot { box-shadow:inset 0 1px rgba(245,248,251,.32),inset 0 -3px 6px rgba(0,0,0,.88),0 5px 10px rgba(0,0,0,.58)!important; }
+.sl-action-slot:hover { box-shadow:inset 0 1px rgba(255,255,255,.42),inset 0 -3px 6px rgba(0,0,0,.8),0 8px 16px rgba(0,0,0,.68),0 0 13px rgba(198,164,95,.22)!important; }
+.sl-minion-dot.health-dead { box-shadow:none!important; }
