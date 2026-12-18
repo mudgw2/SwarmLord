@@ -378,7 +378,17 @@ export function createSwarmSimulation({
   scene.add(minionGroup);
 
   const minions = [];
-  const savedMinionRoster = Array.isArray(characterConfig.minion_roster) ? characterConfig.minion_roster : [];
+  const savedMinionRoster = Array.isArray(characterConfig.minion_roster)
+    ? characterConfig.minion_roster.filter((entry) => {
+        if (!entry || typeof entry !== 'object') return false;
+        const id = String(entry.id || '').trim().toLowerCase();
+        const name = String(entry.name || '').trim().toLowerCase();
+        // Legacy builds incorrectly saved the player title as an NPC minion.
+        return id !== 'minion_hero_1' && name !== 'swarm commander';
+      })
+    : [];
+  // Keep every downstream count and roster view on the sanitized source.
+  characterConfig.minion_roster = savedMinionRoster;
   const squads = [];
   let activeMinionCount = 0;
   let buildToken = 0;
