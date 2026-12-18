@@ -530,6 +530,15 @@ function applyWearableClearance(node, slot) {
 
 function initializeVertexCloth(node, config) {
   if (!config?.enabled || config.mode !== 'physics') return;
+  // A hood is a shaped head covering, not a free-hanging cloth panel. The
+  // supplied hood GLB is one continuous static mesh with no cloth-region mask
+  // or head collision surface. Applying gravity to its lower vertices pulls
+  // the face opening down over the avatar's face, so preserve its authored
+  // silhouette until the hood is split into rigid shell + drape meshes.
+  if (config.preset === 'hood') {
+    console.info('[avatarGear] Hood vertex physics skipped to preserve authored shape; cloth-region separation is required.');
+    return;
+  }
   const settings = {
     stiffness: THREE.MathUtils.clamp(Number(config.stiffness ?? 0.72), 0.05, 1),
     damping: THREE.MathUtils.clamp(Number(config.damping ?? 0.035), 0, 0.25),
