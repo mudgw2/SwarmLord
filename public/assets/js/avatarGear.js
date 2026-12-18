@@ -350,9 +350,21 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
   }[slot];
 
   if (!regionCandidates) return null;
-  const regionNames = new Set([anchorBone.name, ...regionCandidates].map((name) => String(name).toLowerCase()));
+  const regionNames = [anchorBone.name, ...regionCandidates]
+    .map((name) => String(name).toLowerCase())
+    .filter(Boolean);
 
+  // A newly cloned SkeletonUtils rig may not have refreshed boneMatrices yet.
+  // Update both world matrices and each skeleton before asking it to deform
+  // vertices; otherwise the measured region can be empty and fitting silently
+  // falls back to the source GLB's near-human-sized dimensions.
   searchRoot.updateMatrixWorld(true);
+  searchRoot.traverse((obj) => {
+    if (obj.isSkinnedMesh && obj.skeleton) {
+      obj.updateWorldMatrix(true, false);
+      obj.skeleton.update();
+    }
+  });
   anchorBone.updateMatrixWorld(true);
 
   const bounds = new THREE.Box3();
@@ -363,7 +375,7 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
     const regionIndices = new Set();
     mesh.skeleton.bones.forEach((bone, index) => {
       const boneName = String(bone?.name || '').toLowerCase();
-      if (boneName && [...regionNames].some((candidate) => boneName.includes(candidate))) {
+      if (boneName && regionNames.some((candidate) => boneName.includes(candidate))) {
         regionIndices.add(index);
       }
     });
@@ -384,8 +396,14 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
       }
       if (influence < 0.2) continue;
 
-      vertex.fromBufferAttribute(positions, i);
-      mesh.applyBoneTransform(i, vertex);
+      // getVertexPosition includes the current skin deformation. Keep a
+      // compatibility fallback for Three.js versions without that method.
+      if (typeof mesh.getVertexPosition === 'function') {
+        mesh.getVertexPosition(i, vertex);
+      } else {
+        vertex.fromBufferAttribute(positions, i);
+        mesh.applyBoneTransform(i, vertex);
+      }
       mesh.localToWorld(vertex);
       anchorBone.worldToLocal(vertex);
       bounds.expandByPoint(vertex);
@@ -399,9 +417,8 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
   bounds.getSize(size);
   bounds.getCenter(center);
   if (size.x < 0.04 || size.y < 0.04 || size.z < 0.04) return null;
-  return { size, center };
+  return { size, center, samples };
 }
-
 /**
  * Automatically fit a wearable GLB to the matching skinned body region.
  * The authored rotation and position offsets are retained, while scale is
@@ -409,10 +426,29 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
  * passed here because their scale and grip point are authored independently.
  */
 function fitWearableToRig(node, slot, anchorBone, searchRoot) {
-  const measured = measureWearableRegion(anchorBone, searchRoot, slot);
+  let measured = measureWearableRegion(anchorBone, searchRoot, slot);
+
+  // Hard fallback: even if a rig's skin weights cannot be measured, never
+  // leave a wearable at its source-authored scale (the supplied hood is almost
+  // 1.8 units tall, while the avatar head is roughly 0.3 units tall).
   if (!measured) {
-    console.warn(`[avatarGear] Could not measure the avatar's ${slot} region; keeping the equipment's authored scale.`);
-    return false;
+    searchRoot.updateMatrixWorld(true);
+    const avatarBounds = new THREE.Box3().setFromObject(searchRoot);
+    const avatarSize = new THREE.Vector3();
+    if (!avatarBounds.isEmpty()) avatarBounds.getSize(avatarSize);
+    const avatarHeight = Math.max(0.5, avatarSize.y || 1.83);
+    const fallbackHeights = { head: 0.18, torso: 0.39, legs: 0.48 };
+    const fallbackCenters = {
+      head: new THREE.Vector3(0, 0.13, 0),
+      torso: new THREE.Vector3(0, 0, 0),
+      legs: new THREE.Vector3(0, -0.36, 0),
+    };
+    measured = {
+      size: new THREE.Vector3(avatarHeight * 0.18, avatarHeight * fallbackHeights[slot], avatarHeight * 0.18),
+      center: fallbackCenters[slot]?.clone() || new THREE.Vector3(),
+      samples: 0,
+    };
+    console.warn(`[avatarGear] Using avatar-proportion fallback fitting for ${slot}; skin-region samples were unavailable.`);
   }
 
   const authoredOffset = node.position.clone();
@@ -420,34 +456,41 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
   node.updateMatrixWorld(true);
 
   const modelBounds = new THREE.Box3().setFromObject(node);
-  if (modelBounds.isEmpty()) return false;
+  if (modelBounds.isEmpty()) {
+    console.warn(`[avatarGear] Cannot fit ${slot}: equipment model has empty bounds.`);
+    return false;
+  }
 
   const modelSize = new THREE.Vector3();
   const modelCenter = new THREE.Vector3();
   modelBounds.getSize(modelSize);
   modelBounds.getCenter(modelCenter);
-  if (modelSize.x < 0.0001 || modelSize.y < 0.0001 || modelSize.z < 0.0001) return false;
+  if (modelSize.y < 0.0001) {
+    console.warn(`[avatarGear] Cannot fit ${slot}: equipment model has zero height.`);
+    return false;
+  }
 
-  // Small positive clearance prevents visible clipping without the large,
-  // slot-specific multipliers that previously made some GLBs oversized.
+  // Preserve the authored model proportions. Fitting all three axes
+  // independently distorted headwear and made large source assets unreliable.
   const clearance = slot === 'head' ? 1.06 : (slot === 'torso' ? 1.045 : 1.035);
-  const authoredMultiplier = Number(node.userData.gearScaleMultiplier) || 1;
-  const fit = new THREE.Vector3(
-    (measured.size.x * clearance) / modelSize.x,
-    (measured.size.y * clearance) / modelSize.y,
-    (measured.size.z * clearance) / modelSize.z
-  ).multiplyScalar(authoredMultiplier);
-
-  node.scale.multiply(fit);
+  const fitScale = THREE.MathUtils.clamp((measured.size.y * clearance) / modelSize.y, 0.001, 10);
+  node.scale.multiplyScalar(fitScale);
   node.position.set(
-    measured.center.x - modelCenter.x * fit.x + authoredOffset.x,
-    measured.center.y - modelCenter.y * fit.y + authoredOffset.y,
-    measured.center.z - modelCenter.z * fit.z + authoredOffset.z
+    measured.center.x - modelCenter.x * fitScale + authoredOffset.x,
+    measured.center.y - modelCenter.y * fitScale + authoredOffset.y,
+    measured.center.z - modelCenter.z * fitScale + authoredOffset.z
   );
   node.updateMatrixWorld(true);
+
+  console.info('[avatarGear] Wearable auto-fit applied:', {
+    slot,
+    sourceHeight: Number(modelSize.y.toFixed(4)),
+    targetHeight: Number((measured.size.y * clearance).toFixed(4)),
+    fitScale: Number(fitScale.toFixed(5)),
+    regionSamples: measured.samples,
+  });
   return true;
 }
-
 /**
  * Add a small body-clearance allowance to every equipped wearable model.
  * Gear remains parented to its animation bone, so the allowance follows the rig.
