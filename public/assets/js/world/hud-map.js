@@ -25,6 +25,7 @@ export function createHudAndMap({
 
   let fpsFrames = 0;
   let fpsAccum = 0;
+  let bestObservedFrameMs = Infinity;
   let maxDistReached = Number(initialDist) || 0;
   let frontierXp = Math.floor(maxDistReached * 4);
 
@@ -47,16 +48,24 @@ export function createHudAndMap({
   }
 
   function updateFps(rawDt) {
+    if (!(rawDt > 0) || !Number.isFinite(rawDt)) return;
     fpsFrames += 1;
     fpsAccum += rawDt;
-    if (fpsAccum >= 0.25) {
+    bestObservedFrameMs = Math.min(bestObservedFrameMs, rawDt * 1000);
+
+    if (fpsAccum >= 0.5) {
       const fps = Math.round(fpsFrames / fpsAccum);
+      const bestObservedHz = bestObservedFrameMs < Infinity
+        ? Math.round(1000 / bestObservedFrameMs)
+        : 0;
       if (hudFps) {
-        hudFps.textContent = `FPS: ${fps}`;
-        hudFps.style.color = fps >= 50 ? '#34d399' : (fps >= 30 ? '#fbbf24' : '#f87171');
+        hudFps.textContent = `FPS: ${fps} · RAF peak: ${bestObservedHz}Hz`;
+        hudFps.style.color = fps >= 100 ? '#34d399' : (fps >= 50 ? '#fbbf24' : '#f87171');
+        hudFps.title = 'Measured browser animation-frame rate. RAF peak is the fastest observed frame cadence, not a guaranteed monitor specification.';
       }
       fpsFrames = 0;
       fpsAccum = 0;
+      bestObservedFrameMs = Infinity;
     }
   }
 
