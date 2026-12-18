@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Admin UI for managing objects/gear and previewing items in 3D.
  */
 
-require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/objects.php';
 
@@ -185,7 +185,9 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   </div>
   <div class="d-flex gap-2">
     <a class="btn btn-sm btn-outline-secondary" href="index.php">Admin Home</a>
+    <a class="btn btn-sm btn-outline-warning" href="minions.php">Minions</a>
     <form method="post" class="d-inline">
+      <?= swarmlord_csrf_field() ?>
       <input type="hidden" name="action" value="reset_objects">
       <button type="submit" class="btn btn-sm btn-outline-warning">Reset Defaults</button>
     </form>
@@ -216,6 +218,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
       <div class="card-header"><?= $editItem ? 'Edit Object' : 'Create / Save Object' ?></div>
       <div class="card-body">
         <form method="post" id="object-editor-form">
+          <?= swarmlord_csrf_field() ?>
           <input type="hidden" name="action" value="save_object">
 
           <div class="mb-2">
@@ -344,6 +347,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 <td class="text-end">
                   <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
                   <form method="post" class="d-inline">
+                    <?= swarmlord_csrf_field() ?>
                     <input type="hidden" name="action" value="delete_object">
                     <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
                     <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
