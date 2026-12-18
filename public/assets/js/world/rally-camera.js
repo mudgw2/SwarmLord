@@ -230,7 +230,10 @@ export function createRallyAndCamera({
         }
       }
 
-      const groundY = terrain.getGroundHeight(nextX, nextZ);
+      const terrainY = terrain.getGroundHeight(nextX, nextZ);
+      // Use the physical stair tread elevations while inside an entry stair
+      // corridor; elsewhere movement follows the terrain surface normally.
+      const groundY = collisionWorld?.getStairHeight?.(nextX, nextZ, terrainY, 0.42) ?? terrainY;
       playerGroup.position.set(nextX, groundY + verticalOffsetY, nextZ);
 
       const insideStructure = Boolean(collisionWorld?.isInsideStructure?.(playerGroup.position.x, playerGroup.position.z));
