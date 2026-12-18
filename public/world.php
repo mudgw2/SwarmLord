@@ -154,21 +154,6 @@ $initialCount = max(0, min(5000, count(
       box-shadow: none !important;
     }
 
-    .world-fps-badge {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      z-index: 20;
-      padding: 4px 10px;
-      background: rgba(15, 23, 42, 0.85);
-      color: #34d399;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.85rem;
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-    }
-
     .world-overlay-hud {
       position: absolute;
       top: 14px;
