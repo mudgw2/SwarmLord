@@ -68,6 +68,7 @@ function swarmlord_default_character_payload(string $archetype, int $morality, i
         'morality' => $morality,
         'coat_hex' => $defaultCoat,
         'accent_hex' => $defaultAccent,
+        'inventory' => ['robe_cloth'],
         'gear' => [
             'head' => 'none',
             'torso' => 'tunic_cloth',
@@ -106,6 +107,7 @@ function swarmlord_hydrate_character(array $c): array
     $defaults = swarmlord_default_character_payload($archetype, $morality, $level);
 
     $gearIn = is_array($c['gear'] ?? null) ? $c['gear'] : [];
+    $inventoryIn = is_array($c['inventory'] ?? null) ? $c['inventory'] : [];
     $statsIn = is_array($c['stats'] ?? null) ? $c['stats'] : [];
     $minionIn = is_array($c['starting_minion'] ?? null) ? $c['starting_minion'] : [];
 
@@ -120,6 +122,20 @@ function swarmlord_hydrate_character(array $c): array
     $c['pos_z'] = is_numeric($c['pos_z'] ?? null) ? (float)$c['pos_z'] : 0.0;
     $c['coat_hex'] = swarmlord_normalize_hex((string)($c['coat_hex'] ?? ''), $defaults['coat_hex']);
     $c['accent_hex'] = swarmlord_normalize_hex((string)($c['accent_hex'] ?? ''), $defaults['accent_hex']);
+
+    // Temporary test grant: every existing and newly-created character receives
+    // one robe_cloth item. Preserve any other inventory entries and avoid duplicates.
+    $inventoryIds = [];
+    foreach ($inventoryIn as $entry) {
+        $itemId = is_string($entry) ? trim($entry) : (is_array($entry) ? trim((string)($entry['id'] ?? '')) : '');
+        if ($itemId !== '' && !in_array($itemId, $inventoryIds, true)) {
+            $inventoryIds[] = $itemId;
+        }
+    }
+    if (!in_array('robe_cloth', $inventoryIds, true)) {
+        $inventoryIds[] = 'robe_cloth';
+    }
+    $c['inventory'] = $inventoryIds;
 
     $c['gear'] = [
         'head' => trim((string)($gearIn['head'] ?? $defaults['gear']['head'])) ?: 'none',
