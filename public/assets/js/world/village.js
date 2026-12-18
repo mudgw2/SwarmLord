@@ -1514,15 +1514,19 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // the regular minion's in-world scale.
     if (spec.kind === 'chicken') group.scale.setScalar(0.62);
 
+    const actorRadius = spec.kind === 'chicken' ? 0.24 : spec.kind === 'goat' ? 0.52 : 0.56;
     let x = 30, z = 30;
-    // Keep livestock outside every building collision ring at spawn.
+    // Keep livestock clear of building footprints and already spawned actors.
     for (let attempt = 0; attempt < 64; attempt++) {
       const candidateX = (rng() - 0.5) * 54;
       const candidateZ = (rng() - 0.5) * 54;
-      const blocked = buildings.some(building =>
-        Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 0.85
+      const blockedByBuilding = buildings.some(building =>
+        Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 1.85
       );
-      if (!blocked) { x = candidateX; z = candidateZ; break; }
+      const blockedByActor = movingActors.some(actor =>
+        Math.hypot(candidateX - actor.owner.x, candidateZ - actor.owner.z) < actorRadius + actor.radius + 0.08
+      );
+      if (!blockedByBuilding && !blockedByActor) { x = candidateX; z = candidateZ; break; }
     }
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
@@ -1535,7 +1539,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const animalIndex = animals.filter(entry => entry.kind === spec.kind).length + 1;
     animal.kind = spec.kind;
     animal.id = `${spec.kind}-${String(animalIndex).padStart(2, '0')}`;
-    animal.collisionActor = { owner: animal, radius: spec.kind === 'chicken' ? 0.24 : spec.kind === 'goat' ? 0.52 : 0.56 };
+    animal.collisionActor = { owner: animal, radius: actorRadius };
     group.userData.worldEntityId = animal.id;
     group.userData.worldEntityType = spec.kind;
     group.userData.worldEntityLabel = spec.kind.charAt(0).toUpperCase() + spec.kind.slice(1);
