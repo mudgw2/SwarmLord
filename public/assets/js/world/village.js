@@ -1142,9 +1142,21 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
         // Use the closest point on the actual movement segment to determine
         // which part of the wall the actor is crossing, not merely its target.
-        const angleX = closestDistance > 1e-5 ? closestDx : toDx;
-        const angleZ = closestDistance > 1e-5 ? closestDz : toDz;
-        const angle = Math.atan2(angleX, angleZ);
+        const qa = segmentLengthSq;
+        const qb = 2 * (fromDx * sx + fromDz * sz);
+        const qc = fromDx * fromDx + fromDz * fromDz - wallRadius * wallRadius;
+        const discriminant = qb * qb - 4 * qa * qc;
+        let boundaryT = closest.t;
+        if (qa > 1e-8 && discriminant >= 0) {
+          const root = Math.sqrt(discriminant);
+          const tNear = (-qb - root) / (2 * qa);
+          const tFar = (-qb + root) / (2 * qa);
+          const candidates = [tNear, tFar].filter(t => t >= 0 && t <= 1);
+          if (candidates.length) boundaryT = startsInside ? candidates[candidates.length - 1] : candidates[0];
+        }
+        const boundaryX = fromX + sx * boundaryT - building.x;
+        const boundaryZ = fromZ + sz * boundaryT - building.z;
+        const angle = Math.atan2(boundaryX, boundaryZ);
         const angularHalfWidth = Math.asin(Math.min(0.95,
           ((building.doorWidth || 1.24) * 0.5 + actorRadius) / wallRadius));
         let angleDelta = angle - building.doorAngle;
