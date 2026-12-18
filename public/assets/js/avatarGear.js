@@ -356,8 +356,9 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
     head: ['head', 'neck'],
     torso: [
       'spine_01', 'spine_1', 'spine1', 'spine_02', 'spine_2', 'spine2',
-      'spine_03', 'spine_3', 'spine3', 'chest', 'clavicle_l', 'clavicle_r',
-      'shoulder_l', 'shoulder_r', 'leftshoulder', 'rightshoulder',
+      'spine_03', 'spine_3', 'spine3', 'chest', 'pelvis', 'hips',
+      'clavicle_l', 'clavicle_r', 'shoulder_l', 'shoulder_r',
+      'leftshoulder', 'rightshoulder',
     ],
     legs: [
       'pelvis', 'hips', 'thigh_l', 'thigh_r', 'leftupleg', 'rightupleg',
