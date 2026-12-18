@@ -11,6 +11,10 @@ const STAR_CLASSES = [
   { name: 'M', color: 0xff684b, glow: 0xe94c38, radius: 5.1, intensity: 1.12, sky: 0xb87d70 },
 ];
 
+// Keep visual celestial bodies beyond the distant terrain horizon so terrain depth
+// naturally occludes them instead of allowing sun/moons to show through hills.
+const CELESTIAL_DISTANCE_SCALE = 40;
+
 const MOON_SURFACES = [
   { color: 0xc5cedd, glow: 0xb7c9e8, reflectance: 0.19 },
   { color: 0xb9c5d1, glow: 0xa4c4d8, reflectance: 0.16 },
@@ -33,7 +37,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   const starClass = STAR_CLASSES[Math.floor(rng() * STAR_CLASSES.length)];
   const starMaterial = new THREE.MeshBasicMaterial({ color: starClass.color, fog: false });
   const star = new THREE.Mesh(
-    new THREE.SphereGeometry(starClass.radius, 32, 20),
+    new THREE.SphereGeometry(starClass.radius * CELESTIAL_DISTANCE_SCALE, 32, 20),
     starMaterial
   );
   star.name = `world-star-class-${starClass.name}`;
@@ -47,7 +51,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     depthWrite: false,
     fog: false,
   }));
-  starGlow.scale.set(starClass.radius * 5.4, starClass.radius * 5.4, 1);
+  starGlow.scale.set(starClass.radius * 5.4 * CELESTIAL_DISTANCE_SCALE, starClass.radius * 5.4 * CELESTIAL_DISTANCE_SCALE, 1);
   star.add(starGlow);
 
   const starHalo = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -58,14 +62,14 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     depthWrite: false,
     fog: false,
   }));
-  starHalo.scale.set(starClass.radius * 10, starClass.radius * 10, 1);
+  starHalo.scale.set(starClass.radius * 10 * CELESTIAL_DISTANCE_SCALE, starClass.radius * 10 * CELESTIAL_DISTANCE_SCALE, 1);
   star.add(starHalo);
 
   const starfieldPositions = new Float32Array(1200 * 3);
   for (let i = 0; i < 1200; i += 1) {
     const y = rng() * 0.94 + 0.06;
     const angle = rng() * Math.PI * 2;
-    const radius = 230 + rng() * 12;
+    const radius = 190 * CELESTIAL_DISTANCE_SCALE + rng() * 10 * CELESTIAL_DISTANCE_SCALE;
     const horizontal = Math.sqrt(1 - y * y);
     starfieldPositions[i * 3] = Math.cos(angle) * horizontal * radius;
     starfieldPositions[i * 3 + 1] = y * radius;
@@ -89,8 +93,8 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   const moons = [];
   for (let index = 0; index < moonCount; index += 1) {
     const surface = MOON_SURFACES[Math.floor(rng() * MOON_SURFACES.length)];
-    const radius = seededRange(rng, 2.0, 5.2);
-    const orbitRadius = seededRange(rng, 105, 139);
+    const radius = seededRange(rng, 2.0, 5.2) * CELESTIAL_DISTANCE_SCALE;
+    const orbitRadius = seededRange(rng, 105, 139) * CELESTIAL_DISTANCE_SCALE;
     const periodHours = seededRange(rng, 22, 78);
     const inclination = seededRange(rng, -0.48, 0.48);
     const phase = rng() * Math.PI * 2;
@@ -152,7 +156,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   const planetPalette = [0xe6a06b, 0x9bb8d5, 0xb8a0d8, 0xd5c48c, 0x8bc4b4];
   const planetCount = 1 + Math.floor(rng() * 3);
   for (let i = 0; i < planetCount; i += 1) {
-    const radius = seededRange(rng, 0.8, 2.1);
+    const radius = seededRange(rng, 0.8, 2.1) * CELESTIAL_DISTANCE_SCALE;
     const planet = new THREE.Mesh(
       new THREE.SphereGeometry(radius, 12, 8),
       new THREE.MeshBasicMaterial({
@@ -166,7 +170,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     group.add(planet);
     decorativePlanets.push({
       mesh: planet,
-      radius: seededRange(rng, 155, 195),
+      radius: seededRange(rng, 155, 195) * CELESTIAL_DISTANCE_SCALE,
       phase: rng() * Math.PI * 2,
       speed: seededRange(rng, 0.025, 0.09) * (rng() < 0.5 ? -1 : 1),
       inclination: seededRange(rng, -0.35, 0.35),
@@ -194,7 +198,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   const moonDirection = new THREE.Vector3();
   const focus = new THREE.Vector3();
   const worldUp = new THREE.Vector3(0, 1, 0);
-  const starDistance = 132;
+  const starDistance = 132 * CELESTIAL_DISTANCE_SCALE;
 
   function getStarDirection(hours = currentHours(), target = starDirection) {
     const phase = ((hours - 6) / 24) * Math.PI * 2;
