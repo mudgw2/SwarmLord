@@ -236,6 +236,9 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
         max_hp: Number(m.maxHp || 0),
         damage: Number(m.damage || 0),
         speed: Number(m.speed || 0),
+        // Persist the complete creature definition so rank changes never
+        // replace its species, model source, grade, colors, or base attributes.
+        spec: m.spec && typeof m.spec === 'object' ? m.spec : null,
       }));
       const response = await fetch('api/save_minion_roster.php', {
         method: 'POST',
