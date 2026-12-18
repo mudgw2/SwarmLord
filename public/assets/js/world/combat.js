@@ -75,9 +75,7 @@ export function createTrainingDummy(scene, terrain, x, z) {
 
   scene.add(root);
 
-  // Billboard eye: aperture and degree readout communicate how exposed the
-  // player is to this target. The same awareness contract can be reused by
-  // future hostile NPCs.
+  // Billboard eye aperture communicates exposure visually without a backing panel or text.
   const eyeCanvas = document.createElement('canvas');
   eyeCanvas.width = 256;
   eyeCanvas.height = 128;
@@ -91,7 +89,7 @@ export function createTrainingDummy(scene, terrain, x, z) {
     depthWrite: false,
   }));
   eyeSprite.position.set(0, 3.25, 0);
-  eyeSprite.scale.set(1.55, 0.78, 1);
+  eyeSprite.scale.set(0.775, 0.39, 1);
   eyeSprite.renderOrder = 30;
   root.add(eyeSprite);
 
@@ -108,11 +106,6 @@ export function createTrainingDummy(scene, terrain, x, z) {
     const opening = THREE.MathUtils.clamp(degrees / 180, 0, 1);
     const ctx = eyeContext;
     ctx.clearRect(0, 0, eyeCanvas.width, eyeCanvas.height);
-    ctx.fillStyle = 'rgba(8, 15, 25, 0.88)';
-    ctx.beginPath();
-    ctx.roundRect(7, 7, 242, 114, 20);
-    ctx.fill();
-
     const aperture = 4 + opening * 43;
     ctx.beginPath();
     ctx.moveTo(31, 62);
@@ -136,11 +129,6 @@ export function createTrainingDummy(scene, terrain, x, z) {
       ctx.fill();
     }
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 23px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(degrees)}°`, 128, 103);
     eyeTexture.needsUpdate = true;
     lastEyeDegrees = degrees;
   }
