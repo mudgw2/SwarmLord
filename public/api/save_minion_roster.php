@@ -26,7 +26,7 @@ try {
             $rank = (string)($entry['rank'] ?? 'soldier');
             if (!in_array($rank, ['soldier','hero','commander'], true)) throw new InvalidArgumentException('Invalid minion rank.');
             $parent = isset($entry['commander_id']) && $entry['commander_id'] !== '' ? (string)$entry['commander_id'] : null;
-            $clean[$id] = ['id'=>$id,'name'=>mb_substr(trim((string)($entry['name'] ?? $id)),0,48),'rank'=>$rank,'commander_id'=>$parent,'dismissed'=>(bool)($entry['dismissed'] ?? false),'hp'=>max(0,(float)($entry['hp'] ?? 0)),'max_hp'=>max(1,(float)($entry['max_hp'] ?? 1)),'damage'=>max(0,(float)($entry['damage'] ?? 0)),'speed'=>max(0,(float)($entry['speed'] ?? 0))];
+            $clean[$id] = ['id'=>$id,'name'=>swarmlord_mb_substr(trim((string)($entry['name'] ?? $id)),0,48),'rank'=>$rank,'commander_id'=>$parent,'dismissed'=>(bool)($entry['dismissed'] ?? false),'hp'=>max(0,(float)($entry['hp'] ?? 0)),'max_hp'=>max(1,(float)($entry['max_hp'] ?? 1)),'damage'=>max(0,(float)($entry['damage'] ?? 0)),'speed'=>max(0,(float)($entry['speed'] ?? 0))];
         }
         foreach ($clean as $id => $entry) {
             $parentId = $entry['commander_id'];
