@@ -61,7 +61,9 @@ if (function_exists('get_all_characters')) {
 }
 $allChars = array_values(array_filter(is_array($allChars) ? $allChars : [], 'is_array'));
 
-$showcaseChar = null;
+// The landing-page renderer only receives presentation-safe fields. Never fall
+// back to another account's character when the visitor is unauthenticated.
+$showcaseSource = null;
 $curUser = current_user();
 if (is_array($curUser)) {
     $uid = (string)($curUser['id'] ?? '');
@@ -70,26 +72,32 @@ if (is_array($curUser)) {
         $cAcct = (string)($c['account_id'] ?? '');
         $cUser = strtolower((string)($c['username'] ?? ''));
         if (($uid !== '' && $cAcct === $uid) || ($uname !== '' && ($cAcct === $uname || $cUser === $uname))) {
-            $showcaseChar = $c;
+            $showcaseSource = $c;
             break;
         }
     }
 }
-if ($showcaseChar === null && !empty($allChars)) {
-    $showcaseChar = $allChars[0];
+
+$showcaseChar = [
+    'name' => 'Vaelen',
+    'archetype' => 'Broodbinder',
+    'morality' => 0,
+    'coat_hex' => '#3b5978',
+    'accent_hex' => '#38bdf8',
+    'starting_minions' => 24,
+    'swarm_cap' => 80,
+    'gear' => [],
+];
+if (is_array($showcaseSource)) {
+    foreach (['name', 'archetype', 'morality', 'coat_hex', 'accent_hex', 'swarm_cap', 'gear'] as $field) {
+        if (array_key_exists($field, $showcaseSource)) {
+            $showcaseChar[$field] = $showcaseSource[$field];
+        }
+    }
+    // The preview uses a fixed display count, not the player's saved roster.
+    $showcaseChar['starting_minions'] = 24;
 }
-if ($showcaseChar === null) {
-    $showcaseChar = [
-        'name' => 'Vaelen',
-        'archetype' => 'Broodbinder',
-        'morality' => 0,
-        'coat_hex' => '#3b5978',
-        'accent_hex' => '#38bdf8',
-        'starting_minions' => 24,
-        'swarm_cap' => 80,
-        'gear' => [],
-    ];
-}
+$showcaseChar['gear'] = is_array($showcaseChar['gear'] ?? null) ? $showcaseChar['gear'] : [];
 
 $objectsList = [];
 $objsFile = defined('SWARMLORD_OBJECTS_FILE') ? SWARMLORD_OBJECTS_FILE : (__DIR__ . '/../data/objects.json');
