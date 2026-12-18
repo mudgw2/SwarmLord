@@ -120,7 +120,7 @@ $landingConfig = [
       filter:blur(22px); opacity:.8; pointer-events:none;
     }
     #landing-brand #landing-logo-smoke {
-      position:absolute; z-index:0; inset:0; width:100%; height:100%;
+      position:absolute; z-index:0; top:-70%; left:0; width:100%; height:240%;
       pointer-events:none; overflow:visible;
     }
     #landing-brand img {
