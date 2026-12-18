@@ -1300,7 +1300,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
             // toward the council aisle rather than along the room's Z axis.
             consider('sit', bx, bz, bx - side * 0.95, bz,
               -side * Math.PI * 0.5,
-              { seatHeight: 0.625, furniture: 'town-hall-public-bench' });
+              { seatHeight: 0.685, furniture: 'town-hall-public-bench' });
           }
         } else {
           const stoolX = building.radius * 0.48;
@@ -1308,7 +1308,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           // The stool is kept against the right-hand perimeter; approach it
           // from the open central side and land on the centre of its seat.
           consider('sit', stoolX, stoolZ, stoolX - 0.9, stoolZ,
-            -Math.PI * 0.5, { seatHeight: 0.575, furniture: 'interior-stool' });
+            -Math.PI * 0.5, { seatHeight: 0.635, furniture: 'interior-stool' });
           const bedX = -building.radius * 0.34;
           const bedZ = -building.radius * 0.34;
           consider('sleep', bedX, bedZ, bedX, bedZ + 1.05,
