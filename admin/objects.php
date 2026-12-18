@@ -195,6 +195,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
     <div class="text-secondary small">Manage equippable gear, model presets, colors, and stat modifiers.</div>
   </div>
   <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-primary" href="objects.php?new=1">+ Add Object</a>
     <a class="btn btn-sm btn-outline-secondary" href="index.php">Admin Home</a>
     <a class="btn btn-sm btn-outline-warning" href="minions.php">Minions</a>
     <form method="post" class="d-inline">
@@ -350,7 +351,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-sm w-100">Save Object</button>
+          <button type="submit" class="btn btn-primary btn-sm w-100"><?= $editItem ? 'Save Changes' : 'Add Object' ?></button>
         </form>
       </div>
     </div>
@@ -514,7 +515,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 });
                 current = model;
                 group.add(current);
-                if (sourceEl) sourceEl.textContent = `Loaded GLB: ${isClothHood ? 'model_samples/hood.glb' : glbPath}`;
+                if (sourceEl) sourceEl.textContent = `Loaded GLB: ${glbPath}`;
                 return;
               } catch (glbError) {
                 console.warn('[Swarmlord admin preview] GLB failed; showing procedural fallback.', glbPath, glbError);
