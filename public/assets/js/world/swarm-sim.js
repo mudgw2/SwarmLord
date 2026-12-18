@@ -378,6 +378,7 @@ export function createSwarmSimulation({
   scene.add(minionGroup);
 
   const minions = [];
+  const savedMinionRoster = Array.isArray(characterConfig.minion_roster) ? characterConfig.minion_roster : [];
   const squads = [];
   let activeMinionCount = 0;
   let buildToken = 0;
@@ -448,8 +449,15 @@ export function createSwarmSimulation({
     holder.rotation.y = ang;
     minionGroup.add(holder);
 
+    const saved = savedMinionRoster[index] || null;
+    const stableId = String(saved?.id || `minion_${index + 1}`);
+    const defaultCommanderId = index > 0 ? String(savedMinionRoster[0]?.id || 'minion_1') : null;
     return {
-      id: spec.id || (isHero ? 'minion_hero_1' : `minion_${index + 1}`),
+      id: stableId,
+      name: String(saved?.name || (isHero ? 'Swarm Commander' : `Soldier ${index}`)),
+      rank: ['soldier', 'hero', 'commander'].includes(saved?.rank) ? saved.rank : (isHero ? 'commander' : 'soldier'),
+      commander_id: saved?.commander_id !== undefined ? saved.commander_id : defaultCommanderId,
+      dismissed: Boolean(saved?.dismissed),
       slot: index + 1,
       role: isHero ? 'hero' : 'squad',
       squadIndex,
@@ -855,6 +863,8 @@ export function createSwarmSimulation({
 
     for (let i = 0; i < count; i += 1) {
       const m = minions[i];
+      if (m.dismissed) { if (m.holder) m.holder.visible = false; continue; }
+      if (m.holder) m.holder.visible = true;
       const isHero = i === 0;
 
       if (isHero) {
