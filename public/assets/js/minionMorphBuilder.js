@@ -166,366 +166,187 @@ function pushHornPairParts(bucket, xPos, yPos, zPos, length, radius, flareOut = 
 }
 
 function getCrowWingGeometries(role, rank) {
-  const cacheKey = `crow_wings_v3|${role}|${rank}`;
+  const cacheKey = `crow_wings_v4|${role}|${rank}`;
   if (mergedMorphCache.has(cacheKey)) return mergedMorphCache.get(cacheKey);
 
-  const roleWidthMult = role === 'defense' ? 1.12 : role === 'support' ? 1.04 : 1;
-  const gradeSpan = 1 + (rank - 1) * 0.075;
-
-  const buildSingleWing = (side) => {
-    const coatParts = [];
-    const accentParts = [];
-
-    // ShapeGeometry is authored in the X/Z plane and turned face-up. Each
-    // feather is a separate low-poly silhouette layered over the wing mantle.
-    const addWingShape = (bucket, points, y) => {
+  const roleWidth = role === 'defense' ? 1.08 : role === 'support' ? 1.02 : 1;
+  const gradeSpan = 1 + (rank - 1) * 0.045;
+  const buildWing = (side) => {
+    const parts = [];
+    const addShape = (points, y, depth = 0.018) => {
       const shape = new THREE.Shape();
-      points.forEach(([x, z], index) => {
-        const px = side * x * gradeSpan * roleWidthMult;
+      points.forEach(([x, z], i) => {
+        const px = side * x * gradeSpan * roleWidth;
         const pz = z * gradeSpan;
-        if (index === 0) shape.moveTo(px, -pz);
+        if (i === 0) shape.moveTo(px, -pz);
         else shape.lineTo(px, -pz);
       });
       shape.closePath();
-      const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, steps: 1, curveSegments: 1 });
-      geometry.rotateX(-Math.PI / 2);
-      geometry.translate(0, y, 0);
-      pushTransformedPart(bucket, geometry);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth, bevelEnabled: false, steps: 1, curveSegments: 1,
+      });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, y, 0);
+      pushTransformedPart(parts, geo);
     };
 
-    const addFeather = (bucket, baseX, baseZ, tipX, tipZ, width, y) => {
-      const dx = tipX - baseX;
-      const dz = tipZ - baseZ;
-      const length = Math.max(0.001, Math.hypot(dx, dz));
-      const px = (-dz / length) * width * 0.5;
-      const pz = (dx / length) * width * 0.5;
-      const points = [
-        [baseX - px * 0.48, baseZ - pz * 0.48],
-        [baseX + dx * 0.42 - px, baseZ + dz * 0.42 - pz],
-        [baseX + dx * 0.82 - px * 0.55, baseZ + dz * 0.82 - pz * 0.55],
-        [tipX, tipZ],
-        [baseX + dx * 0.82 + px * 0.55, baseZ + dz * 0.82 + pz * 0.55],
-        [baseX + dx * 0.42 + px, baseZ + dz * 0.42 + pz],
-        [baseX + px * 0.48, baseZ + pz * 0.48],
-      ];
-      addWingShape(bucket, points, y);
-    };
+    // One broad, tapered wing silhouette; the outer edge is intentionally
+    // angular and fingered, but the feather count stays modest for swarm use.
+    addShape([
+      [0.015, 0.105], [0.15, 0.16], [0.36, 0.17], [0.58, 0.11],
+      [0.78, -0.015], [0.91, -0.22], [0.87, -0.34], [0.77, -0.32],
+      [0.68, -0.43], [0.59, -0.31], [0.49, -0.40], [0.40, -0.27],
+      [0.29, -0.34], [0.20, -0.20], [0.08, -0.12],
+    ], 0.008, 0.022);
 
-    // Continuous wing mantle gives the feathers a believable shoulder-to-wrist
-    // silhouette instead of the old disconnected box-and-cone construction.
-    addWingShape(coatParts, [
-      [0.015, 0.105], [0.16, 0.16], [0.39, 0.17], [0.62, 0.10],
-      [0.79, -0.045], [0.84, -0.27], [0.73, -0.31],
-      [0.59, -0.25], [0.45, -0.19], [0.29, -0.13],
-      [0.14, -0.105], [0.025, -0.075],
-    ], 0.008);
+    // Broad secondary feather planes read as facets rather than individual
+    // decorative quills. They overlap the mantle and remain part of one mesh.
+    const featherSets = [
+      [[0.10, -0.015], [0.30, -0.06], [0.51, -0.31], [0.36, -0.24]],
+      [[0.23, 0.015], [0.43, -0.015], [0.66, -0.34], [0.49, -0.27]],
+      [[0.37, 0.035], [0.57, 0.005], [0.80, -0.29], [0.63, -0.25]],
+    ];
+    for (const quad of featherSets) addShape(quad, 0.024, 0.012);
 
-    // Long outer primaries form the recognizable fingered crow-wing edge.
-    for (let i = 0; i < 7; i += 1) {
-      const t = i / 6;
-      addFeather(
-        coatParts,
-        0.38 + t * 0.18,
-        0.035 - t * 0.12,
-        0.69 + t * 0.19,
-        -0.29 - t * 0.31,
-        0.105 - t * 0.018,
-        0.018 + (i % 2) * 0.001
-      );
-    }
-
-    // Shorter secondaries overlap the inner trailing edge and create visible
-    // feather layering without turning the silhouette into a rigid fan.
-    for (let i = 0; i < 7; i += 1) {
-      const t = i / 6;
-      addFeather(
-        coatParts,
-        0.09 + t * 0.31,
-        -0.035 - t * 0.045,
-        0.20 + t * 0.36,
-        -0.31 - t * 0.08,
-        0.105,
-        0.021 + (i % 2) * 0.001
-      );
-    }
-
-    // Compact covert feathers blend the shoulder into the flight feathers.
-    for (let i = 0; i < 4; i += 1) {
-      const t = i / 3;
-      addFeather(
-        coatParts,
-        0.035 + t * 0.19,
-        0.105 - t * 0.035,
-        0.15 + t * 0.22,
-        -0.075 - t * 0.035,
-        0.082,
-        0.026
-      );
-    }
-
-    // A compact shoulder/scapular mass gives the wing a physical attachment
-    // to the torso at every grade; the coat material keeps it integrated.
-    pushTransformedPart(
-      coatParts,
-      new THREE.IcosahedronGeometry(0.078 + rank * 0.003, 1),
-      {
-        pos: [side * 0.105, 0.026, 0.045],
-        scale: [1.55, 0.48, 1.2],
-      }
-    );
-
-    // Grade IV gains a subtle raised shoulder mantle; it remains the same
-    // crow species and silhouette rather than becoming a different creature.
-    if (rank >= 4) {
-      pushTransformedPart(
-        accentParts,
-        new THREE.IcosahedronGeometry(0.075, 1),
-        { pos: [side * 0.105, 0.034, 0.045], scale: [1.65, 0.42, 1.1] }
-      );
-    }
-
-    const mergedCoat = coatParts.length ? mergeGeometries(coatParts, false) : null;
-    const mergedAccent = accentParts.length ? mergeGeometries(accentParts, false) : null;
-    for (const part of coatParts) part.dispose();
-    for (const part of accentParts) part.dispose();
-    return { coatGeo: mergedCoat, accentGeo: mergedAccent };
+    const geo = parts.length ? mergeGeometries(parts, false) : null;
+    for (const part of parts) part.dispose();
+    return { coatGeo: geo, accentGeo: null };
   };
 
-  const result = { left: buildSingleWing(-1), right: buildSingleWing(1) };
+  const result = { left: buildWing(-1), right: buildWing(1) };
   mergedMorphCache.set(cacheKey, result);
   return result;
 }
-
 function getMergedMorphGeometries(type, subType, role, rank) {
-  const key = `${type}|${subType}|${role}|${rank}`;
-  if (mergedMorphCache.has(key)) {
-    return mergedMorphCache.get(key);
-  }
+  const key = `creature_style_v1|${type}|${subType}|${role}|${rank}`;
+  if (mergedMorphCache.has(key)) return mergedMorphCache.get(key);
 
   const coatParts = [];
   const accentParts = [];
-  const roleWidthMult = role === 'defense' ? 1.2 : role === 'support' ? 1.05 : 1.0;
+  const roleWidth = role === 'defense' ? 1.12 : role === 'support' ? 1.04 : 1;
+  const addIco = (bucket, radius, pos, scale = [1, 1, 1], detail = 1) =>
+    pushTransformedPart(bucket, new THREE.IcosahedronGeometry(radius, detail), { pos, scale });
+  const addCone = (bucket, radius, height, pos, rot = [0, 0, 0], radial = 5, scale = [1, 1, 1]) =>
+    pushTransformedPart(bucket, new THREE.ConeGeometry(radius, height, radial), { pos, rot, scale });
 
-  if (type === 'snake') {
-    const segments = 5 + rank * 2;
-    for (let i = 0; i < segments; i += 1) {
-      const t = i / Math.max(1, segments - 1);
-      const swell = Math.sin(t * Math.PI) * (0.04 + rank * 0.015);
-      const rad = Math.max(0.03, (0.11 - t * 0.065 + swell) * roleWidthMult);
-      const waveX = Math.sin(t * Math.PI * 2.2) * (0.12 + rank * 0.025);
-      const liftY = 0.09 + Math.cos(t * Math.PI * 1.4) * (0.04 * rank);
-      const targetBucket = i % 3 === 0 ? accentParts : coatParts;
-
-      pushTransformedPart(
-        targetBucket,
-        new THREE.OctahedronGeometry(rad, 0),
-        {
-          pos: [waveX, liftY, -t * (0.55 + rank * 0.1)],
-          scale: [1.15, 0.85, 1.35],
-        }
-      );
-    }
-
-    pushTransformedPart(
-      coatParts,
-      new THREE.ConeGeometry(0.11 + rank * 0.015, 0.24 + rank * 0.03, 5),
-      {
-        pos: [0, 0.14 + rank * 0.02, 0.14],
-        rot: [Math.PI * 0.5, 0, 0],
-      }
-    );
-
-    if (rank >= 2 || subType === 'viper' || subType === 'wyrm') {
-      pushHornPairParts(
-        accentParts,
-        0.055,
-        0.11 + rank * 0.015,
-        0.24,
-        0.11 + rank * 0.02,
-        0.018,
-        0.22
-      );
-    }
-    if (rank >= 3 || subType === 'hooded') {
-      pushTransformedPart(
-        accentParts,
-        new THREE.BoxGeometry(0.24 + rank * 0.04, 0.18 + rank * 0.02, 0.04),
-        {
-          pos: [0, 0.17 + rank * 0.02, 0.08],
-        }
-      );
-    }
-    if (rank >= 4 || subType === 'wyrm') {
-      for (let s = 0; s < 4; s += 1) {
-        pushTransformedPart(
-          accentParts,
-          new THREE.ConeGeometry(0.035, 0.14, 5),
-          {
-            pos: [0, 0.2 + rank * 0.02, 0.02 - s * 0.14],
-            rot: [-0.35, 0, 0],
-          }
-        );
-      }
-    }
-  } else if (subType === 'crow') {
-    pushTransformedPart(
-      coatParts,
-      new THREE.OctahedronGeometry(0.165 * roleWidthMult, 0),
-      {
-        pos: [0, 0.21, -0.02],
-        rot: [-0.22, 0, 0],
-        scale: [0.92, 0.95, 1.38],
-      }
-    );
-
-    pushTransformedPart(
-      coatParts,
-      new THREE.OctahedronGeometry(0.095 * roleWidthMult, 0),
-      {
-        pos: [0, 0.30, 0.16],
-        rot: [0.12, 0, 0],
-        scale: [0.95, 0.95, 1.15],
-      }
-    );
-
-    pushTransformedPart(
-      accentParts,
-      new THREE.ConeGeometry(0.036 + rank * 0.006, 0.16 + rank * 0.02, 5),
-      {
-        pos: [0, 0.285, 0.29],
-        rot: [Math.PI * 0.56, 0, 0],
-        scale: [0.85, 1, 1.15],
-      }
-    );
-
-    // Five individually tapered tail feathers replace the old single cone.
-    // Their slight fan keeps the crow silhouette readable from behind and above.
+  if (subType === 'crow') {
+    // Compact corvid body: deep chest, sloped back, raised neck and distinct
+    // head/beak. Forward is +Z; the long tail points toward -Z.
+    addIco(coatParts, 0.19 * roleWidth, [0, 0.205, -0.015], [0.88, 0.92, 1.48]);
+    addIco(coatParts, 0.105, [0, 0.295, 0.17], [0.88, 1.0, 1.05]);
+    addIco(coatParts, 0.082, [0, 0.345, 0.245], [0.92, 0.9, 0.92]);
+    addCone(accentParts, 0.035 + rank * 0.003, 0.17, [0, 0.325, 0.355],
+      [Math.PI / 2, 0, 0], 5, [0.8, 1, 1.05]);
+    // A narrow, tapered tail fan rather than a single blunt cone.
     for (let i = -2; i <= 2; i += 1) {
-      pushTransformedPart(
-        coatParts,
-        new THREE.ConeGeometry(0.025 + rank * 0.003, 0.30 + rank * 0.025, 4),
-        {
-          pos: [i * 0.038, 0.18, -0.29],
-          rot: [-Math.PI / 2, 0, i * 0.11],
-          scale: [1, 1, 0.62],
-        }
-      );
+      addCone(coatParts, 0.025, 0.34 + rank * 0.012, [i * 0.027, 0.17, -0.31],
+        [-Math.PI / 2, 0, i * 0.075], 4, [0.9, 1, 0.72]);
     }
-
-    pushLegPairParts(accentParts, 0.01, 0.075, 0.08, 0.13, 0.016, 0.12);
-
-    if (rank >= 2) {
-      pushHornPairParts(
-        accentParts,
-        0.035,
-        0.35 + rank * 0.01,
-        0.13,
-        0.09 + rank * 0.02,
-        0.016,
-        0.16
-      );
+    // Long shanks and small feet establish the bird's ground silhouette.
+    pushLegPairParts(accentParts, 0.045, 0.075, 0.075, 0.15, 0.013, 0.10);
+    for (const side of [-1, 1]) {
+      addCone(accentParts, 0.012, 0.085, [side * 0.075, 0.018, 0.085],
+        [Math.PI / 2, 0, side * 0.16], 4, [1, 1, 0.55]);
+      addIco(accentParts, 0.018, [side * 0.072, 0.35, 0.292], [0.65, 0.65, 0.5], 0);
     }
+    if (rank >= 3) addIco(accentParts, 0.045, [0, 0.405, 0.19], [1.0, 0.45, 0.9], 0);
     if (rank >= 4) {
-      pushTransformedPart(
-        accentParts,
-        new THREE.ConeGeometry(0.03, 0.14, 4),
-        {
-          pos: [0, 0.38, 0.12],
-          rot: [-0.45, 0, 0],
-        }
-      );
+      addCone(accentParts, 0.022, 0.11, [0, 0.43, 0.16], [-0.45, 0, 0], 4);
     }
   } else if (subType === 'rat') {
-    pushTransformedPart(
-      coatParts,
-      new THREE.OctahedronGeometry(0.18 * roleWidthMult, 0),
-      {
-        pos: [0, 0.18, 0],
-        scale: [1.05, 0.9, 1.45],
-      }
-    );
-
-    pushTransformedPart(
-      coatParts,
-      new THREE.ConeGeometry(0.07, 0.18, 5),
-      {
-        pos: [0, 0.18, 0.26],
-        rot: [Math.PI * 0.5, 0, 0],
-      }
-    );
-
-    pushTransformedPart(
-      accentParts,
-      new THREE.CylinderGeometry(0.012, 0.025, 0.36 + rank * 0.04, 5),
-      {
-        pos: [0, 0.2, -0.34],
-        rot: [Math.PI * 0.38, 0, 0],
-      }
-    );
-
-    pushLegPairParts(coatParts, 0.12, 0.08, 0.13, 0.14, 0.022, 0.35);
-    pushLegPairParts(coatParts, -0.11, 0.09, 0.14, 0.16, 0.026, 0.35);
-
+    // Low, elongated rodent with a tapered muzzle, visible ears, haunches,
+    // four short legs and a long tapering tail.
+    addIco(coatParts, 0.18 * roleWidth, [0, 0.16, -0.035], [1.0, 0.78, 1.48]);
+    addIco(coatParts, 0.112, [0, 0.205, 0.205], [0.9, 0.82, 1.05]);
+    addCone(coatParts, 0.061, 0.19, [0, 0.17, 0.345], [Math.PI / 2, 0, 0], 5, [0.78, 0.72, 1.0]);
+    for (const side of [-1, 1]) {
+      addIco(accentParts, 0.055, [side * 0.078, 0.285, 0.19], [0.65, 1.35, 0.42], 0);
+      addIco(accentParts, 0.014, [side * 0.092, 0.225, 0.265], [0.7, 0.7, 0.55], 0);
+    }
+    // Tail is a single tapered low-sided segment, not a string of beads.
+    pushTransformedPart(coatParts, new THREE.CylinderGeometry(0.009, 0.026, 0.43, 5), {
+      pos: [0, 0.13, -0.39], rot: [-Math.PI / 2, 0, 0],
+    });
+    pushLegPairParts(coatParts, 0.105, 0.065, 0.105, 0.115, 0.021, 0.28);
+    pushLegPairParts(coatParts, -0.13, 0.065, 0.12, 0.12, 0.022, 0.3);
     if (rank >= 2) {
-      pushHornPairParts(accentParts, 0.035, 0.14, 0.33, 0.09 + rank * 0.015, 0.015, 0.08);
+      addIco(accentParts, 0.018, [0, 0.19, 0.415], [1, 0.65, 0.55], 0);
     }
     if (rank >= 3) {
-      for (let r = 0; r < rank - 1; r += 1) {
-        pushTransformedPart(
-          accentParts,
-          new THREE.ConeGeometry(0.035, 0.11, 5),
-          {
-            pos: [0, 0.31, 0.08 - r * 0.11],
-            rot: [-0.25, 0, 0],
-          }
-        );
-      }
-    }
-  } else {
-    pushTransformedPart(
-      coatParts,
-      new THREE.OctahedronGeometry(0.16 * roleWidthMult, 0),
-      {
-        pos: [0, 0.17, 0.06],
-        scale: [1.1, 0.85, 1.2],
-      }
-    );
-
-    const abdomenBucket = rank >= 3 ? accentParts : coatParts;
-    pushTransformedPart(
-      abdomenBucket,
-      new THREE.OctahedronGeometry(0.19 * roleWidthMult, 0),
-      {
-        pos: [0, 0.19, -0.18],
-        scale: [1.15, 0.9, 1.35],
-      }
-    );
-
-    const legPairs = rank >= 3 ? 4 : rank >= 2 ? 3 : 2;
-    for (let p = 0; p < legPairs; p += 1) {
-      const zOff = 0.12 - p * 0.11;
-      pushLegPairParts(coatParts, zOff, 0.08, 0.15, 0.15 + rank * 0.015, 0.016, 0.55);
-    }
-
-    if (rank >= 2) {
-      pushHornPairParts(accentParts, 0.07, 0.14, 0.25, 0.15 + rank * 0.02, 0.022, 0.35);
+      addIco(accentParts, 0.045, [0, 0.31, 0.16], [1.2, 0.45, 0.7], 0);
     }
     if (rank >= 4) {
-      pushHornPairParts(accentParts, 0.04, 0.28, 0.18, 0.22, 0.028, 0.18);
+      for (const side of [-1, 1]) addCone(accentParts, 0.018, 0.09,
+        [side * 0.07, 0.34, 0.13], [0, 0, -side * 0.35], 4);
+    }
+  } else if (type === 'snake' || subType === 'viper' || subType === 'snake') {
+    // Overlapping faceted body sections form one continuous serpentine curve;
+    // overlap avoids the disconnected bead appearance of the previous model.
+    const segments = 9 + rank;
+    for (let i = 0; i < segments; i += 1) {
+      const t = i / (segments - 1);
+      const z = 0.28 - t * 0.78;
+      const x = Math.sin(t * Math.PI * 2.0) * (0.105 + rank * 0.008);
+      const y = 0.095 + Math.sin(t * Math.PI) * 0.035;
+      const radius = (0.092 - t * 0.048) * roleWidth;
+      addIco(i % 4 === 0 ? accentParts : coatParts, radius, [x, y, z],
+        [1.0, 0.78, 1.28], 0);
+    }
+    addIco(coatParts, 0.095, [0, 0.14, 0.34], [0.88, 0.8, 1.2], 0);
+    addIco(accentParts, 0.014, [-0.052, 0.17, 0.405], [0.7, 0.7, 0.7], 0);
+    addIco(accentParts, 0.014, [0.052, 0.17, 0.405], [0.7, 0.7, 0.7], 0);
+    addCone(coatParts, 0.052, 0.14, [0, 0.115, 0.45], [Math.PI / 2, 0, 0], 5, [0.8, 0.7, 1]);
+    if (subType === 'viper' || rank >= 2) {
+      // Low, swept viper brow/cheek planes; no oversized horns that change
+      // the underlying species silhouette.
+      for (const side of [-1, 1]) {
+        addCone(accentParts, 0.018, 0.085, [side * 0.064, 0.205, 0.32],
+          [0.15, 0, -side * 0.48], 4);
+      }
+    }
+    if (rank >= 3) {
+      addIco(accentParts, 0.12, [0, 0.18, 0.29], [1.8, 0.75, 0.42], 0);
+    }
+    if (rank >= 4) {
+      for (let i = 0; i < 3; i += 1) addCone(accentParts, 0.014, 0.075,
+        [0, 0.19, 0.05 - i * 0.13], [-0.35, 0, 0], 4);
+    }
+  } else {
+    // Beetle: broad domed wing case, separate pronotum/head, six articulated
+    // legs and small antennae. Large planes keep the reference's faceted look.
+    addIco(coatParts, 0.22 * roleWidth, [0, 0.19, -0.075], [1.0, 0.9, 1.38]);
+    addIco(accentParts, 0.19 * roleWidth, [0, 0.255, -0.065], [0.98, 0.72, 1.34]);
+    addIco(coatParts, 0.105, [0, 0.19, 0.205], [0.95, 0.82, 0.88]);
+    addIco(coatParts, 0.072, [0, 0.16, 0.29], [0.95, 0.75, 0.75], 0);
+    for (const side of [-1, 1]) {
+      addIco(accentParts, 0.022, [side * 0.065, 0.205, 0.345], [0.8, 0.8, 0.6], 0);
+      addCone(coatParts, 0.012, 0.12, [side * 0.035, 0.245, 0.34],
+        [0.2, 0, side * 0.32], 4);
+    }
+    for (let pair = 0; pair < 3; pair += 1) {
+      const z = 0.105 - pair * 0.16;
+      pushLegPairParts(coatParts, z, 0.075, 0.19, 0.17, 0.018, 0.48);
+    }
+    if (rank >= 2) {
+      addIco(accentParts, 0.065, [0, 0.345, -0.075], [1.2, 0.48, 1.0], 0);
+    }
+    if (rank >= 3) {
+      for (const side of [-1, 1]) addCone(accentParts, 0.025, 0.13,
+        [side * 0.12, 0.30, 0.20], [0.2, 0, -side * 0.5], 4);
+    }
+    if (rank >= 4) {
+      addIco(accentParts, 0.08, [0, 0.39, -0.10], [1.25, 0.45, 1.1], 0);
     }
   }
 
-  const mergedCoat = coatParts.length > 0 ? mergeGeometries(coatParts, false) : null;
-  const mergedAccent = accentParts.length > 0 ? mergeGeometries(accentParts, false) : null;
-
+  const coatGeo = coatParts.length ? mergeGeometries(coatParts, false) : null;
+  const accentGeo = accentParts.length ? mergeGeometries(accentParts, false) : null;
   for (const part of coatParts) part.dispose();
   for (const part of accentParts) part.dispose();
-
-  const result = { coatGeo: mergedCoat, accentGeo: mergedAccent };
+  const result = { coatGeo, accentGeo };
   mergedMorphCache.set(key, result);
   return result;
 }
-
 function attachWingPivot(parentGroup, wingParts, coatMat, accentMat, xPos, yPos, zPos, side) {
   const pivot = new THREE.Group();
   pivot.position.set(xPos, yPos, zPos);
