@@ -547,9 +547,13 @@ export function createSwarmSimulation({
   async function rebuildMinionsToCount(targetCount) {
     const token = ++buildToken;
     const requestedCount = Number(targetCount);
+    // A roster entry is the only authority to create a minion. The count
+    // control may dismiss/remove active instances, but can never manufacture
+    // NPCs from catalog defaults or the player's commander title.
+    const definedRosterCount = savedMinionRoster.length;
     const clamped = Math.max(
       0,
-      Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
+      Math.min(definedRosterCount, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
 
     while (minions.length > clamped) {
