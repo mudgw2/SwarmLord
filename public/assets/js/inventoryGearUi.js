@@ -26,7 +26,7 @@ function ensurePreviewRenderer() {
   // for every item repeatedly exhausts the browser's WebGL context limit and
   // can cause the actual world renderer/background to be lost.
   const surface = document.createElement('canvas');
-  previewRenderer = new THREE.WebGLRenderer({ canvas: surface, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  previewRenderer = new THREE.WebGLRenderer({ canvas: surface, alpha: true, antialias: false, preserveDrawingBuffer: false });
   previewRenderer.setPixelRatio(1);
   previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
   previewScene = new THREE.Scene();
