@@ -59,6 +59,7 @@ export function createRallyAndCamera({
   }
 
   const keys = new Set();
+  let isCrouching = false;
 
   function triggerJump() {
     if (!isGrounded) return false;
@@ -73,6 +74,11 @@ export function createRallyAndCamera({
   function onKeyDown(e) {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      e.preventDefault();
+      if (!e.repeat) isCrouching = !isCrouching;
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) {
@@ -191,7 +197,7 @@ export function createRallyAndCamera({
         const nx = worldMoveX / moveLen;
         const nz = worldMoveZ / moveLen;
 
-        speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 13.5 : 8.5;
+        speed = isCrouching ? 3.0 : (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 13.5 : 8.5);
         nextX += nx * speed * safeDt;
         nextZ += nz * speed * safeDt;
         playerGroup.rotation.y = Math.atan2(nx, nz);
@@ -234,6 +240,7 @@ export function createRallyAndCamera({
         speed,
         isGrounded,
         isJumping: !isGrounded,
+        isCrouching,
         verticalOffsetY,
       };
     },
