@@ -338,9 +338,7 @@ export function createSwarmSimulation({
       // Return released slots to their geometry/material batch. Without reuse,
       // every Set/reduce cycle permanently consumes instance capacity until the
       // 5,000-slot batch fills, even when only one Soldier remains visible.
-      if (part.batch && !part.batch.freeIndices.includes(part.index)) {
-        part.batch.freeIndices.push(part.index);
-      }
+      if (part.batch) part.batch.freeIndices.push(part.index);
     }
     rec.instancedParts = null;
   }
