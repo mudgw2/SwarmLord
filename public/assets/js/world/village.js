@@ -185,7 +185,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // Restore the missing wall above the doorway. The main cylindrical wall
     // intentionally has a full-height entrance cut, so this curved header
     // segment bridges the opening from the top of the door to the roof line.
-    const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
+
     const doorwayHeader = addMesh(
       new THREE.CylinderGeometry(radius, radius, Math.max(0.2, height - 2.0), 24, 1, true,
         doorAngle - doorwayHalfAngle, doorwayHalfAngle * 2),
