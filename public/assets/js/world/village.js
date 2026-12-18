@@ -38,7 +38,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   function addPath(points, width = 1.05) {
     // Flat, terrain-conforming path ribbon. Unlike a TubeGeometry this has
     // virtually no vertical profile and won't look like raised pipes.
-    terrain.addNaturalExclusion?.({ type: 'path', points, width: width + 1.2 });
+    terrain.addNaturalExclusion?.({ type: 'path', points, width: width + 3.0 });
     conform({ type: 'path', points, width, feather: 1.15, id: `village-path-${Math.round(points[0][0] * 10)}-${Math.round(points[0][1] * 10)}-${Math.round(points[points.length - 1][0] * 10)}` });
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const segments = Math.max(16, points.length * 12);
@@ -72,7 +72,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
     const padRadius = radius * 1.12;
-    terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: padRadius + 2.0 });
+    terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: padRadius + 5.0 });
     conform({ type: 'circle', x, z, radius: padRadius, feather: 1.8, id: isHall ? 'village-town-hall-pad' : `village-hut-pad-${huts.length + 1}` });
     const y = ground(x, z);
     const height = isHall ? 3.8 : 2.65;
@@ -118,7 +118,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   // One stone well with a timber crossbeam and bucket.
   const wellX = -5.5, wellZ = -1.5, wellY = ground(wellX, wellZ);
-  terrain.addNaturalExclusion?.({ type: 'circle', x: wellX, z: wellZ, radius: 2.6 });
+  terrain.addNaturalExclusion?.({ type: 'circle', x: wellX, z: wellZ, radius: 4.5 });
   addMesh(new THREE.CylinderGeometry(1.05, 1.15, 1.05, 10), materials.stone, wellX, wellY + 0.52, wellZ);
   addMesh(new THREE.CylinderGeometry(0.78, 0.78, 0.12, 12), materials.water, wellX, wellY + 1.08, wellZ);
   for (const side of [-1, 1]) addMesh(new THREE.BoxGeometry(0.18, 2.1, 0.18), materials.wood, wellX + side * 0.9, wellY + 1.85, wellZ);
@@ -135,7 +135,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // into the pad, while fences and crops all reference the same flat height.
     const terraceWidth = plot.w + 0.7;
     const terraceDepth = plot.d + 0.7;
-    terrain.addNaturalExclusion?.({ type: 'rect', x: plot.x, z: plot.z, width: plot.w + 2.2, depth: plot.d + 2.2 });
+    terrain.addNaturalExclusion?.({ type: 'rect', x: plot.x, z: plot.z, width: plot.w + 5.0, depth: plot.d + 5.0 });
     conform({
       type: 'rect', x: plot.x, z: plot.z,
       width: terraceWidth, depth: terraceDepth,
