@@ -1105,7 +1105,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       }
       return fallbackY;
     },
-    resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42, allowOpenDoor = true) {
+    resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42, allowOpenDoor = true, movingActor = null) {
       // Test the complete movement segment against each circular wall. The
       // previous endpoint-only radius test missed tangential/chord crossings:
       // both endpoints could be outside while the actor's body clipped the wall.
@@ -1226,6 +1226,27 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           z: wellZ + (toZ - wellZ) / len * wellRadius,
           blocked: true
         };
+      }
+      // Swept actor-circle collision prevents NPCs/livestock from passing through
+      // one another between frames. Existing overlaps may only resolve outward.
+      if (movingActor) {
+        for (const other of movingActors) {
+          if (other === movingActor || !other?.owner) continue;
+          const ox = other.owner.x, oz = other.owner.z;
+          const minDistance = movingActor.radius + other.radius;
+          const fromDistance = Math.hypot(fromX - ox, fromZ - oz);
+          const toDistance = Math.hypot(toX - ox, toZ - oz);
+          const t = segmentLengthSq > 1e-8
+            ? THREE.MathUtils.clamp(((ox - fromX) * sx + (oz - fromZ) * sz) / segmentLengthSq, 0, 1) : 0;
+          const closestDistance = Math.hypot(fromX + sx * t - ox, fromZ + sz * t - oz);
+          if (fromDistance >= minDistance - 0.005) {
+            if (closestDistance < minDistance - 0.005) {
+              return { x: fromX, z: fromZ, blocked: true, blockedBy: other.owner.id };
+            }
+          } else if (toDistance <= fromDistance + 0.001 || t > 0.08) {
+            return { x: fromX, z: fromZ, blocked: true, blockedBy: other.owner.id };
+          }
+        }
       }
       return { x: toX, z: toZ, blocked: false };
     },
@@ -1381,6 +1402,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   // The head points along local +X; awareness uses the same forward axis.
   const animals = [];
   const combatants = [];
+  // Shared authoritative set for physical collision between all moving NPCs and livestock.
   const animalSpecs = [
     { kind: 'sheep', count: 2, color: 0xd8d1bd, speed: 1.0 },
     { kind: 'goat', count: 1, color: 0x8d765d, speed: 1.25 },
@@ -1510,6 +1532,14 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       phase: rng() * 6, walkPhase: rng() * Math.PI * 2,
       legPivots, wingPivots, animatedBody, isMoving: false
     };
+    const animalIndex = animals.filter(entry => entry.kind === spec.kind).length + 1;
+    animal.kind = spec.kind;
+    animal.id = `${spec.kind}-${String(animalIndex).padStart(2, '0')}`;
+    animal.collisionActor = { owner: animal, radius: spec.kind === 'chicken' ? 0.24 : spec.kind === 'goat' ? 0.52 : 0.56 };
+    group.userData.worldEntityId = animal.id;
+    group.userData.worldEntityType = spec.kind;
+    group.userData.worldEntityLabel = spec.kind.charAt(0).toUpperCase() + spec.kind.slice(1);
+    movingActors.push(animal.collisionActor);
     const eyeHeight = spec.kind === 'chicken' ? 1.15 : spec.kind === 'goat' ? 1.58 : 1.35;
     animal.combatant = createWorldCombatant(group, { eyeHeight, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
     animal.combatant.kind = spec.kind;
@@ -1536,8 +1566,14 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const villager = { group: new THREE.Group(), avatar: null, x: start.doorX, z: start.doorZ,
       targetX: start.doorX, targetZ: start.doorZ, speed: 1.45 + rng() * 0.35, wait: rng() * 2,
       routine, index, yaw: 0, sleepState: null, sleepClip: null };
+    villager.id = `villager-${String(index + 1).padStart(2, '0')}`;
+    villager.collisionActor = { owner: villager, radius: 0.42 };
+    villager.group.userData.worldEntityId = villager.id;
+    villager.group.userData.worldEntityType = 'villager';
+    villager.group.userData.worldEntityLabel = `Villager ${index + 1}`;
     villager.group.position.set(villager.x, terrain.getGroundHeight(villager.x, villager.z), villager.z);
     root.add(villager.group);
+    movingActors.push(villager.collisionActor);
     villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 1.9, maxHp: 60, forward: 'z' });
     villager.combatant.kind = 'villager';
     villager.combatant.label = 'Villager';
@@ -1609,7 +1645,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           const t = sample / samples;
           const nextX = v.x + (x - v.x) * t;
           const nextZ = v.z + (z - v.z) * t;
-          const result = collision.resolvePosition(fromX, fromZ, nextX, nextZ, 0.30, allowOpenDoor);
+          const result = collision.resolvePosition(fromX, fromZ, nextX, nextZ, 0.30, allowOpenDoor, v.collisionActor);
           if (result.blocked) { clear = false; break; }
           fromX = nextX; fromZ = nextZ;
         }
@@ -1628,13 +1664,13 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const step = Math.min(distance, v.speed * dt);
     const nextX = v.x + dx / distance * step;
     const nextZ = v.z + dz / distance * step;
-    const resolved = collision.resolvePosition(v.x, v.z, nextX, nextZ, 0.30, allowOpenDoor);
+    const resolved = collision.resolvePosition(v.x, v.z, nextX, nextZ, 0.30, allowOpenDoor, v.collisionActor);
     let px = resolved.x, pz = resolved.z;
     if (resolved.blocked) {
       // Axis-separated sliding prevents a blocked diagonal from freezing an
       // NPC against a curved wall or the corner of a nearby structure.
-      const slideX = collision.resolvePosition(v.x, v.z, nextX, v.z, 0.30, allowOpenDoor);
-      const slideZ = collision.resolvePosition(v.x, v.z, v.x, nextZ, 0.30, allowOpenDoor);
+      const slideX = collision.resolvePosition(v.x, v.z, nextX, v.z, 0.30, allowOpenDoor, v.collisionActor);
+      const slideZ = collision.resolvePosition(v.x, v.z, v.x, nextZ, 0.30, allowOpenDoor, v.collisionActor);
       const mx = slideX && !slideX.blocked ? (slideX.x - v.x) ** 2 : 0;
       const mz = slideZ && !slideZ.blocked ? (slideZ.z - v.z) ** 2 : 0;
       if (mx >= mz && mx > 0) { px = slideX.x; pz = slideX.z; }
@@ -1809,5 +1845,6 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     scene.remove(root);
   }
   updateVillageLighting(12);
-  return { root, update, dispose, villagers, animals, combatants, collision };
+  return { root, update, dispose, villagers, animals, combatants, collision,
+    pickTargets: [...villagers, ...animals].map(actor => actor.group) };
 }
