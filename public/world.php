@@ -110,7 +110,7 @@ $initialCount = max(0, min(5000, count(
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
-  <link href="assets/css/arpgHud.css?v=20261217-window-torch-1" rel="stylesheet">
+  <link href="assets/css/arpgHud.css?v=20261217-minion-roster-visuals-1" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
