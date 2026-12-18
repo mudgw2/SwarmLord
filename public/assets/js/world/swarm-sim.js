@@ -136,6 +136,7 @@ export function createSwarmSimulation({
   canvas?.addEventListener('mousedown', onCombatMouseDown);
 
   let playerAvatar = null;
+  let activePlayerFurnitureInteraction = null;
   let playerBuildToken = 0;
   let playerGearRefreshToken = 0;
   const playerCreationToken = playerBuildToken;
@@ -189,6 +190,37 @@ export function createSwarmSimulation({
     onRallyChange,
     onJumpStart: () => {
       playerAvatar?.triggerJumpAnimation?.();
+    },
+    onFurnitureInteraction: (interaction) => {
+      if (!playerAvatar) return false;
+      activePlayerFurnitureInteraction = interaction;
+      playerGroup.position.set(interaction.x, terrain.getGroundHeight(interaction.x, interaction.z), interaction.z);
+      playerGroup.rotation.y = interaction.yaw;
+      const names = playerAvatar.getAnimationNames?.() || [];
+      const pattern = interaction.type === 'sleep'
+        ? /sleep|lying|lie.?down|lay.?down|resting/i
+        : /sit|sitting|chair/i;
+      const clip = names.find(name => pattern.test(name));
+      if (clip) {
+        playerAvatar.root.position.y = interaction.type === 'sleep' ? 0.43 : 0;
+        playerAvatar.playAnimation(clip, { loop: true, fadeDuration: 0.22, restart: true });
+      } else {
+        console.warn('[PlayerInteraction] No matching authored pose animation found:', interaction.type, names);
+      }
+      if (interaction.type === 'sleep') {
+        activePlayerFurnitureInteraction.blanket = collisionWorld?.createBedBlanket?.(interaction) || null;
+      }
+      return true;
+    },
+    onFurnitureWake: () => {
+      if (!activePlayerFurnitureInteraction) return;
+      const interaction = activePlayerFurnitureInteraction;
+      if (interaction.blanket) collisionWorld?.removeBedBlanket?.(interaction.blanket);
+      activePlayerFurnitureInteraction = null;
+      if (playerAvatar) {
+        playerAvatar.root.position.y = 0;
+        playerAvatar.playAnimation('Idle_A', { loop: true, fadeDuration: 0.22, restart: true });
+      }
     },
   });
 
@@ -679,6 +711,7 @@ export function createSwarmSimulation({
       playerAvatar.setWorldTransform(0, 0, 0, 0);
       playerAvatar.update(safeDt, {
         speed: playerMove.speed,
+        isSleeping: Boolean(activePlayerFurnitureInteraction),
         isGrounded: playerMove.isGrounded,
         isJumping: playerMove.isJumping,
         isCrouching: playerMove.isCrouching,
