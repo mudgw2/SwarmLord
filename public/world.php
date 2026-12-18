@@ -95,7 +95,11 @@ $escape = static fn(string $value): string => function_exists('h')
     ? h($value)
     : htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-$initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
+// Swarm capacity is only a maximum. Spawn only minions explicitly saved
+// on this character; nearby/world NPCs are not automatically minions.
+$initialCount = max(0, min(5000, count(
+    is_array($activeChar['minion_roster'] ?? null) ? $activeChar['minion_roster'] : []
+)));
 ?>
 <!doctype html>
 <html lang="en" data-bs-theme="dark">
@@ -314,7 +318,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
           type="number"
           id="minion-count-input"
           class="form-control bg-black text-light"
-          min="1"
+          min="0"
           max="5000"
           value="<?= $initialCount ?>"
         />
