@@ -299,7 +299,12 @@ $initialCount = max(0, min(5000, count(
 
     /* Silver/gold smoked-glass world chrome. The health/stamina orbs and
        actionbar retain their existing sizing and visual treatment. */
+    body {
+      display: flex;
+      flex-direction: column;
+    }
     .world-topbar {
+      flex: 0 0 auto;
       min-height: 58px;
       padding: 7px 12px !important;
       background: linear-gradient(110deg, rgba(5,8,13,.92), rgba(20,23,29,.86)) !important;
@@ -343,6 +348,11 @@ $initialCount = max(0, min(5000, count(
     }
     .world-brand .sl-brand-wordmark { font-size: 12px; }
     .world-topbar-controls { margin-left: auto; justify-content: flex-end; }
+    .world-viewport-wrap {
+      flex: 1 1 auto;
+      height: auto !important;
+      min-height: 0;
+    }
     .world-pause-menu {
       background: linear-gradient(150deg,rgba(26,29,34,.97),rgba(5,8,13,.98)) !important;
       border: 1px solid rgba(198,164,95,.5) !important;
@@ -430,8 +440,8 @@ $initialCount = max(0, min(5000, count(
 <body>
   <div class="world-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
     <a class="world-brand" href="roster.php" aria-label="Swarmlord — character selection">
-      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
-      <span class="sl-brand-wordmark">SWARMLORD</span>
+      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
     </a>
     <div class="world-topbar-controls d-flex flex-wrap align-items-center gap-2">
       <div class="input-group input-group-sm" style="width: 185px;">
