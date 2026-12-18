@@ -317,6 +317,20 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     discoveredChunks.add(key);
   }
 
+  // Conform already-built chunk meshes after placement modifiers are registered.
+  // Chunks are initially generated before the starter village registers its farm/path pads.
+  function refreshGroundMeshes() {
+    for (const mesh of groundMeshes) {
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        positions.setY(i, terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
+      }
+      positions.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      mesh.geometry.computeBoundingSphere();
+    }
+  }
+
   function updateChunksAround(px, pz) {
     const pcx = Math.floor(px / CHUNK_SIZE);
     const pcz = Math.floor(pz / CHUNK_SIZE);
@@ -515,6 +529,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     camera,
     renderer,
     groundMeshes,
+    refreshGroundMeshes,
     discoveredChunks,
     getStealthOccluders: () => stealthOccluders,
     updateChunksAround,
