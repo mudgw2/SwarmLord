@@ -179,6 +179,38 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     interiorFloor.receiveShadow = true;
     root.add(interiorFloor);
 
+    // A short, solid four-step stone stair bridges the surrounding terrain
+    // to the raised foundation at the entrance. Each tread samples the local
+    // ground so the bottom step follows the approach slope and the top meets
+    // the doorway threshold instead of floating above the path.
+    const stairMaterial = materials.stone.clone();
+    const stairCount = 4;
+    const stairWidth = 1.9;
+    const stairDepth = 0.52;
+    const stairOuterDistance = radius * 1.105 + stairDepth * (stairCount - 0.5);
+    const stairOuterGround = terrain.getGroundHeight(
+      x + Math.sin(doorAngle) * stairOuterDistance,
+      z + Math.cos(doorAngle) * stairOuterDistance
+    );
+    const stairTopY = interiorFloorY + 0.055;
+    for (let step = 0; step < stairCount; step++) {
+      const progress = (step + 1) / stairCount;
+      const distance = stairOuterDistance - step * stairDepth;
+      const stepX = x + Math.sin(doorAngle) * distance;
+      const stepZ = z + Math.cos(doorAngle) * distance;
+      const groundY = terrain.getGroundHeight(stepX, stepZ);
+      const treadTopY = stairOuterGround + (stairTopY - stairOuterGround) * progress;
+      const stepHeight = Math.max(0.14, treadTopY - groundY + 0.08);
+      const stair = addMesh(
+        new THREE.BoxGeometry(stairWidth, stepHeight, stairDepth + 0.035),
+        stairMaterial,
+        stepX, groundY + stepHeight * 0.5 - 0.035, stepZ
+      );
+      stair.name = isHall ? `town-hall-entry-step-${step + 1}` : `hut-entry-step-${step + 1}`;
+      stair.rotation.y = doorAngle;
+      stair.receiveShadow = true;
+    }
+
     // Timber wall ring follows the same doorway opening.
     addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
       materials.wood, x, y + height * 0.76, z);
