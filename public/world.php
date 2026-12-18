@@ -263,6 +263,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
         <div class="card-body py-2 small hud-muted">
           <ul class="mb-0 ps-3">
             <li><strong>WASD / Arrows:</strong> Move character</li>
+            <li><strong>Ctrl:</strong> Toggle crouch (slower movement)</li>
             <li><strong>Right-drag / Q &amp; E:</strong> Orbit camera</li>
             <li><strong>Mouse 1:</strong> Attack · <strong>Shift + Left Click:</strong> Rally swarm</li>
             <li><strong>F:</strong> Attack training dummy (keyboard fallback)</li>
