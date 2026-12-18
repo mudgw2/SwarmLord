@@ -335,6 +335,12 @@ export function createSwarmSimulation({
     for (const part of rec.instancedParts) {
       part.mesh.setMatrixAt(part.index, hiddenInstanceMatrix);
       part.mesh.instanceMatrix.needsUpdate = true;
+      // Return released slots to their geometry/material batch. Without reuse,
+      // every Set/reduce cycle permanently consumes instance capacity until the
+      // 5,000-slot batch fills, even when only one Soldier remains visible.
+      if (part.batch && !part.batch.freeIndices.includes(part.index)) {
+        part.batch.freeIndices.push(part.index);
+      }
     }
     rec.instancedParts = null;
   }
@@ -388,14 +394,19 @@ export function createSwarmSimulation({
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false;
         minionGroup.add(mesh);
-        batch = { mesh, nextIndex: 0 };
+        batch = { mesh, nextIndex: 0, freeIndices: [] };
         instancedBatches.set(batchKey, batch);
       }
-      if (batch.nextIndex >= MAX_TEST_MINIONS) return;
-      const index = batch.nextIndex++;
+      const index = batch.freeIndices.length
+        ? batch.freeIndices.pop()
+        : batch.nextIndex < MAX_TEST_MINIONS
+          ? batch.nextIndex++
+          : -1;
+      if (index < 0) continue;
       batch.mesh.count = Math.max(batch.mesh.count, index + 1);
       parts.push({
         mesh: batch.mesh,
+        batch,
         index,
         localMatrix: child.matrixWorld.clone(),
       });
