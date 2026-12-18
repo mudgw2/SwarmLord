@@ -333,6 +333,80 @@ export function createSwarmSimulation({
     }
   }
 
+  function releaseMinionInstances(rec) {
+    if (!Array.isArray(rec?.instancedParts)) return;
+    for (const part of rec.instancedParts) {
+      part.mesh.setMatrixAt(part.index, hiddenInstanceMatrix);
+      part.mesh.instanceMatrix.needsUpdate = true;
+    }
+    rec.instancedParts = null;
+  }
+
+  function updateMinionInstances(rec, dirtyMeshes = null) {
+    if (!Array.isArray(rec?.instancedParts)) return;
+    instancePosition.set(rec.pos.x, rec.pos.y, rec.pos.z);
+    instanceQuaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rec.yaw || 0);
+    const visible = !rec.dismissed && rec.holder?.visible !== false;
+    instanceScale.setScalar(visible ? (rec.scaleFactor || 1) : 0);
+    instanceMatrix.compose(instancePosition, instanceQuaternion, instanceScale);
+    for (const part of rec.instancedParts) {
+      const finalMatrix = instanceMatrix.clone().multiply(part.localMatrix);
+      part.mesh.setMatrixAt(part.index, finalMatrix);
+      if (dirtyMeshes) dirtyMeshes.add(part.mesh);
+      else part.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  async function hydrateInstancedSoldier(rec) {
+    releaseMinionInstances(rec);
+    const spec = rec.spec || {};
+    const templateKey = [
+      spec.type, spec.sub_type || spec.subType, spec.role, spec.grade,
+      spec.level, spec.coat_hex, spec.accent_hex, spec.source_mode,
+    ].map((value) => String(value ?? '')).join('|');
+
+    let templatePromise = instancedTemplatePromises.get(templateKey);
+    if (!templatePromise) {
+      templatePromise = createMinionMorphMesh(spec, {
+        modelsBaseUrl,
+        motionSeed: 1,
+      });
+      instancedTemplatePromises.set(templateKey, templatePromise);
+    }
+
+    const template = await templatePromise;
+    if (!template) return;
+    template.updateMatrixWorld(true);
+    const parts = [];
+    template.traverse((child) => {
+      if (!child.isMesh || !child.geometry || !child.material || Array.isArray(child.material)) return;
+      const batchKey = `${child.geometry.uuid}|${child.material.uuid}`;
+      let batch = instancedBatches.get(batchKey);
+      if (!batch) {
+        const mesh = new THREE.InstancedMesh(child.geometry, child.material, MAX_TEST_MINIONS);
+        mesh.name = 'SwarmSoldierInstanceBatch';
+        mesh.count = 0;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        minionGroup.add(mesh);
+        batch = { mesh, nextIndex: 0 };
+        instancedBatches.set(batchKey, batch);
+      }
+      if (batch.nextIndex >= MAX_TEST_MINIONS) return;
+      const index = batch.nextIndex++;
+      batch.mesh.count = Math.max(batch.mesh.count, index + 1);
+      parts.push({
+        mesh: batch.mesh,
+        index,
+        localMatrix: child.matrixWorld.clone(),
+      });
+    });
+    rec.instancedParts = parts;
+    updateMinionInstances(rec);
+  }
+
   function resolveSwarmSpec(index) {
     const starter = characterConfig?.starting_minion || {};
     if (index === 0) {
@@ -386,6 +460,16 @@ export function createSwarmSimulation({
 
   const minionGroup = new THREE.Group();
   scene.add(minionGroup);
+
+  // Ordinary procedural soldiers share geometry/material batches. Heroes,
+  // flying units, and authored GLB models retain their individual scene graphs.
+  const instancedTemplatePromises = new Map();
+  const instancedBatches = new Map();
+  const instancePosition = new THREE.Vector3();
+  const instanceQuaternion = new THREE.Quaternion();
+  const instanceScale = new THREE.Vector3();
+  const instanceMatrix = new THREE.Matrix4();
+  const hiddenInstanceMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
   const minions = [];
   const savedMinionRoster = Array.isArray(characterConfig.minion_roster)
@@ -514,8 +598,19 @@ export function createSwarmSimulation({
       rec.glbAvatar.dispose();
       rec.glbAvatar = null;
     }
+    releaseMinionInstances(rec);
     rec.morphRoot = null;
     clearHolderChildren(rec.holder);
+
+    if (
+      !isHero &&
+      !rec.isFlying &&
+      String(rec.spec?.source_mode || 'procedural').toLowerCase() !== 'glb' &&
+      !isMinionDisengaged(rec.spec)
+    ) {
+      await hydrateInstancedSoldier(rec);
+      return;
+    }
 
     if (isMinionDisengaged(rec.spec)) {
       const pyr = new THREE.Mesh(
@@ -582,6 +677,7 @@ export function createSwarmSimulation({
       if (removed?.glbAvatar && typeof removed.glbAvatar.dispose === 'function') {
         removed.glbAvatar.dispose();
       }
+      releaseMinionInstances(removed);
       if (removed?.holder && removed.holder.parent) {
         removed.holder.parent.remove(removed.holder);
       }
@@ -880,6 +976,7 @@ export function createSwarmSimulation({
 
     const count = minions.length;
     if (count === 0) return;
+    const dirtyInstancedMeshes = new Set();
 
     const target = rallyAndCamera.getTargetPosition();
     const followersByLeader = new Map();
@@ -898,7 +995,11 @@ export function createSwarmSimulation({
 
     for (let i = 0; i < count; i += 1) {
       const m = minions[i];
-      if (m.dismissed) { if (m.holder) m.holder.visible = false; continue; }
+      if (m.dismissed) {
+        if (m.holder) m.holder.visible = false;
+        updateMinionInstances(m, dirtyInstancedMeshes);
+        continue;
+      }
       if (m.holder) m.holder.visible = true;
 
       const leader = m.commander_id ? minionById.get(m.commander_id) : null;
@@ -942,6 +1043,7 @@ export function createSwarmSimulation({
         m.holder.position.copy(m.pos);
         m.holder.rotation.y = m.yaw;
       }
+      updateMinionInstances(m, dirtyInstancedMeshes);
       const moveSpeed = Math.hypot(m.vel.x, m.vel.z);
       if (m.glbAvatar) {
         m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
@@ -977,6 +1079,9 @@ export function createSwarmSimulation({
           stepTick: stepCounter + i,
         });
       }
+    }
+    for (const mesh of dirtyInstancedMeshes) {
+      mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -1073,6 +1178,7 @@ export function createSwarmSimulation({
         if (m.glbAvatar && typeof m.glbAvatar.dispose === 'function') {
           m.glbAvatar.dispose();
         }
+        releaseMinionInstances(m);
         if (m.holder && m.holder.parent) {
           m.holder.parent.remove(m.holder);
         }
@@ -1083,6 +1189,8 @@ export function createSwarmSimulation({
       if (minionGroup.parent) {
         minionGroup.parent.remove(minionGroup);
       }
+      instancedBatches.clear();
+      instancedTemplatePromises.clear();
       selectionRingGeometry.dispose();
       selectionRingMaterial.dispose();
       fallbackMesh.geometry?.dispose?.();
