@@ -274,9 +274,59 @@ function getMergedMorphGeometries(type, subType, role, rank) {
     bucket.push(transformed);
   };
 
-  const addTube = (bucket, points, radius, tubularSegments = 10, radialSegments = 5) => {
+  const addTaperedTube = (bucket, points, radiusProfile, tubularSegments = 18, radialSegments = 6) => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-    const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
+    const frames = curve.computeFrenetFrames(tubularSegments, false);
+    const positions = [];
+    const indices = [];
+    const profileRadius = (t) => {
+      const scaled = t * (radiusProfile.length - 1);
+      const index = Math.min(Math.floor(scaled), radiusProfile.length - 2);
+      const blend = scaled - index;
+      return THREE.MathUtils.lerp(radiusProfile[index], radiusProfile[index + 1], blend);
+    };
+
+    for (let i = 0; i <= tubularSegments; i += 1) {
+      const t = i / tubularSegments;
+      const center = curve.getPointAt(t);
+      const radius = Math.max(0.001, profileRadius(t));
+      for (let j = 0; j < radialSegments; j += 1) {
+        const angle = (j / radialSegments) * Math.PI * 2;
+        const normal = frames.normals[i].clone().multiplyScalar(Math.cos(angle));
+        const binormal = frames.binormals[i].clone().multiplyScalar(Math.sin(angle));
+        const vertex = center.clone().addScaledVector(normal.add(binormal), radius);
+        positions.push(vertex.x, vertex.y, vertex.z);
+      }
+    }
+
+    for (let i = 0; i < tubularSegments; i += 1) {
+      for (let j = 0; j < radialSegments; j += 1) {
+        const next = (j + 1) % radialSegments;
+        const a = i * radialSegments + j;
+        const b = i * radialSegments + next;
+        const c = (i + 1) * radialSegments + j;
+        const d = (i + 1) * radialSegments + next;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    // Explicit end caps close the tube so neither the tail tip nor the
+    // head-side connection exposes an open circular end.
+    const startCenter = positions.length / 3;
+    positions.push(...curve.getPointAt(0).toArray());
+    const endCenter = positions.length / 3;
+    positions.push(...curve.getPointAt(1).toArray());
+    for (let j = 0; j < radialSegments; j += 1) {
+      const next = (j + 1) % radialSegments;
+      indices.push(startCenter, next, j);
+      const lastRing = tubularSegments * radialSegments;
+      indices.push(endCenter, lastRing + j, lastRing + next);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
     pushTransformedPart(bucket, geo);
   };
 
@@ -340,10 +390,10 @@ function getMergedMorphGeometries(type, subType, role, rank) {
       addSegment(coatParts, [side * 0.11, 0.14, -0.24], [side * 0.13, 0.045, -0.20], 0.03, 0.018, 5);
       addSegment(coatParts, [side * 0.13, 0.045, -0.20], [side * 0.15, 0.022, -0.10], 0.018, 0.009, 5);
     }
-    addTube(accentParts, [
+    addTaperedTube(accentParts, [
       [0, 0.15, -0.38], [0.025, 0.12, -0.53], [0.065, 0.10, -0.69],
       [0.095, 0.075, -0.86], [0.12, 0.055, -1.00],
-    ], 0.012, 10, 5);
+    ], [0.022, 0.016, 0.011, 0.006, 0.0015], 16, 5);
     if (rank >= 3) addLoft(accentParts, [
       [-0.06, 0.15, 0.018, 0.27], [0.11, 0.13, 0.02, 0.29],
     ], 6);
@@ -359,7 +409,9 @@ function getMergedMorphGeometries(type, subType, role, rank) {
       [0.20, 0.12, -0.08], [0.10, 0.13, 0.10], [-0.12, 0.16, 0.22],
       [-0.20, 0.22, 0.34], [-0.14, 0.31, 0.43], [-0.04, 0.36, 0.48],
     ];
-    addTube(coatParts, bodyPath, 0.075 * roleScale, 22, 6);
+    addTaperedTube(coatParts, bodyPath,
+      [0.003, 0.045, 0.068, 0.075, 0.075, 0.075, 0.069, 0.052, 0.026]
+        .map((radius) => radius * roleScale), 28, 7);
     addLoft(coatParts, [
       [0.39, 0.045, 0.035, 0.37], [0.45, 0.072, 0.055, 0.405],
       [0.53, 0.068, 0.052, 0.415], [0.60, 0.035, 0.03, 0.405],
