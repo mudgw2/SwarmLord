@@ -193,7 +193,10 @@ export function createSwarmSimulation({
     },
     onFurnitureInteraction: (interaction) => {
       if (!playerAvatar) return false;
-      activePlayerFurnitureInteraction = { ...interaction, elapsed: 0 };
+      activePlayerFurnitureInteraction = { ...interaction, elapsed: 0,
+        armBaseX: playerAvatar.bones?.upperarm_r?.rotation.x || 0,
+        armBaseZ: playerAvatar.bones?.upperarm_r?.rotation.z || 0,
+        forearmBaseX: playerAvatar.bones?.lowerarm_r?.rotation.x || 0 };
       playerGroup.position.set(interaction.x, terrain.getGroundHeight(interaction.x, interaction.z), interaction.z);
       playerGroup.rotation.y = interaction.yaw;
       const names = playerAvatar.getAnimationNames?.() || [];
@@ -726,10 +729,10 @@ export function createSwarmSimulation({
         const arm = playerAvatar.bones?.upperarm_r;
         const forearm = playerAvatar.bones?.lowerarm_r;
         if (arm) {
-          arm.rotation.x -= 0.72 * reach;
-          arm.rotation.z += 0.34 * reach;
+          arm.rotation.x = sleepState.armBaseX - 0.72 * reach;
+          arm.rotation.z = sleepState.armBaseZ + 0.34 * reach;
         }
-        if (forearm) forearm.rotation.x -= 0.82 * reach;
+        if (forearm) forearm.rotation.x = sleepState.forearmBaseX - 0.82 * reach;
         if (sleepState.blanket?.mesh) {
           const cover = THREE.MathUtils.smoothstep(sleepState.elapsed, 0.35, 1.25);
           sleepState.blanket.mesh.scale.set(1, 1, Math.max(0.015, cover));
