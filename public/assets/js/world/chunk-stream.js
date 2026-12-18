@@ -385,9 +385,17 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? appliedGroundRenderRevision;
   }
 
-  function updateChunksAround(px, pz) {
+  // Cheap revision check for callers that need to keep streamed terrain in
+  // sync even when the player remains inside the same chunk.
+  function refreshGroundMeshesIfNeeded() {
     const renderRevision = terrain.getGroundRenderRevision?.() ?? appliedGroundRenderRevision;
-    if (renderRevision !== appliedGroundRenderRevision) refreshGroundMeshes();
+    if (renderRevision === appliedGroundRenderRevision) return false;
+    refreshGroundMeshes();
+    return true;
+  }
+
+  function updateChunksAround(px, pz) {
+    refreshGroundMeshesIfNeeded();
     const pcx = Math.floor(px / CHUNK_SIZE);
     const pcz = Math.floor(pz / CHUNK_SIZE);
 
@@ -590,6 +598,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     renderer,
     groundMeshes,
     refreshGroundMeshes,
+    refreshGroundMeshesIfNeeded,
     pruneNaturalObjects,
     discoveredChunks,
     getStealthOccluders: () => stealthOccluders,
