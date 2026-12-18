@@ -9,6 +9,57 @@ if (cfg) {
   const stage = document.getElementById('world-stage');
   const canvas = document.getElementById('world-canvas');
   const mapCanvas = document.getElementById('world-map-canvas');
+  const mapWindow = document.getElementById('world-map-window');
+  const mapTitlebar = document.getElementById('world-map-titlebar');
+  const mapCloseBtn = document.getElementById('world-map-close');
+
+  function setMapOpen(open) {
+    if (!mapWindow) return;
+    mapWindow.classList.toggle('is-open', open);
+    mapWindow.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open && swarm?.playerGroup) {
+      hud.renderWorldMap(swarm.playerGroup.position.x, swarm.playerGroup.position.z);
+    }
+  }
+
+  function toggleWorldMap() {
+    if (!mapWindow) return;
+    setMapOpen(!mapWindow.classList.contains('is-open'));
+  }
+
+  function onWorldMapKeyDown(event) {
+    const target = event.target;
+    const tag = target?.tagName;
+    if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+    event.preventDefault();
+    toggleWorldMap();
+  }
+  window.addEventListener('keydown', onWorldMapKeyDown);
+  mapCloseBtn?.addEventListener('click', () => setMapOpen(false));
+
+  if (mapWindow && mapTitlebar) {
+    let mapDrag = null;
+    mapTitlebar.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button')) return;
+      const rect = mapWindow.getBoundingClientRect();
+      mapWindow.style.transform = 'none';
+      mapWindow.style.left = rect.left + 'px';
+      mapWindow.style.top = rect.top + 'px';
+      mapDrag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+      mapTitlebar.setPointerCapture(event.pointerId);
+    });
+    mapTitlebar.addEventListener('pointermove', (event) => {
+      if (!mapDrag) return;
+      const maxLeft = Math.max(0, window.innerWidth - mapWindow.offsetWidth);
+      const maxTop = Math.max(0, window.innerHeight - mapWindow.offsetHeight - 52);
+      mapWindow.style.left = Math.max(0, Math.min(maxLeft, mapDrag.left + event.clientX - mapDrag.x)) + 'px';
+      mapWindow.style.top = Math.max(0, Math.min(maxTop, mapDrag.top + event.clientY - mapDrag.y)) + 'px';
+    });
+    const stopMapDrag = () => { mapDrag = null; };
+    mapTitlebar.addEventListener('pointerup', stopMapDrag);
+    mapTitlebar.addEventListener('pointercancel', stopMapDrag);
+  }
 
   const saveBtn = document.getElementById('save-progress-btn');
   const rallyResetBtn = document.getElementById('rally-reset-btn');
