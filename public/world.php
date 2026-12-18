@@ -358,7 +358,6 @@ $initialCount = max(0, min(5000, count(
       </div>
       <div class="sl-arpg-name"><?= $escape((string)($activeChar['name'] ?? 'Adventurer')) ?> · LEVEL <?= (int)($activeChar['level'] ?? 1) ?></div>
       <div class="sl-xp-wrap" title="Experience"><div class="sl-xp-fill" id="sl-xp-fill"></div></div>
-      <button class="sl-panel-toggle" id="sl-character-toggle" type="button" aria-expanded="false">CHARACTER · C</button>
       <aside class="sl-arpg-panel" id="sl-character-panel" aria-label="Character statistics">
         <h3>Character</h3>
         <div class="sl-stat-row"><span>Level</span><strong><?= (int)($activeChar['level'] ?? 1) ?></strong></div>
@@ -506,7 +505,7 @@ $initialCount = max(0, min(5000, count(
         const action = button.dataset.action;
         if (action === 'inventory') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
         if (action === 'map') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true }));
-        if (action === 'character') document.getElementById('sl-character-toggle')?.click();
+        if (action === 'character') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', bubbles: true }));
         if (action === 'rally') document.getElementById('rally-reset-btn')?.click();
         if (action === 'attack') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
         if (action === 'jump') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
