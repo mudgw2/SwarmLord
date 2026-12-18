@@ -674,6 +674,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     new THREE.MeshStandardMaterial({ color: 0x92734d, roughness: 1 }),
     new THREE.MeshStandardMaterial({ color: 0x6b6252, roughness: 1 }),
   ];
+  const buildings = [hall, ...huts];
   const clutterExclusions = [];
   function nearVillagePath(x, z) {
     if (Math.abs(Math.hypot(x, z) - 10.4) < 2.0) return true;
@@ -788,7 +789,6 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   // Solid-world collision: roundhouse walls are circular wall rings with
   // an operable doorway; the well is a solid cylinder.
-  const buildings = [hall, ...huts];
   const cameraStructureMeshes = buildings.flatMap((building) => [building.wallMesh, building.doorMesh]);
   const cameraStructureRay = new THREE.Raycaster();
   const collision = {
