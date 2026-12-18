@@ -118,21 +118,38 @@ export function createTerrainModel(worldSeed) {
         // Level building/farm pads use the highest natural sample in their
         // footprint so the finished ground never cuts through the uphill edge.
         let highest = -Infinity;
+        // Sample the entire footprint at construction-grade resolution.
+        // Include the exact perimeter as well as the interior grid so a
+        // narrow ridge at a wall edge cannot be missed by the pad elevation.
+        const sampleStep = 0.2;
         if (modifier.type === 'rect') {
           const halfW = modifier.width * 0.5;
           const halfD = modifier.depth * 0.5;
-          for (let z = -halfD; z <= halfD + 0.001; z += 0.35) {
-            for (let x = -halfW; x <= halfW + 0.001; x += 0.35) {
+          for (let z = -halfD; z <= halfD + 0.001; z += sampleStep) {
+            for (let x = -halfW; x <= halfW + 0.001; x += sampleStep) {
               highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
             }
           }
+          for (let i = 0; i <= 64; i++) {
+            const t = i / 64;
+            for (const x of [-halfW, halfW]) highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z - halfD + 2 * halfD * t));
+            for (const z of [-halfD, halfD]) highest = Math.max(highest, getBaseHeight(modifier.x - halfW + 2 * halfW * t, modifier.z + z));
+          }
         } else {
-          for (let z = -modifier.radius; z <= modifier.radius + 0.001; z += 0.35) {
-            for (let x = -modifier.radius; x <= modifier.radius + 0.001; x += 0.35) {
-              if (x * x + z * z <= modifier.radius * modifier.radius) {
+          const radius = modifier.radius;
+          for (let z = -radius; z <= radius + 0.001; z += sampleStep) {
+            for (let x = -radius; x <= radius + 0.001; x += sampleStep) {
+              if (x * x + z * z <= radius * radius) {
                 highest = Math.max(highest, getBaseHeight(modifier.x + x, modifier.z + z));
               }
             }
+          }
+          for (let i = 0; i < 128; i++) {
+            const angle = (i / 128) * Math.PI * 2;
+            highest = Math.max(highest, getBaseHeight(
+              modifier.x + Math.cos(angle) * radius,
+              modifier.z + Math.sin(angle) * radius
+            ));
           }
         }
         modifier.targetHeight = highest;
