@@ -161,7 +161,7 @@ if (cfg) {
     characterId: cfg.id,
     csrfToken: cfg._csrf || '',
     onSelect: (minion) => swarm.selectMinion?.(minion?.id || null),
-    onDismissChange: () => {},
+    onRankChange: (minion) => swarm.refreshMinionModel?.(minion.id),
   });
   window.SWARMLORD_MINION_MANAGEMENT = minionManagement;
   // Explicit bridge used by Inventory & Gear. This avoids relying on legacy
