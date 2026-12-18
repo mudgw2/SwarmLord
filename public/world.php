@@ -175,6 +175,57 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       box-shadow: none !important;
     }
 
+    .world-map-window {
+      position: absolute;
+      z-index: 40;
+      left: 50%;
+      top: 50%;
+      width: min(560px, calc(100vw - 36px));
+      height: min(560px, calc(100% - 36px));
+      min-width: 260px;
+      min-height: 260px;
+      display: none;
+      flex-direction: column;
+      transform: translate(-50%, -50%);
+      background: rgba(8, 13, 24, 0.96);
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      box-shadow: 0 18px 55px rgba(0, 0, 0, 0.55);
+      resize: both;
+      overflow: hidden;
+    }
+    .world-map-window.is-open { display: flex; }
+    .world-map-titlebar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      background: rgba(30, 41, 59, 0.98);
+      color: #f8fafc;
+      font-weight: 700;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+    }
+    .world-map-content {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 10px;
+    }
+    #world-map-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      background: #090d16;
+    }
+    .world-map-hint {
+      color: #94a3b8;
+      font-size: 11px;
+      font-weight: 400;
+    }
+
     .world-overlay-hud .card,
     .world-overlay-hud .card-header,
     .world-overlay-hud .card-body,
@@ -246,6 +297,16 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
 
     <div class="world-fps-badge" id="hud-fps">FPS: --</div>
 
+    <section class="world-map-window" id="world-map-window" aria-label="World map" aria-hidden="true">
+      <header class="world-map-titlebar" id="world-map-titlebar">
+        <span>World Map <span class="world-map-hint">· M to close · drag to move · resize from corner</span></span>
+        <button type="button" class="btn btn-sm btn-outline-light" id="world-map-close">Close</button>
+      </header>
+      <div class="world-map-content">
+        <canvas id="world-map-canvas" width="512" height="512" aria-label="Discovered world map"></canvas>
+      </div>
+    </section>
+
     <div class="world-overlay-hud">
       <div class="card mb-2">
         <div class="card-header py-2 fw-semibold small">Live Telemetry</div>
@@ -254,7 +315,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
           <div class="mb-1">Active Minions: <strong class="text-warning" id="hud-minions">0 / 0</strong></div>
           <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
           <div class="text-info mt-1" id="save-status">Ready</div>
-          <div class="text-info mt-1 fw-semibold" id="hud-world-time">World Time: 08:00 · Day</div>
+          <div class="text-info mt-1 fw-semibold" id="hud-world-time">World Time: 12:00 · Day</div>
           <div class="text-warning mt-1 fw-semibold" id="hud-combat">Training Dummy · Mouse 1 / F to attack</div>
           <div class="text-success mt-1 fw-semibold" id="hud-stealth">Stealth: crouch to reduce exposure</div>
         </div>
@@ -271,6 +332,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
             <li><strong>Mouse 1:</strong> Attack · <strong>Shift + Left Click:</strong> Rally swarm</li>
             <li><strong>F:</strong> Attack training dummy (keyboard fallback)</li>
             <li><strong>I:</strong> Toggle Inventory &amp; Gear</li>
+            <li><strong>M:</strong> Toggle World Map</li>
           </ul>
         </div>
       </div>
