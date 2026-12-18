@@ -173,7 +173,13 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     });
   }
 
-  const clock = { hours: 12, dayLengthMinutes: 12, daylight: 1 };
+  const clock = { orbitPhase: Math.PI / 2, dayLengthMinutes: 12, daylight: 1 };
+  const moonAmbientSkyColor = new THREE.Color(0xc4d2e8);
+  const moonAmbientGroundColor = new THREE.Color(0x344052);
+
+  function currentHours() {
+    return (((clock.orbitPhase / (Math.PI * 2)) * 24 + 6) % 24 + 24) % 24;
+  }
   const sky = new THREE.Color();
   const fog = new THREE.Color();
   const hemiSky = new THREE.Color();
@@ -190,7 +196,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   const worldUp = new THREE.Vector3(0, 1, 0);
   const starDistance = 132;
 
-  function getStarDirection(hours = clock.hours, target = starDirection) {
+  function getStarDirection(hours = currentHours(), target = starDirection) {
     const phase = ((hours - 6) / 24) * Math.PI * 2;
     const azimuth = ((hours - 12) / 24) * Math.PI * 2;
     const elevation = Math.sin(phase) * 0.72;
@@ -203,10 +209,11 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   }
 
   function getWorldTime() {
-    const hour = Math.floor(clock.hours);
-    const minute = Math.floor((clock.hours - hour) * 60);
+    const hours = currentHours();
+    const hour = Math.floor(hours);
+    const minute = Math.floor((hours - hour) * 60);
     return {
-      hours: clock.hours,
+      hours,
       hour,
       minute,
       label: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
@@ -217,7 +224,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   }
 
   function updateLighting() {
-    getStarDirection(clock.hours, starDirection);
+    getStarDirection(currentHours(), starDirection);
     const solarElevation = starDirection.y;
     const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.12, 0.2);
     clock.daylight = daylight;
@@ -263,8 +270,8 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     }
 
     const lunarAmbient = Math.min(0.22, totalMoonAmbient * 0.78);
-    hemiLight.color.copy(hemiSky).lerp(new THREE.Color(0xc4d2e8), Math.min(0.42, lunarAmbient * 1.8));
-    hemiLight.groundColor.copy(hemiGround).lerp(new THREE.Color(0x344052), Math.min(0.36, lunarAmbient * 1.4));
+    hemiLight.color.copy(hemiSky).lerp(moonAmbientSkyColor, Math.min(0.42, lunarAmbient * 1.8));
+    hemiLight.groundColor.copy(hemiGround).lerp(moonAmbientGroundColor, Math.min(0.36, lunarAmbient * 1.4));
     hemiLight.intensity = 0.035 + daylight * 0.82 + lunarAmbient;
 
     // The primary moon remains a separate shadow-casting directional source;
@@ -275,7 +282,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   }
 
   function updateOrbits() {
-    getStarDirection(clock.hours, starDirection);
+    getStarDirection(currentHours(), starDirection);
     star.position.copy(starDirection).multiplyScalar(starDistance);
     star.visible = starDirection.y > -0.24;
     starGlow.material.opacity = 0.2 + clock.daylight * 0.28;
@@ -284,7 +291,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
 
     for (const moonData of moons) {
       const angle = moonData.phase +
-        clock.hours * (Math.PI * 2 / moonData.periodHours) * moonData.direction;
+        currentHours() * (Math.PI * 2 / moonData.periodHours) * moonData.direction;
       const x = Math.cos(angle) * moonData.orbitRadius;
       const y = Math.sin(angle) * moonData.orbitRadius * moonData.inclination;
       const z = Math.sin(angle) * moonData.orbitRadius;
@@ -295,7 +302,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
     }
 
     for (const planet of decorativePlanets) {
-      const angle = planet.phase + clock.hours * planet.speed;
+      const angle = planet.phase + currentHours() * planet.speed;
       planet.mesh.position.set(
         Math.cos(angle) * planet.radius,
         Math.sin(angle * 0.63 + planet.phase) * planet.radius * planet.inclination,
@@ -321,7 +328,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
 
   function update(dt = 0) {
     const safeDt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
-    clock.hours = (clock.hours + safeDt * 24 / (clock.dayLengthMinutes * 60)) % 24;
+    clock.orbitPhase = (clock.orbitPhase + safeDt * Math.PI * 2 / (clock.dayLengthMinutes * 60)) % (Math.PI * 2);
     updateOrbits();
     updateLighting();
     return getWorldTime();
@@ -330,7 +337,7 @@ export function createCelestialSystem({ scene, hemiLight, dirLight, terrainSeed 
   function setWorldTime(hours) {
     const value = Number(hours);
     if (!Number.isFinite(value)) return getWorldTime();
-    clock.hours = ((value % 24) + 24) % 24;
+    clock.orbitPhase = ((((value % 24) + 24) % 24 - 6) / 24) * Math.PI * 2;
     updateOrbits();
     updateLighting();
     return getWorldTime();
