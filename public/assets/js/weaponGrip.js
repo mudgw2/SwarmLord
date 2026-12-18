@@ -48,7 +48,12 @@ export function attachWeaponAtGrip(handBone, weaponNode, options = {}) {
   // pos field). The previous implementation zeroed this value, silently
   // discarding item-specific fitting data on every weapon attachment.
   const authoredOffset = weaponNode.position.clone();
-  weaponNode.rotation.copy(euler(gripRotation));
+  // Keep the weapon's catalog-authored orientation (rot) and apply the grip
+  // correction on top. Replacing rotation here erased the catalog rotation,
+  // which left the sword aligned with its unheld model axis.
+  const authoredRotation = weaponNode.quaternion.clone();
+  const gripCorrection = new THREE.Quaternion().setFromEuler(euler(gripRotation));
+  weaponNode.quaternion.copy(authoredRotation).multiply(gripCorrection);
   weaponNode.updateMatrix();
   const localGrip = vector3(gripPoint)
     .multiply(weaponNode.scale)
