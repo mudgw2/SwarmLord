@@ -848,11 +848,27 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     if (Math.hypot(x, z) < 4.2) return true;
     return false;
   }
+  function getSeatedGroundHeight(x, z, radius = 0.35) {
+    // Use the highest sampled point beneath an object's footprint. This lets
+    // bases penetrate slightly on the downhill side rather than float above
+    // uneven terrain on the uphill side.
+    let height = terrain.getGroundHeight(x, z);
+    for (const [dx, dz] of [[radius,0],[-radius,0],[0,radius],[0,-radius],
+      [radius*0.707,radius*0.707],[-radius*0.707,radius*0.707],
+      [radius*0.707,-radius*0.707],[-radius*0.707,-radius*0.707]]) {
+      height = Math.max(height, terrain.getGroundHeight(x + dx, z + dz));
+    }
+    return height + 0.025;
+  }
+
   function addSettlementTree(x, z, size = 1) {
-    const y = terrain.getGroundHeight(x, z);
+    const y = getSeatedGroundHeight(x, z, 0.72 * size);
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 1.45 * size });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * size, 0.2 * size, 2.0 * size, 7), treeTrunkMaterial);
-    trunk.position.set(x, y + size, z);
+    // Deliberately deep, long trunks guarantee contact on sloped ground and
+    // remain embedded when terrain rises beneath the tree footprint.
+    const trunkHeight = 5.5 * size;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * size, 0.2 * size, trunkHeight, 7), treeTrunkMaterial);
+    trunk.position.set(x, y + trunkHeight * 0.5 - 0.04, z);
     trunk.rotation.z = (rng() - 0.5) * 0.12;
     trunk.castShadow = true; trunk.receiveShadow = true; root.add(trunk);
     const crownCount = 3;
@@ -863,7 +879,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     }
   }
   function addSettlementBush(x, z, size = 1) {
-    const y = terrain.getGroundHeight(x, z);
+    const y = getSeatedGroundHeight(x, z, 0.42 * size);
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 0.85 * size });
     for (let i = 0; i < 3; i++) {
       const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48 * size, 1), bushMaterial);
@@ -873,7 +889,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     }
   }
   function addVillageClutter(x, z, kind) {
-    const y = terrain.getGroundHeight(x, z);
+    const y = getSeatedGroundHeight(x, z, 0.55);
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: 0.9 });
     const material = clutterMaterials[Math.floor(rng() * clutterMaterials.length)];
     if (kind === 'crate') {
