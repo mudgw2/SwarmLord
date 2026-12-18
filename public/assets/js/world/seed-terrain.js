@@ -71,6 +71,9 @@ export function createTerrainModel(worldSeed) {
   // Registered placement pads are deterministic world edits applied to every
   // terrain query, so streamed chunks and placed props share the same surface.
   const groundConformity = [];
+  // Every accepted deformation changes the authoritative ground surface.
+  // Consumers use this revision to refresh already-streamed terrain meshes.
+  let groundRevision = 0;
   // Placed structures reserve ground footprints so procedural nature never
   // grows through buildings, paths, farms, or other authored world models.
   const naturalExclusions = [];
@@ -158,6 +161,7 @@ export function createTerrainModel(worldSeed) {
       }
     }
     groundConformity.push(modifier);
+    groundRevision += 1;
     // Later high-priority structural pads override path/farm feathering where
     // their footprints overlap, keeping the building interior truly level.
     groundConformity.sort((a, b) => (a.priority || 0) - (b.priority || 0));
@@ -221,7 +225,7 @@ export function createTerrainModel(worldSeed) {
   function addGroundRenderExclusion() { return null; }
   function isGroundRenderExcluded() { return false; }
   function getGroundRenderHeight(x, z) { return getGroundHeight(x, z); }
-  function getGroundRenderRevision() { return 0; }
+  function getGroundRenderRevision() { return groundRevision; }
   function getGroundRenderExclusions() { return []; }
 
   function getWaterLevelAt(x, z) {
