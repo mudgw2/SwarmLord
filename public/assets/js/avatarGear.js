@@ -620,14 +620,10 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
     if (!node) continue;
     if (target.slot !== 'weapon') {
-      const fitted = target.bone && spec.glbUrl
+      const fitted = target.bone
         ? fitWearableToRig(node, target.slot, target.bone, boneSearchRoot)
         : false;
-      if (!fitted && target.slot === 'head' && !spec.glbUrl && target.bone) {
-        fitHeadwearToHead(node, target.bone, boneSearchRoot);
-      } else if (!fitted && !(target.slot === 'head' && !spec.glbUrl && target.bone)) {
-        applyWearableClearance(node, target.slot);
-      }
+      if (!fitted) applyWearableClearance(node, target.slot);
     }
     node.name = `swarmlord_gear_${target.slot}`;
     if (target.slot === 'weapon' && target.bone) {
