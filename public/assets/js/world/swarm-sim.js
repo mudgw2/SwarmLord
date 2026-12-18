@@ -1251,6 +1251,10 @@ export function createSwarmSimulation({
     if (!selectedMinionId) return null;
     const target = minions.find((m) => m.id === selectedMinionId);
     if (!target?.holder) { selectedMinionId = null; return null; }
+    if (Array.isArray(target.instancedParts) && target.instancedParts.length > 0) {
+      target.holder.position.copy(target.pos);
+      target.holder.rotation.y = target.yaw;
+    }
     selectedRing = new THREE.Mesh(selectionRingGeometry, selectionRingMaterial);
     selectedRing.rotation.x = -Math.PI / 2;
     selectedRing.position.y = target.isFlying ? -Math.max(0.1, target.flightLift * 0.75) : 0.035;
