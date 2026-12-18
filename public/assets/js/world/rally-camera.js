@@ -14,6 +14,7 @@ export function createRallyAndCamera({
   rallyResetBtn,
   onRallyChange,
   onJumpStart = null,
+  collisionWorld = null,
 }) {
   const rallyMarker = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.72, 24),
@@ -77,6 +78,11 @@ export function createRallyAndCamera({
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
       e.preventDefault();
       if (!e.repeat) isCrouching = !isCrouching;
+      return;
+    }
+    if (e.code === 'KeyE') {
+      e.preventDefault();
+      collisionWorld?.interact?.(playerGroup.position.x, playerGroup.position.z);
       return;
     }
     if (e.code === 'Space') {
@@ -198,8 +204,14 @@ export function createRallyAndCamera({
         const nz = worldMoveZ / moveLen;
 
         speed = isCrouching ? 3.0 : (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 13.5 : 8.5);
-        nextX += nx * speed * safeDt;
-        nextZ += nz * speed * safeDt;
+        const desiredX = nextX + nx * speed * safeDt;
+        const desiredZ = nextZ + nz * speed * safeDt;
+        if (collisionWorld?.resolvePosition) {
+          const resolved = collisionWorld.resolvePosition(nextX, nextZ, desiredX, desiredZ, 0.42);
+          nextX = resolved.x; nextZ = resolved.z;
+        } else {
+          nextX = desiredX; nextZ = desiredZ;
+        }
         playerGroup.rotation.y = Math.atan2(nx, nz);
       }
 
