@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
-import { createVillage } from './world/village.js?v=20261217-npc-stuck-recovery-1';
+import { createVillage } from './world/village.js?v=20261217-ground-seating-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261217-npc-sleep-1';
 import { createHudAndMap } from './world/hud-map.js';
