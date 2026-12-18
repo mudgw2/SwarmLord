@@ -399,7 +399,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         } else {
           const move = Math.min(distance, animal.speed * safeDt);
           animal.x += dx / distance * move; animal.z += dz / distance * move;
-          animal.group.rotation.y = Math.atan2(dx, dz);
+          // Livestock models face local +X. Rotate that axis onto the actual
+          // travel vector so they walk forward instead of appearing to strafe.
+          animal.group.rotation.y = Math.atan2(-dz, dx);
           animal.group.position.set(animal.x, terrain.getGroundHeight(animal.x, animal.z), animal.z);
           animal.isMoving = move > 0.0005;
         }
