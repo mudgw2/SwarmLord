@@ -33,6 +33,7 @@ export function createSwarmSimulation({
   canvas,
   groundMeshes,
   getStealthOccluders = null,
+  combatants = [],
   terrain,
   initialPos,
   initialMinionCount,
@@ -681,6 +682,17 @@ export function createSwarmSimulation({
           ? '#f87171'
           : awareness.degrees >= 55 ? '#fbbf24' : '#4ade80';
       }
+      for (const target of combatants) {
+        target.updateAwareness?.({
+          playerPosition: playerGroup.position,
+          crouching: playerMove.isCrouching,
+          speed: playerMove.speed,
+          occluders: typeof getStealthOccluders === 'function' ? getStealthOccluders() : [],
+          dt: stealthUpdateAccumulator,
+        });
+        target.update?.(stealthUpdateAccumulator);
+      }
+      if (!playerMove.isCrouching && stealthStatus) stealthStatus.textContent = '';
       stealthUpdateAccumulator = 0;
     }
     attackCooldown = Math.max(0, attackCooldown - safeDt);
@@ -689,21 +701,33 @@ export function createSwarmSimulation({
       const hitMoment = Math.max(0.12, activeAttack.duration * 0.42);
       if (!activeAttack.hitChecked && activeAttack.elapsed >= hitMoment) {
         activeAttack.hitChecked = true;
-        const dx = trainingDummy.position.x - playerGroup.position.x;
-        const dz = trainingDummy.position.z - playerGroup.position.z;
-        const distance = Math.hypot(dx, dz);
-        const invDistance = distance > 0.0001 ? 1 / distance : 0;
+        const targets = [
+          { target: trainingDummy, label: 'Training Dummy' },
+          ...combatants.map((target) => ({ target, label: target.label || 'NPC' })),
+        ];
         const forwardX = Math.sin(playerGroup.rotation.y);
         const forwardZ = Math.cos(playerGroup.rotation.y);
-        const facingDot = (forwardX * dx + forwardZ * dz) * invDistance;
-        if (distance <= 3.85 && facingDot >= 0.45) {
+        let selected = null;
+        let selectedDistance = Infinity;
+        for (const entry of targets) {
+          const target = entry.target;
+          if (!target?.position || target.hp <= 0) continue;
+          const dx = target.position.x - playerGroup.position.x;
+          const dz = target.position.z - playerGroup.position.z;
+          const distance = Math.hypot(dx, dz);
+          const facingDot = distance > 0.0001 ? (forwardX * dx + forwardZ * dz) / distance : 1;
+          if (distance <= 3.85 && facingDot >= 0.45 && distance < selectedDistance) {
+            selected = entry; selectedDistance = distance;
+          }
+        }
+        if (selected) {
           const catalog = Array.isArray(window.SWARMLORD_OBJECTS_CATALOG) ? window.SWARMLORD_OBJECTS_CATALOG : [];
           const weapon = catalog.find((item) => item && item.id === String(characterConfig?.gear?.weapon || ''));
           const damage = Math.max(1, 8 + Number(weapon?.stats?.attack || 0));
-          const result = trainingDummy.receiveHit(damage);
-          setCombatStatus(`HIT! ${activeAttack.clipName} · -${result.damage} · Dummy ${result.hp}/${result.maxHp} HP`, true);
+          const result = selected.target.receiveHit(damage);
+          setCombatStatus(`HIT! ${activeAttack.clipName} · ${selected.label} · -${result.damage} · ${result.hp}/${result.maxHp} HP`, true);
         } else {
-          setCombatStatus(`MISS · ${distance.toFixed(1)}m away · turn toward the dummy`);
+          setCombatStatus('MISS · no target in reach — face an NPC, animal, or dummy');
         }
       }
       if (activeAttack.elapsed >= activeAttack.duration) activeAttack = null;
@@ -865,6 +889,7 @@ export function createSwarmSimulation({
       window.removeEventListener('keydown', onCombatKeyDown);
       canvas?.removeEventListener('mousedown', onCombatMouseDown);
       trainingDummy.dispose();
+      for (const target of combatants) target.dispose?.();
       activeAttack = null;
       squads.length = 0;
       if (playerAvatar && typeof playerAvatar.dispose === 'function') {
