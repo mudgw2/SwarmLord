@@ -13,7 +13,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><?= h($title) ?> — <?= h(APP_NAME) ?></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css" rel="stylesheet" />
+  <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet" />
   <script type="importmap">
     {
       "imports": {

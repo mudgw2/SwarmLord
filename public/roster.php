@@ -137,8 +137,12 @@ if (function_exists('render_header')) {
 
   <div class="container-fluid" style="max-width: 1280px;">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-      <div>
-        <h1 class="h3 mb-0 text-warning">Character Selection</h1>
+      <div class="sl-roster-heading">
+        <div class="sl-page-brand">
+          <img class="sl-page-logo" src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
+          <span class="sl-brand-wordmark">SWARMLORD</span>
+        </div>
+        <h1 class="h5 mb-1 text-light">Character Selection</h1>
         <div class="small text-secondary">
           Account: <strong class="text-light"><?= h((string)($user['username'] ?? 'Guest')) ?></strong>
         </div>
