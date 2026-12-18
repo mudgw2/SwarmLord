@@ -491,7 +491,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       }
     }
   </script>
-  <script type="module" src="./assets/js/world3d.js"></script>
+  <script type="module" src="./assets/js/world3d.js?v=20261217-clothmotion-2"></script>
   <script type="module">
     import { initArpgHud } from './assets/js/arpgHud.js';
     const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});
