@@ -165,6 +165,22 @@ if (cfg) {
     setDayLength: (minutes) => worldStage.setDayLengthMinutes(minutes),
     getState: () => worldStage.getWorldTime(),
   };
+  const timeToggleIcon = document.getElementById('sl-time-icon');
+  const timeTogglePhase = document.getElementById('sl-time-phase');
+  function syncTimeToggle() {
+    const hour = worldStage.getWorldTime().hours;
+    const isDay = hour >= 6 && hour < 18;
+    if (timeToggleIcon) timeToggleIcon.textContent = isDay ? '☀' : '☾';
+    if (timeTogglePhase) timeTogglePhase.textContent = isDay ? 'DAY' : 'NIGHT';
+    const button = document.getElementById('sl-time-toggle');
+    if (button) button.title = isDay ? 'Switch to night' : 'Switch to day';
+  }
+  syncTimeToggle();
+  window.addEventListener('swarmlord:toggle-day-night', () => {
+    const hour = worldStage.getWorldTime().hours;
+    worldStage.setWorldTime(hour >= 6 && hour < 18 ? 0 : 12);
+    syncTimeToggle();
+  });
 
   // Escape game menu. The menu pauses player simulation and the world clock,
   // while leaving the renderer alive so the panel remains responsive.
@@ -325,6 +341,7 @@ if (cfg) {
     if (worldTimeHud && worldTimeHudAccumulator >= 0.25) {
       worldTimeHudAccumulator = 0;
       const clock = worldStage.getWorldTime();
+      syncTimeToggle();
       const phase = clock.hours >= 6 && clock.hours < 8 ? 'Dawn'
         : clock.hours >= 8 && clock.hours < 17 ? 'Day'
         : clock.hours >= 17 && clock.hours < 20 ? 'Dusk' : 'Night';
