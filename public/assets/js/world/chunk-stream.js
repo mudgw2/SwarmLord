@@ -57,6 +57,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   const loadedChunks = new Map();
   const discoveredChunks = new Set(['0,0']);
   const groundMeshes = [];
+  const stealthOccluders = [];
 
   function buildChunk(cx, cz) {
     const key = chunkKey(cx, cz);
@@ -102,6 +103,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     // Rocks share geometry and material within a chunk. One InstancedMesh
     // replaces up to ten individual draw calls while retaining seeded transforms.
     const rockCount = 5 + Math.floor(rng() * 6);
+    const chunkOccluders = [];
     const rockInstances = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     rockInstances.name = `chunk-rocks-${key}`;
     rockInstances.castShadow = true;
@@ -121,7 +123,12 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     }
     rockInstances.count = rockIndex;
     rockInstances.instanceMatrix.needsUpdate = true;
-    if (rockIndex > 0) group.add(rockInstances);
+    if (rockIndex > 0) {
+      rockInstances.userData.stealthOccluder = true;
+      group.add(rockInstances);
+      chunkOccluders.push(rockInstances);
+      stealthOccluders.push(rockInstances);
+    }
 
     let beaconMat = null;
     if (cx !== 0 || cz !== 0) {
@@ -143,11 +150,14 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       beacon.setMatrixAt(0, instanceTransform.matrix);
       beacon.instanceMatrix.needsUpdate = true;
       beacon.castShadow = true;
+      beacon.userData.stealthOccluder = true;
       group.add(beacon);
+      chunkOccluders.push(beacon);
+      stealthOccluders.push(beacon);
     }
 
     scene.add(group);
-    loadedChunks.set(key, { group, groundMesh, rockMat, beaconMat, biome });
+    loadedChunks.set(key, { group, groundMesh, rockMat, beaconMat, biome, stealthOccluders: chunkOccluders });
     groundMeshes.push(groundMesh);
     discoveredChunks.add(key);
   }
@@ -180,6 +190,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         loadedChunks.delete(key);
         const idx = groundMeshes.indexOf(entry.groundMesh);
         if (idx !== -1) groundMeshes.splice(idx, 1);
+        for (const mesh of entry.stealthOccluders || []) {
+          const occluderIndex = stealthOccluders.indexOf(mesh);
+          if (occluderIndex !== -1) stealthOccluders.splice(occluderIndex, 1);
+        }
       }
     }
 
@@ -200,6 +214,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     renderer,
     groundMeshes,
     discoveredChunks,
+    getStealthOccluders: () => stealthOccluders,
     updateChunksAround,
     updateSunTarget
   };

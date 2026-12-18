@@ -74,6 +74,115 @@ export function createTrainingDummy(scene, terrain, x, z) {
   root.add(barFill);
 
   scene.add(root);
+
+  // Billboard eye: aperture and degree readout communicate how exposed the
+  // player is to this target. The same awareness contract can be reused by
+  // future hostile NPCs.
+  const eyeCanvas = document.createElement('canvas');
+  eyeCanvas.width = 256;
+  eyeCanvas.height = 128;
+  const eyeContext = eyeCanvas.getContext('2d');
+  const eyeTexture = new THREE.CanvasTexture(eyeCanvas);
+  eyeTexture.colorSpace = THREE.SRGBColorSpace;
+  const eyeSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: eyeTexture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }));
+  eyeSprite.position.set(0, 3.25, 0);
+  eyeSprite.scale.set(1.55, 0.78, 1);
+  eyeSprite.renderOrder = 30;
+  root.add(eyeSprite);
+
+  const awarenessRaycaster = new THREE.Raycaster();
+  const awarenessOrigin = new THREE.Vector3();
+  const awarenessTarget = new THREE.Vector3();
+  const awarenessDirection = new THREE.Vector3();
+  const targetForward = new THREE.Vector3(0, 0, -1);
+  let exposureDegrees = 0;
+  let hasLineOfSight = false;
+  let lastEyeDegrees = -999;
+
+  function drawExposureEye(degrees) {
+    const opening = THREE.MathUtils.clamp(degrees / 180, 0, 1);
+    const ctx = eyeContext;
+    ctx.clearRect(0, 0, eyeCanvas.width, eyeCanvas.height);
+    ctx.fillStyle = 'rgba(8, 15, 25, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(7, 7, 242, 114, 20);
+    ctx.fill();
+
+    const aperture = 4 + opening * 43;
+    ctx.beginPath();
+    ctx.moveTo(31, 62);
+    ctx.quadraticCurveTo(128, 62 - aperture, 225, 62);
+    ctx.quadraticCurveTo(128, 62 + aperture, 31, 62);
+    ctx.closePath();
+    ctx.fillStyle = opening > 0.06 ? '#e5edf5' : '#64748b';
+    ctx.fill();
+    ctx.strokeStyle = degrees >= 120 ? '#ef4444' : degrees >= 55 ? '#f59e0b' : '#34d399';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    if (opening > 0.08) {
+      ctx.beginPath();
+      ctx.arc(128, 62, 8 + opening * 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(128, 62, 4 + opening * 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 23px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(degrees)}°`, 128, 103);
+    eyeTexture.needsUpdate = true;
+    lastEyeDegrees = degrees;
+  }
+
+  function updateAwareness({ playerPosition, crouching = false, speed = 0, occluders = [], dt = 0.12 } = {}) {
+    if (!playerPosition) return { degrees: exposureDegrees, visible: hasLineOfSight };
+    awarenessOrigin.copy(root.position).add(new THREE.Vector3(0, 2.28, 0));
+    awarenessTarget.copy(playerPosition).add(new THREE.Vector3(0, crouching ? 0.82 : 1.22, 0));
+    awarenessDirection.subVectors(awarenessTarget, awarenessOrigin);
+    const distance = awarenessDirection.length();
+    if (distance > 0.0001) awarenessDirection.multiplyScalar(1 / distance);
+
+    const facingDot = targetForward.dot(awarenessDirection);
+    const facingFactor = THREE.MathUtils.clamp((facingDot + 0.18) / 0.72, 0, 1);
+    hasLineOfSight = false;
+    if (distance > 0.0001 && distance < 32 && facingFactor > 0 && occluders.length > 0) {
+      awarenessRaycaster.set(awarenessOrigin, awarenessDirection);
+      awarenessRaycaster.near = 0.05;
+      awarenessRaycaster.far = Math.max(0.05, distance - 0.28);
+      hasLineOfSight = awarenessRaycaster.intersectObjects(occluders, false).length === 0;
+    } else if (distance > 0.0001 && distance < 32 && facingFactor > 0) {
+      hasLineOfSight = true;
+    }
+
+    const distanceFactor = THREE.MathUtils.clamp(1 - Math.max(0, distance - 3) / 27, 0, 1);
+    const stanceFactor = crouching ? 0.30 : 1.0;
+    const movementFactor = 1 + Math.min(0.45, Math.max(0, speed) / 18);
+    const desiredExposure = hasLineOfSight
+      ? 180 * distanceFactor * stanceFactor * movementFactor * facingFactor
+      : 0;
+    const safeDt = Math.max(0, Math.min(0.5, Number(dt) || 0));
+    const response = desiredExposure > exposureDegrees ? 1 - Math.exp(-safeDt * 2.4) : 1 - Math.exp(-safeDt * 4.8);
+    exposureDegrees += (desiredExposure - exposureDegrees) * response;
+    if (Math.abs(exposureDegrees - lastEyeDegrees) >= 2 || lastEyeDegrees < 0) {
+      drawExposureEye(exposureDegrees);
+    }
+    eyeSprite.visible = distance < 34;
+    return { degrees: exposureDegrees, visible: hasLineOfSight, distance };
+  }
+
+  drawExposureEye(0);
+
   const maxHp = 100;
   let hp = maxHp;
   let flashRemaining = 0;
@@ -90,6 +199,8 @@ export function createTrainingDummy(scene, terrain, x, z) {
     position: root.position,
     get hp() { return hp; },
     get maxHp() { return maxHp; },
+    get exposureDegrees() { return exposureDegrees; },
+    updateAwareness,
     receiveHit(damage = 10) {
       if (hp <= 0) hp = maxHp;
       const dealt = Math.max(1, Number(damage) || 1);
@@ -115,6 +226,8 @@ export function createTrainingDummy(scene, terrain, x, z) {
       root.traverse((node) => {
         if (node.geometry) node.geometry.dispose();
       });
+      eyeTexture.dispose();
+      eyeSprite.material.dispose();
       for (const mat of [wood, darkWood, targetMat, trim, barBack.material, barFill.material, ring.material]) mat.dispose();
     },
   };

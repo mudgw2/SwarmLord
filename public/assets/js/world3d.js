@@ -55,6 +55,7 @@ if (cfg) {
     camera: worldStage.camera,
     canvas,
     groundMeshes: worldStage.groundMeshes,
+    getStealthOccluders: worldStage.getStealthOccluders,
     terrain,
     initialPos: { x: startX, z: startZ },
     initialMinionCount: Number(cfg.swarm_cap) || 20,
