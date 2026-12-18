@@ -185,7 +185,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // higher priority than the building pad only along this doorway corridor.
     const stairMaterial = materials.stone.clone();
     const stairCount = 3;
-    const stairWidth = 1.55;
+    const stairWidth = doorWidth + 0.15;
     const stairInnerDistance = radius - 0.28;
     const stairOuterDistance = radius + 0.72;
     const stairRun = stairOuterDistance - stairInnerDistance;
@@ -534,7 +534,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
 
   // Town hall is the largest communal roundhouse, opposite the spawn-facing side.
-  const hall = addRoundHouse(0, -17, 6.0, true, 'grass', Math.PI);
+  const hall = addRoundHouse(0, -24.5, 6.0, true, 'grass', Math.PI / 2);
   const huts = [];
   const hutCount = 7;
   for (let i = 0; i < hutCount; i++) {
@@ -554,7 +554,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
   addPath(loop, 0.92);
   for (const hut of huts) addPath([[0, 0], [hut.x * 0.42, hut.z * 0.42], [hut.doorX, hut.doorZ]], 0.82);
-  addPath([[0, 0], [0, -8], [hall.doorX, hall.doorZ]], 1.05);
+  addPath([[0, 0], [0, -8], [5.5, -13], [hall.doorX, hall.doorZ]], 1.15);
 
   // One stone well with a timber crossbeam and bucket.
   const wellX = -5.5, wellZ = -1.5, wellY = ground(wellX, wellZ);
