@@ -68,6 +68,23 @@ export function createTerrainModel(worldSeed) {
     return broad + hills + mountains + detail;
   }
 
+  // Registered placement pads are deterministic world edits applied to every
+  // terrain query, so streamed chunks and placed props share the same surface.
+  const groundConformity = [];
+  function addGroundConformity(spec = {}) {
+    const modifier = { ...spec, id: spec.id || `ground-conformity-${groundConformity.length + 1}` };
+    if (modifier.type === 'path' && (!Array.isArray(modifier.points) || modifier.points.length < 2)) return null;
+    if (modifier.type === 'rect' && (!(modifier.width > 0) || !(modifier.depth > 0))) return null;
+    if (modifier.type === 'circle' && !(modifier.radius > 0)) return null;
+    if (!['path', 'rect', 'circle'].includes(modifier.type)) return null;
+    if (modifier.type !== 'path') {
+      modifier.targetHeight = Number.isFinite(modifier.targetHeight)
+        ? modifier.targetHeight : getBaseHeight(modifier.x, modifier.z);
+    }
+    groundConformity.push(modifier);
+    return modifier.id;
+  }
+
   function getGroundHeight(x, z) {
     let height = getBaseHeight(x, z);
     const bodies = getWaterBodiesInBounds(x - 24, z - 24, x + 24, z + 24);
@@ -77,6 +94,40 @@ export function createTerrainModel(worldSeed) {
       const edge = 1 - distance / body.radius;
       const basin = body.level - 1.15 * Math.min(1, edge * 5);
       height = Math.min(height, basin);
+    }
+    // Apply placement deformation after natural terrain/water shaping.
+    for (const modifier of groundConformity) {
+      let distance = Infinity;
+      let target = modifier.targetHeight;
+      if (modifier.type === 'circle') {
+        distance = Math.hypot(x - modifier.x, z - modifier.z) - modifier.radius;
+      } else if (modifier.type === 'rect') {
+        const dx = Math.abs(x - modifier.x) - modifier.width * 0.5;
+        const dz = Math.abs(z - modifier.z) - modifier.depth * 0.5;
+        distance = Math.hypot(Math.max(0, dx), Math.max(0, dz)) + Math.min(0, Math.max(dx, dz));
+      } else {
+        let bestSq = Infinity;
+        for (let i = 0; i < modifier.points.length - 1; i++) {
+          const a = modifier.points[i], b = modifier.points[i + 1];
+          const vx = b[0] - a[0], vz = b[1] - a[1];
+          const lenSq = vx * vx + vz * vz;
+          const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / lenSq)) : 0;
+          const px = a[0] + vx * t, pz = a[1] + vz * t;
+          const sq = (x - px) ** 2 + (z - pz) ** 2;
+          if (sq < bestSq) {
+            bestSq = sq;
+            target = getBaseHeight(px, pz);
+          }
+        }
+        distance = Math.sqrt(bestSq) - (modifier.width || 1) * 0.5;
+      }
+      const feather = Math.max(0.05, modifier.feather ?? 1.25);
+      if (distance <= 0) height = target;
+      else if (distance < feather) {
+        const t = 1 - distance / feather;
+        const blend = t * t * (3 - 2 * t);
+        height += (target - height) * blend;
+      }
     }
     return height;
   }
@@ -107,5 +158,5 @@ export function createTerrainModel(worldSeed) {
     return BIOMES[3];
   }
 
-  return { seed, getGroundHeight, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
+  return { seed, getGroundHeight, addGroundConformity, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
 }
