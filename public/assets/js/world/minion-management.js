@@ -56,7 +56,9 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     const needle = query.trim().toLowerCase();
     const rows = [];
     for (const commander of records.filter(m => m.rank === 'commander')) {
-      const group = [commander, ...records.filter(m => m.commander_id === commander.id).sort((a,b) => rankOrder[a.rank]-rankOrder[b.rank] || a.name.localeCompare(b.name))];
+      const direct = records.filter(m => m.commander_id === commander.id).sort((a,b) => rankOrder[a.rank]-rankOrder[b.rank] || a.name.localeCompare(b.name));
+      const group = [commander];
+      for (const child of direct) { group.push(child); if (child.rank === 'hero') group.push(...records.filter(m => m.commander_id === child.id).sort((a,b) => a.name.localeCompare(b.name))); }
       for (const m of group) {
         if (!needle || m.name.toLowerCase().includes(needle) || m.id.toLowerCase().includes(needle) || m.rank.includes(needle)) rows.push(m);
       }
@@ -97,6 +99,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   }
 
   function validParentOptions(m) {
+    if (m.rank === 'commander') return [];
     return records.filter(p => p.id !== m.id && (p.rank === 'commander' || (m.rank === 'soldier' && p.rank === 'hero')));
   }
   function renderDetail() {
@@ -182,5 +185,5 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   summon.textContent = isDismissed() ? 'Summon' : 'Dismiss';
   renderList();
   if (records.length) { selectedId = records[0].id; renderDetail(); }
-  return { save, select: id => { selectedId = id; renderList(); renderDetail(); }, getRecords: () => records, dispose: () => { clearTimeout(saveTimer); dock.remove(); } };
+  return { save, refresh: () => { renderList(); if (selectedId) renderDetail(); }, select: id => { selectedId = id; renderList(); renderDetail(); }, getRecords: () => records, dispose: () => { clearTimeout(saveTimer); dock.remove(); } };
 }
