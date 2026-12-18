@@ -489,8 +489,9 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
   // Preserve the authored model proportions. Fitting all three axes
   // independently distorted headwear and made large source assets unreliable.
   const clearance = slot === 'head' ? 1.06 : (slot === 'torso' ? 1.045 : 1.035);
-  const authoredMultiplier = Number(node.userData.gearScaleMultiplier) || 1;
-  const fitScale = THREE.MathUtils.clamp(((measured.size.y * clearance) / modelSize.y) * authoredMultiplier, 0.001, 10);
+  // modelSize already includes the catalog scale applied by buildGlbGearNode();
+  // applying gearScaleMultiplier again here would double-scale configured wearables.
+  const fitScale = THREE.MathUtils.clamp((measured.size.y * clearance) / modelSize.y, 0.001, 10);
   node.scale.multiplyScalar(fitScale);
   node.position.set(
     measured.center.x - modelCenter.x * fitScale + authoredOffset.x,
