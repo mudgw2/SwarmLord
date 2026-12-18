@@ -491,8 +491,8 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
 
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
-            const isClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
-            const effectiveGlbPath = isClothHood ? '../model_samples/hood.glb' : glbPath;
+            // Always preview the exact GLB URL saved on this object definition.
+            const effectiveGlbPath = glbPath;
             if (effectiveGlbPath) {
               try {
                 // Admin pages live one directory above /public, so convert the
