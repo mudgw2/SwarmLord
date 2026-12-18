@@ -75,11 +75,24 @@ function createLathedGarment(points, coatMat, accentMat, segments = 24, addTrimR
 }
 
 
-function createClothHood(coatMat, coatDarkMat, trimMat) {
+function createClothHood(coatMat, coatDarkMat) {
   const group = new THREE.Group();
   group.name = 'swarmlord_cloth_hood';
 
-  function makeSurface(rows, cols, pointAt, material, name) {
+  // The reference is a simple, faceted cloth cowl: rounded skull cover,
+  // deep face aperture, angular cheek panels and a broad rear neck drape.
+  // Keep the mesh deliberately low-poly; avoid piping, metal trim and cords.
+  const shellMat = coatMat.clone();
+  shellMat.flatShading = true;
+  shellMat.needsUpdate = true;
+  const shadowMat = coatDarkMat.clone();
+  shadowMat.color.set('#20252b');
+  shadowMat.roughness = 0.96;
+  shadowMat.metalness = 0;
+  shadowMat.flatShading = true;
+  shadowMat.needsUpdate = true;
+
+  function surface(rows, cols, pointAt, material, name) {
     const positions = [];
     const indices = [];
     for (let r = 0; r <= rows; r++) {
@@ -104,87 +117,76 @@ function createClothHood(coatMat, coatDarkMat, trimMat) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+    return mesh;
   }
 
-  // A shaped crown wraps the top and rear of the skull while leaving the face open.
-  makeSurface(28, 48, (v, u) => {
-    const angle = (u * 2 - 1) * 1.48;
-    const latitude = -0.10 + v * 1.58;
-    const ripple = Math.sin(angle * 7.0 + 0.35) * 0.003;
+  // Crown wraps over the head and down to a broad, forward face opening.
+  surface(10, 14, (v, u) => {
+    const angle = (u * 2 - 1) * 1.43;
+    const latitude = -0.06 + v * 1.60;
     const radius = Math.cos(latitude);
     return new THREE.Vector3(
-      Math.sin(angle) * (0.198 + ripple) * radius,
-      0.012 + 0.184 * Math.sin(latitude),
-      -0.018 - Math.cos(angle) * (0.214 + ripple) * radius
+      Math.sin(angle) * 0.205 * radius,
+      0.015 + 0.190 * Math.sin(latitude),
+      -0.018 - Math.cos(angle) * 0.222 * radius
     );
-  }, coatMat, 'hood_fabric_crown');
+  }, shellMat, 'hood_fabric_crown');
 
-  // The rear panel falls from the skull to the nape, with sculpted gravity folds.
-  makeSurface(32, 48, (v, u) => {
-    const angle = (u * 2 - 1) * 1.48;
-    const fold = Math.sin(angle * 8.5 + 0.5) * 0.009 + Math.sin(angle * 15.0 - 0.7) * 0.0035;
-    const hem = Math.sin(angle * 5.0) * 0.018 + Math.cos(angle * 9.0) * 0.008;
-    const t = v;
-    const rx = 0.145 + 0.085 * t;
-    const rz = 0.145 + 0.055 * t;
-    return new THREE.Vector3(
-      Math.sin(angle) * (rx + fold),
-      -0.055 - 0.275 * t + hem * t + Math.sin(angle * 6.0) * 0.006 * t,
-      -0.045 - Math.cos(angle) * (rz + fold * 0.55) - 0.018 * t
-    );
-  }, coatDarkMat, 'swarmlord_cloth_hood_drape');
+  // Dark recessed opening gives the hood depth without creating a helmet visor.
+  const opening = new THREE.Mesh(
+    new THREE.SphereGeometry(0.148, 8, 6, 0, Math.PI * 2, 0.32, 1.18),
+    shadowMat
+  );
+  opening.name = 'hood_face_shadow';
+  opening.scale.set(0.82, 1.02, 0.20);
+  opening.position.set(0, -0.005, -0.145);
+  opening.castShadow = false;
+  group.add(opening);
 
-  // Soft folded edges define the face opening without reading as metal trim.
+  // Angular cloth wings frame the face and taper into the cheek/neck area.
   for (const side of [-1, 1]) {
-    const points = [];
-    for (let i = 0; i <= 24; i++) {
-      const v = i / 24;
-      const latitude = -0.10 + v * 1.58;
-      const angle = side * 1.48;
-      const radius = Math.cos(latitude);
-      points.push(new THREE.Vector3(
-        Math.sin(angle) * 0.202 * radius,
-        0.012 + 0.184 * Math.sin(latitude),
-        -0.018 - Math.cos(angle) * 0.218 * radius
-      ));
-    }
-    const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 36, 0.009, 8, false), coatDarkMat);
-    edge.name = side < 0 ? 'hood_left_face_fold' : 'hood_right_face_fold';
-    edge.castShadow = true;
-    group.add(edge);
+    surface(4, 3, (v, u) => {
+      const xTop = 0.105 + 0.055 * u;
+      const xBottom = 0.155 + 0.035 * u;
+      const y = 0.105 - 0.235 * v + 0.018 * Math.sin(u * Math.PI);
+      const z = -0.125 + 0.055 * v + 0.035 * u;
+      return new THREE.Vector3(side * (xTop * (1 - v) + xBottom * v), y, z);
+    }, shellMat, side < 0 ? 'hood_left_cheek_panel' : 'hood_right_cheek_panel');
   }
 
-  // Narrow raised seams accentuate several irregular folds down the hanging cloth.
-  for (const angle of [-1.05, -0.62, -0.20, 0.20, 0.62, 1.05]) {
-    const points = [];
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      const a = angle + Math.sin(t * Math.PI) * 0.035;
-      const fold = Math.sin(a * 8.5 + 0.5) * 0.009;
-      points.push(new THREE.Vector3(
-        Math.sin(a) * (0.145 + 0.085 * t + fold),
-        -0.055 - 0.275 * t + Math.sin(a * 5.0) * 0.012 * t,
-        -0.045 - Math.cos(a) * (0.145 + 0.055 * t + fold * 0.55) - 0.018 * t
-      ));
-    }
-    const ridge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.0045, 6, false), trimMat);
-    ridge.name = 'hood_fabric_fold';
-    ridge.castShadow = true;
-    group.add(ridge);
-  }
+  // One continuous, broad rear cowl falls from the crown over the nape.
+  surface(7, 12, (v, u) => {
+    const angle = (u * 2 - 1) * 1.48;
+    const width = 0.145 + 0.090 * v;
+    const depth = 0.145 + 0.055 * v;
+    const fold = Math.sin(angle * 4.0 + 0.4) * 0.008;
+    const hem = Math.sin(angle * 3.0) * 0.018;
+    return new THREE.Vector3(
+      Math.sin(angle) * (width + fold),
+      -0.035 - 0.285 * v + hem * v,
+      0.015 + Math.cos(angle) * (depth + fold * 0.5) + 0.018 * v
+    );
+  }, shellMat, 'swarmlord_cloth_hood_drape');
+
+  // A small inner rear surface prevents the nape from looking hollow in profile.
+  surface(3, 8, (v, u) => {
+    const x = (u * 2 - 1) * (0.12 + 0.035 * v);
+    return new THREE.Vector3(x, -0.12 - 0.16 * v, 0.145 + 0.025 * v);
+  }, coatDarkMat, 'hood_inner_nape');
+
   return group;
 }
 
 export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
   const key = String(modelKey || '').toLowerCase();
   const s = String(slot || '').toLowerCase();
-  const { coatMat, coatDarkMat, accentMat, trimMat } = makeGearMaterials(coatHex, accentHex);
+  const { coatMat, coatDarkMat, accentMat } = makeGearMaterials(coatHex, accentHex);
   const group = new THREE.Group();
   group.name = `procedural_${s}_${key || 'item'}`;
 
   if (s === 'head') {
     if (key.includes('hood') || key.includes('cowl')) {
-      group.add(createClothHood(coatMat, coatDarkMat, trimMat));
+      group.add(createClothHood(coatMat, coatDarkMat));
     } else {
       const hoodGeo = new THREE.SphereGeometry(0.205, 40, 24, Math.PI * 0.70, Math.PI * 1.60, 0, Math.PI * 0.66);
       const hood = new THREE.Mesh(hoodGeo, coatMat);
