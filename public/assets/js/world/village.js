@@ -1068,13 +1068,23 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         const fromLocal = toLocal(fromX, fromZ);
         const toLocalPos = toLocal(x, z);
         const r = building.radius;
-        const obstacles = [
-          { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 }, // work table
-          { x: -r * 0.34, z: -r * 0.34, hx: 0.64, hz: 0.84 }, // bed frame
-          { x: r * 0.28, z: r * 0.52, hx: 0.30, hz: 0.30 }, // stool
-          { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 }, // storage chest
-          { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 }, // stone hearth
-        ];
+        const obstacles = building.isHall
+          ? [
+              { x: 0, z: -3.05, hx: 1.38, hz: 0.56 }, // council table
+              { x: 0, z: -3.05, hx: 1.72, hz: 0.90 }, // speaking dais
+              ...[-1, 1].flatMap(side => [0, 1].map(row => ({
+                x: side * 2.45, z: 0.45 - row * 1.35,
+                hx: 0.82, hz: 0.30
+              }))), // public benches
+              { x: 0, z: -1.72, hx: 0.42, hz: 0.42 }, // lectern
+            ]
+          : [
+              { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 }, // work table
+              { x: -r * 0.34, z: -r * 0.34, hx: 0.64, hz: 0.84 }, // bed frame
+              { x: r * 0.28, z: r * 0.52, hx: 0.30, hz: 0.30 }, // stool
+              { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 }, // storage chest
+              { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 }, // stone hearth
+            ];
         for (const obstacle of obstacles) {
           const hx = obstacle.hx + actorRadius;
           const hz = obstacle.hz + actorRadius;
