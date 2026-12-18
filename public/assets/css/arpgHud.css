@@ -48,3 +48,27 @@
 .sl-minion-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.sl-minion-status{min-height:16px;padding:4px 9px;color:#9bd6a8;font-size:10px}
 .sl-minion-dock.is-collapsed .sl-minion-tools,.sl-minion-dock.is-collapsed .sl-minion-count,.sl-minion-dock.is-collapsed .sl-minion-list,.sl-minion-dock.is-collapsed .sl-minion-detail,.sl-minion-dock.is-collapsed .sl-minion-status{display:none}
 @media(max-width:700px){.sl-minion-dock{top:46px;left:6px;width:min(290px,calc(100vw - 12px));max-height:calc(100% - 170px)}.sl-minion-list{max-height:190px}}
+
+/* Swarm roster: low-obstruction, borderless and dot-first. */
+.sl-minion-dock{
+  background:rgba(5,9,14,.16)!important;
+  border:0!important;outline:0!important;box-shadow:none!important;
+  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  width:min(270px,calc(100vw - 24px));max-height:calc(100% - 180px);
+}
+.sl-minion-head{display:none!important}
+.sl-minion-tools,.sl-minion-count{border:0!important;background:transparent!important}
+.sl-minion-tools{padding:4px 0}
+.sl-minion-tools input{background:rgba(4,8,12,.28)!important;border:0!important;outline:0!important;box-shadow:none!important}
+.sl-minion-tools button,.sl-minion-actions button,.sl-minion-detail button{border:0!important;box-shadow:none!important;background:rgba(25,30,35,.42)!important}
+.sl-minion-list{min-height:0!important;max-height:230px;background:transparent!important}
+.sl-minion-row{height:24px!important;min-height:24px;justify-content:flex-start;border:0!important;background:transparent!important;padding:0 8px!important}
+.sl-minion-row:hover .sl-minion-dot,.sl-minion-row.is-selected .sl-minion-dot{transform:scale(1.35);box-shadow:0 0 10px #ffe36b}
+.sl-minion-dot-row{width:100%}
+.sl-minion-dot{display:block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#d9e7e9;box-shadow:0 0 5px #d9e7e988;transition:transform .12s,box-shadow .12s}
+.sl-minion-dot.is-dismissed{opacity:.3}
+.sl-minion-avatar{border:0!important;background:transparent!important;width:20px;height:20px;flex-basis:20px}
+.sl-minion-row-name{font-size:11px;text-shadow:0 1px 3px #000}
+.sl-minion-detail{border:0!important;background:rgba(5,9,14,.68)!important;box-shadow:none!important;backdrop-filter:blur(5px)}
+.sl-minion-detail input,.sl-minion-detail select{border:0!important;background:rgba(0,0,0,.35)!important}
+.sl-minion-status{border:0!important;background:transparent!important}
