@@ -519,7 +519,7 @@ $initialCount = max(0, min(5000, count(
 <body>
   <div class="world-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
     <a class="world-brand" href="roster.php" aria-label="Swarmlord — character selection">
-      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <img src="assets/images/logo.webp" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
       <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
     </a>
     <div class="world-topbar-controls d-flex flex-wrap align-items-center gap-2">
