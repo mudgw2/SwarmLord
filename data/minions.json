@@ -46,7 +46,7 @@
         "sub_type": "crow",
         "role": "attack",
         "level": 11,
-        "grade": "III",
+        "grade": "I",
         "source_mode": "procedural",
         "glb_path": "",
         "disengage_model": false,
