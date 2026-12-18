@@ -59,7 +59,7 @@
   }
 
   function spawn() {
-    if (!edgePoints.length || particles.length > 190) return;
+    if (!edgePoints.length || particles.length > 210) return;
     const point = edgePoints[(Math.random() * edgePoints.length) | 0];
     const rect = logo.getBoundingClientRect();
     const brandRect = brand.getBoundingClientRect();
@@ -83,7 +83,7 @@
       radius: 3 + Math.random() * 9,
       growth: 10 + Math.random() * 18,
       wobble: Math.random() * Math.PI * 2,
-      alpha: .12 + Math.random() * .18
+      alpha: .132 + Math.random() * .198
     });
   }
 
@@ -93,7 +93,7 @@
     lastFrame = now;
     ctx.clearRect(0, 0, width, height);
 
-    emission += dt * 42;
+    emission += dt * 46.2;
     while (emission >= 1) {
       spawn();
       emission -= 1;
