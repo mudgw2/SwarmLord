@@ -228,6 +228,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     [8, 0xfff0d2], [16, 0xfff0d2], [18, 0xff9a62],
     [20, 0x6c7895], [24, 0x263858],
   ];
+  const sampleColorScratch = new THREE.Color();
+  const hemiSkyDayColor = new THREE.Color(0xdbeafe);
+  const hemiGroundNightColor = new THREE.Color(0x111827);
+  const hemiGroundDayColor = new THREE.Color(0x526044);
 
   function sampleColor(stops, hour, target) {
     let left = stops[0];
@@ -241,7 +245,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     }
     const span = Math.max(0.0001, right[0] - left[0]);
     const t = THREE.MathUtils.clamp((hour - left[0]) / span, 0, 1);
-    target.setHex(left[1]).lerp(new THREE.Color(right[1]), t);
+    sampleColorScratch.setHex(right[1]);
+    target.setHex(left[1]).lerp(sampleColorScratch, t);
     return target;
   }
 
@@ -262,8 +267,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     dirLight.color.copy(worldClock.sunColor);
     dirLight.intensity = 0.035 + daylight * 1.48;
     hemiLight.intensity = 0.16 + daylight * 0.82;
-    worldClock.hemiSkyColor.copy(worldClock.skyColor).lerp(new THREE.Color(0xdbeafe), daylight * 0.62);
-    worldClock.hemiGroundColor.set(0x111827).lerp(new THREE.Color(0x526044), daylight * 0.65);
+    worldClock.hemiSkyColor.copy(worldClock.skyColor).lerp(hemiSkyDayColor, daylight * 0.62);
+    worldClock.hemiGroundColor.copy(hemiGroundNightColor).lerp(hemiGroundDayColor, daylight * 0.65);
     hemiLight.color.copy(worldClock.hemiSkyColor);
     hemiLight.groundColor.copy(worldClock.hemiGroundColor);
 
