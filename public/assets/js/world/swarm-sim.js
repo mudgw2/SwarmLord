@@ -673,6 +673,11 @@ export function createSwarmSimulation({
           return;
         }
         inst.root.scale.setScalar(0.62);
+        // The holder is the sole owner of the hero's world transform.
+        // Avatar roots are parented beneath it, so keep the GLB root local;
+        // writing m.pos here would apply the world position twice and create
+        // a camera-drifting duplicate at roughly twice the hero's distance.
+        inst.setWorldTransform(0, 0, 0, 0);
         rec.glbAvatar = inst;
         rec.holder.add(inst.root);
         return;
@@ -1103,7 +1108,8 @@ export function createSwarmSimulation({
       updateMinionInstances(m, dirtyInstancedMeshes);
       const moveSpeed = Math.hypot(m.vel.x, m.vel.z);
       if (m.glbAvatar) {
-        m.glbAvatar.setWorldTransform(m.pos.x, m.pos.y, m.pos.z, m.yaw);
+        // holder.position/rotation already carry the complete world transform.
+        // Do not apply the same world coordinates to the nested avatar root.
 
         // The transform and simulation remain current every step; only the
         // skeletal mixer/locomotion selection is distance-throttled.
