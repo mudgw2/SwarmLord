@@ -104,6 +104,9 @@ if (cfg) {
   });
 
   const village = createVillage({ scene: worldStage.scene, terrain, glbUrl: './assets/models/core-humanoid.glb' });
+  // Chunks (including their trees, rocks and bushes) load before the village.
+  // Now that building/path/farm footprints are registered, purge overlaps.
+  worldStage.pruneNaturalObjects();
   // The first terrain chunks were built before the village registered its
   // conformity modifiers. Rebuild their vertex heights now so the land itself
   // is cut/flattened beneath the farms and paths, not just the placed meshes.
