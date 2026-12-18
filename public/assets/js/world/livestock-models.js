@@ -111,7 +111,7 @@ function createCow() {
     addFaceted(head, materials.cowBlack, [.20,.08,side*.245], [.045,.055,.025],eyeGeo);
     addFaceted(head, materials.cowWhite, [.00,.10,side*.29], [.19,.10,.14]);
     const horn = new THREE.Mesh(new THREE.ConeGeometry(.065,.28,5),materials.horn);
-    horn.position.set([-.015,.34,side*.15]);
+    horn.position.set(-.015,.34,side*.15);
     horn.rotation.z=-.24;
     horn.rotation.x=side*.20;
     horn.castShadow=true;
