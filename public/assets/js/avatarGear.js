@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { createProceduralGearFallback } from './gearBuilder.js';
+import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-fit-2';
 import { attachWeaponAtGrip } from './weaponGrip.js';
 
 const gltfCache = new Map();
@@ -374,7 +374,7 @@ function measureHeadBoundsLocal(headBone, searchRoot) {
 
 function fitHeadwearToHead(node, headBone, searchRoot) {
   const measured = measureHeadBoundsLocal(headBone, searchRoot);
-  const shell = node.getObjectByName('swarmlord_cloth_hood_shell');
+  const shell = node.getObjectByName('hood_fabric_crown');
   if (!measured || !shell?.geometry) {
     console.warn('[avatarGear] Could not measure head/hood geometry; leaving authored hood fit.');
     return;
