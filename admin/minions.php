@@ -113,6 +113,14 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord Admin — Minion Catalog & Procedural Morph</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <style>
     body { min-height: 100vh; background: #0d1118; }
     .preview-stage { position: relative; height: 340px; border-radius: 0.5rem; background: #141b26; overflow: hidden; }
@@ -131,7 +139,9 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
           · Store: <code>data/minions.json</code>
         </div>
       </div>
-      <div class="d-flex gap-2">
+      <div class="d-flex flex-wrap gap-2">
+        <a href="index.php" class="btn btn-outline-warning btn-sm">Admin Home</a>
+        <a href="objects.php" class="btn btn-outline-info btn-sm">Objects &amp; Gear</a>
         <a href="<?= h($publicBase) ?>/roster.php" class="btn btn-outline-secondary btn-sm">Roster</a>
         <a href="<?= h($publicBase) ?>/world.php" class="btn btn-outline-info btn-sm">World</a>
       </div>
