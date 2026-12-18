@@ -93,11 +93,14 @@ function rigSheepMesh(source) {
   const body = new THREE.Bone(); body.name = 'Body';
   const head = new THREE.Bone(); head.name = 'Head';
   head.position.set(0, min.y + height * 0.69, min.z + depth * 0.39);
+  // Place exactly four leg joints at the four lower body corners. The old
+  // fixed offsets and broad lower-body weighting could pull unrelated mesh
+  // sections toward multiple joints, creating the appearance of extra legs.
   const legPositions = [
-    [-0.29, min.y + height * 0.43, min.z + depth * 0.27],
-    [ 0.29, min.y + height * 0.43, min.z + depth * 0.27],
-    [-0.29, min.y + height * 0.43, min.z + depth * 0.75],
-    [ 0.29, min.y + height * 0.43, min.z + depth * 0.75],
+    [min.x + (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.25],
+    [max.x - (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.25],
+    [min.x + (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.75],
+    [max.x - (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.75],
   ];
   const legs = legPositions.map((position, i) => {
     const bone = new THREE.Bone();
@@ -109,17 +112,30 @@ function rigSheepMesh(source) {
   const bones = [rootBone, body, head, ...legs];
   const skinIndex = new Uint16Array(pos.count * 4);
   const skinWeight = new Float32Array(pos.count * 4);
+  const bodyWidth = Math.max(0.001, max.x - min.x);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const low = smooth01((min.y + height * 0.48 - y) / (height * 0.24));
+    const lowerLegRegion = smooth01((min.y + height * 0.58 - y) / (height * 0.20));
     const headW = smooth01((z - (min.z + depth * 0.66)) / (depth * 0.20))
       * smooth01((y - (min.y + height * 0.48)) / (height * 0.22));
-    const weights = [0, Math.max(0.04, 1 - Math.max(low, headW)), headW * 0.92, 0, 0, 0, 0];
+    const weights = [0, 1, headW * 0.92, 0, 0, 0, 0];
+    let nearestLeg = -1;
+    let nearestDistance = Infinity;
     for (let leg = 0; leg < 4; leg++) {
       const [lx, , lz] = legPositions[leg];
-      const dx = (x - lx) / 0.25, dz = (z - lz) / (depth * 0.17);
-      weights[3 + leg] = low * smooth01(1 - Math.sqrt(dx * dx + dz * dz)) * 0.94;
+      const dx = (x - lx) / (bodyWidth * 0.19);
+      const dz = (z - lz) / (depth * 0.16);
+      const distance = Math.sqrt(dx * dx + dz * dz);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestLeg = leg;
+      }
     }
+    // Each vertex can belong to only one of the four leg joints. Keep the
+    // influence tightly confined to the corresponding underside corner.
+    const legW = lowerLegRegion * smooth01(1 - nearestDistance);
+    if (nearestLeg >= 0) weights[3 + nearestLeg] = legW * 0.88;
+    weights[1] = Math.max(0.04, 1 - Math.max(legW, headW));
     const total = weights.reduce((sum, value) => sum + value, 0) || 1;
     const selected = weights.map((weight, index) => ({ weight: weight / total, index }))
       .filter(value => value.weight > 0.001).sort((a, b) => b.weight - a.weight).slice(0, 4);
