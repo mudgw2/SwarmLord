@@ -154,6 +154,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   function changed() {
     dirty = true;
     status.textContent = 'Unsaved changes…';
+    summon.textContent = isDismissed() ? 'Summon' : 'Dismiss';
     renderList();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 450);
