@@ -45,6 +45,272 @@
             "max_hp": 26,
             "damage": 7,
             "speed": 7.2
-        }
+        },
+        "minion_roster": [
+            {
+                "id": "minion_1",
+                "name": "Swarm Commander",
+                "rank": "commander",
+                "commander_id": null,
+                "dismissed": false,
+                "hp": 26,
+                "max_hp": 26,
+                "damage": 7,
+                "speed": 7.2
+            },
+            {
+                "id": "minion_2",
+                "name": "Soldier 1",
+                "rank": "hero",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_3",
+                "name": "Soldier 2",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_4",
+                "name": "Soldier 3",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            },
+            {
+                "id": "minion_5",
+                "name": "Soldier 4",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 24,
+                "max_hp": 24,
+                "damage": 7,
+                "speed": 8.4
+            },
+            {
+                "id": "minion_6",
+                "name": "Soldier 5",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_7",
+                "name": "Soldier 6",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_8",
+                "name": "Soldier 7",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            },
+            {
+                "id": "minion_9",
+                "name": "Soldier 8",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 24,
+                "max_hp": 24,
+                "damage": 7,
+                "speed": 8.4
+            },
+            {
+                "id": "minion_10",
+                "name": "Soldier 9",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_11",
+                "name": "Soldier 10",
+                "rank": "hero",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_12",
+                "name": "Soldier 11",
+                "rank": "soldier",
+                "commander_id": "minion_2",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            },
+            {
+                "id": "minion_13",
+                "name": "Soldier 12",
+                "rank": "soldier",
+                "commander_id": "minion_11",
+                "dismissed": false,
+                "hp": 24,
+                "max_hp": 24,
+                "damage": 7,
+                "speed": 8.4
+            },
+            {
+                "id": "minion_14",
+                "name": "Soldier 13",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_15",
+                "name": "Soldier 14",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_16",
+                "name": "Soldier 15",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            },
+            {
+                "id": "minion_17",
+                "name": "Soldier 16",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 24,
+                "max_hp": 24,
+                "damage": 7,
+                "speed": 8.4
+            },
+            {
+                "id": "minion_18",
+                "name": "Soldier 17",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_19",
+                "name": "Soldier 18",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_20",
+                "name": "Soldier 19",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            },
+            {
+                "id": "minion_21",
+                "name": "Soldier 20",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 24,
+                "max_hp": 24,
+                "damage": 7,
+                "speed": 8.4
+            },
+            {
+                "id": "minion_22",
+                "name": "Soldier 21",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 42,
+                "max_hp": 42,
+                "damage": 12,
+                "speed": 7.8
+            },
+            {
+                "id": "minion_23",
+                "name": "Soldier 22",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 66,
+                "max_hp": 66,
+                "damage": 19,
+                "speed": 9.2
+            },
+            {
+                "id": "minion_24",
+                "name": "Soldier 23",
+                "rank": "soldier",
+                "commander_id": "minion_1",
+                "dismissed": false,
+                "hp": 46,
+                "max_hp": 46,
+                "damage": 14,
+                "speed": 8.1
+            }
+        ]
     }
 ]
