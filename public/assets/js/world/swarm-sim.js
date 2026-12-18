@@ -550,6 +550,22 @@ export function createSwarmSimulation({
     });
   }
 
+  // Apply the same structure/well collision rules used by the player to
+  // minion movement. Try axis-separated motion when a diagonal move hits a wall
+  // so followers can slide along the outside instead of getting stuck.
+  function resolveMinionMove(fromX, fromZ, toX, toZ, actorRadius = 0.26) {
+    if (!collisionWorld?.resolvePosition) return { x: toX, z: toZ, blocked: false };
+    const direct = collisionWorld.resolvePosition(fromX, fromZ, toX, toZ, actorRadius);
+    if (!direct?.blocked) return direct || { x: toX, z: toZ, blocked: false };
+    const slideX = collisionWorld.resolvePosition(fromX, fromZ, toX, fromZ, actorRadius);
+    const slideZ = collisionWorld.resolvePosition(fromX, fromZ, fromX, toZ, actorRadius);
+    const xMoved = slideX && !slideX.blocked ? (slideX.x - fromX) ** 2 : 0;
+    const zMoved = slideZ && !slideZ.blocked ? (slideZ.z - fromZ) ** 2 : 0;
+    if (xMoved >= zMoved && xMoved > 0) return slideX;
+    if (zMoved > 0) return slideZ;
+    return { x: fromX, z: fromZ, blocked: true };
+  }
+
   function stepSquadAnchors(dt, tick, target, explicitRally) {
     const squadCount = squads.length;
     if (squadCount === 0) return;
@@ -624,8 +640,11 @@ export function createSwarmSimulation({
         const stepSpeed = Math.min(sq.speed * speedMult, steerLen * 4.2);
         sq.vel.x = (dirX / steerLen) * stepSpeed;
         sq.vel.z = (dirZ / steerLen) * stepSpeed;
-        sq.pos.x += sq.vel.x * dt;
-        sq.pos.z += sq.vel.z * dt;
+        const next = resolveMinionMove(sq.pos.x, sq.pos.z,
+          sq.pos.x + sq.vel.x * dt, sq.pos.z + sq.vel.z * dt, 0.34);
+        sq.pos.x = next.x;
+        sq.pos.z = next.z;
+        if (next.blocked) { sq.vel.x = 0; sq.vel.z = 0; }
         if ((s + tick) % 2 === 0 || squadCount <= 250) {
           sq.yaw = Math.atan2(sq.vel.x, sq.vel.z);
         }
@@ -761,8 +780,11 @@ export function createSwarmSimulation({
           const stepSpeed = Math.min(m.speed * 1.15, dist * 4.5);
           m.vel.x = (dx / dist) * stepSpeed;
           m.vel.z = (dz / dist) * stepSpeed;
-          m.pos.x += m.vel.x * safeDt;
-          m.pos.z += m.vel.z * safeDt;
+          const next = resolveMinionMove(m.pos.x, m.pos.z,
+            m.pos.x + m.vel.x * safeDt, m.pos.z + m.vel.z * safeDt, 0.26);
+          m.pos.x = next.x;
+          m.pos.z = next.z;
+          if (next.blocked) { m.vel.x = 0; m.vel.z = 0; }
           m.yaw = Math.atan2(m.vel.x, m.vel.z);
         } else {
           m.vel.x *= 0.8;
@@ -811,8 +833,10 @@ export function createSwarmSimulation({
 
       if (distSq > 0.01) {
         const blend = Math.min(1, safeDt * 11);
-        m.pos.x += dx * blend;
-        m.pos.z += dz * blend;
+        const next = resolveMinionMove(m.pos.x, m.pos.z,
+          m.pos.x + dx * blend, m.pos.z + dz * blend, 0.24);
+        m.pos.x = next.x;
+        m.pos.z = next.z;
       }
 
       const movedSq =
