@@ -52,6 +52,83 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   scene.add(dirLight);
   scene.add(dirLight.target);
 
+  // Seeded celestial catalogue: the sun and moon are guaranteed, while
+  // additional wandering bodies are deterministic for each world seed.
+  const celestialSeed = Math.floor(hashCoords(terrain.seed, 0x51a7, 0x0b17) * 2147483647);
+  const celestialRng = mulberry32(celestialSeed);
+  const celestialGroup = new THREE.Group();
+  celestialGroup.name = 'seeded-celestial-sphere';
+  scene.add(celestialGroup);
+
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(5.2, 20, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfff1bd, fog: false })
+  );
+  sun.name = 'world-sun';
+  celestialGroup.add(sun);
+
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    color: 0xffd58a, transparent: true, opacity: 0.32,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+  }));
+  sunGlow.scale.set(23, 23, 1);
+  sun.add(sunGlow);
+
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(3.2, 20, 14),
+    new THREE.MeshBasicMaterial({ color: 0xdce8f5, fog: false })
+  );
+  moon.name = 'world-moon';
+  celestialGroup.add(moon);
+
+  const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    color: 0x9dbce8, transparent: true, opacity: 0.13,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+  }));
+  moonGlow.scale.set(13, 13, 1);
+  moon.add(moonGlow);
+
+  const starPositions = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i += 1) {
+    const y = celestialRng() * 0.94 + 0.06;
+    const angle = celestialRng() * Math.PI * 2;
+    const radius = 230 + celestialRng() * 12;
+    const horizontal = Math.sqrt(1 - y * y);
+    starPositions[i * 3] = Math.cos(angle) * horizontal * radius;
+    starPositions[i * 3 + 1] = y * radius;
+    starPositions[i * 3 + 2] = Math.sin(angle) * horizontal * radius;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+  const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({
+    color: 0xdce8ff, size: 0.9, sizeAttenuation: false,
+    transparent: true, opacity: 0.82, depthWrite: false, fog: false
+  }));
+  stars.name = 'seeded-starfield';
+  celestialGroup.add(stars);
+
+  const planets = [];
+  const planetPalette = [0xe6a06b, 0x9bb8d5, 0xb8a0d8, 0xd5c48c, 0x8bc4b4];
+  const planetCount = 2 + Math.floor(celestialRng() * 3);
+  for (let i = 0; i < planetCount; i += 1) {
+    const radius = 1.0 + celestialRng() * 1.35;
+    const material = new THREE.MeshBasicMaterial({
+      color: planetPalette[Math.floor(celestialRng() * planetPalette.length)],
+      fog: false
+    });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), material);
+    body.name = `seeded-planet-${i + 1}`;
+    celestialGroup.add(body);
+    planets.push({
+      mesh: body,
+      orbitRadius: 118 + celestialRng() * 24,
+      inclination: (celestialRng() - 0.5) * 0.75,
+      phase: celestialRng() * Math.PI * 2,
+      speed: (0.12 + celestialRng() * 0.22) * (celestialRng() < 0.5 ? -1 : 1),
+      size: radius,
+    });
+  }
+
   const rockGeo = new THREE.DodecahedronGeometry(1.1, 0);
   const beaconGeo = new THREE.OctahedronGeometry(0.9, 0);
 
@@ -307,12 +384,32 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     const hourAngle = (worldClock.hours / 24) * Math.PI * 2 - Math.PI / 2;
     const solarElevation = Math.sin(hourAngle);
     const horizontal = Math.cos(hourAngle);
-    const radius = 72;
-    dirLight.position.set(
-      focusPos.x + horizontal * radius,
-      focusPos.y + solarElevation * radius,
-      focusPos.z + Math.sin(hourAngle + Math.PI / 3) * radius
-    );
+    const radius = 190;
+    const sunDirection = new THREE.Vector3(
+      horizontal * 0.82,
+      solarElevation,
+      Math.sin(hourAngle + Math.PI / 3) * 0.82
+    ).normalize();
+
+    celestialGroup.position.copy(focusPos);
+    sun.position.copy(sunDirection).multiplyScalar(radius);
+    moon.position.copy(sunDirection).multiplyScalar(-radius * 0.96);
+
+    // Bodies move slowly on independent, seed-derived orbits. Their positions
+    // are anchored around the player so they remain visible in the sky dome.
+    const elapsedHours = worldClock.hours;
+    for (const planet of planets) {
+      const angle = planet.phase + elapsedHours * planet.speed;
+      const orbitX = Math.cos(angle) * planet.orbitRadius;
+      const orbitZ = Math.sin(angle) * planet.orbitRadius;
+      planet.mesh.position.set(
+        orbitX,
+        Math.sin(angle * 0.63 + planet.phase) * planet.orbitRadius * planet.inclination,
+        orbitZ
+      );
+    }
+
+    dirLight.position.copy(focusPos).addScaledVector(sunDirection, radius);
     dirLight.target.position.copy(focusPos);
     dirLight.target.updateMatrixWorld();
   }
