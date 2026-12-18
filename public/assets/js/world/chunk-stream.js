@@ -152,20 +152,55 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     if (!geometry.userData.originalGroundIndex) {
       geometry.userData.originalGroundIndex = sourceIndex.slice();
     }
+
+    const pointInTriangle = (px, pz, ax, az, bx, bz, cx, cz) => {
+      const cross1 = (bx - ax) * (pz - az) - (bz - az) * (px - ax);
+      const cross2 = (cx - bx) * (pz - bz) - (cz - bz) * (px - bx);
+      const cross3 = (ax - cx) * (pz - cz) - (az - cz) * (px - cx);
+      return (cross1 >= 0 && cross2 >= 0 && cross3 >= 0) ||
+        (cross1 <= 0 && cross2 <= 0 && cross3 <= 0);
+    };
+    const segmentDistanceSq = (px, pz, ax, az, bx, bz) => {
+      const dx = bx - ax, dz = bz - az;
+      const lengthSq = dx * dx + dz * dz;
+      const t = lengthSq > 0
+        ? THREE.MathUtils.clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1)
+        : 0;
+      const qx = ax + dx * t, qz = az + dz * t;
+      return (px - qx) ** 2 + (pz - qz) ** 2;
+    };
+
     const kept = [];
     for (let i = 0; i + 2 < sourceIndex.length; i += 3) {
       const ia = sourceIndex[i], ib = sourceIndex[i + 1], ic = sourceIndex[i + 2];
-      const cx = (position.getX(ia) + position.getX(ib) + position.getX(ic)) / 3;
-      const cz = (position.getZ(ia) + position.getZ(ib) + position.getZ(ic)) / 3;
-      const cut = exclusions.some(exclusion =>
-        Math.hypot(cx - exclusion.x, cz - exclusion.z) <= exclusion.radius
-      );
-      if (!cut) kept.push(ia, ib, ic);
+      const ax = position.getX(ia), az = position.getZ(ia);
+      const bx = position.getX(ib), bz = position.getZ(ib);
+      const cx = position.getX(ic), cz = position.getZ(ic);
+      let intersectsCut = false;
+      for (const exclusion of exclusions) {
+        const radiusSq = exclusion.radius * exclusion.radius;
+        const centerInside = pointInTriangle(exclusion.x, exclusion.z, ax, az, bx, bz, cx, cz);
+        const vertexInside =
+          (ax - exclusion.x) ** 2 + (az - exclusion.z) ** 2 <= radiusSq ||
+          (bx - exclusion.x) ** 2 + (bz - exclusion.z) ** 2 <= radiusSq ||
+          (cx - exclusion.x) ** 2 + (cz - exclusion.z) ** 2 <= radiusSq;
+        const edgeIntersects =
+          segmentDistanceSq(exclusion.x, exclusion.z, ax, az, bx, bz) <= radiusSq ||
+          segmentDistanceSq(exclusion.x, exclusion.z, bx, bz, cx, cz) <= radiusSq ||
+          segmentDistanceSq(exclusion.x, exclusion.z, cx, cz, ax, az) <= radiusSq;
+        if (centerInside || vertexInside || edgeIntersects) {
+          intersectsCut = true;
+          break;
+        }
+      }
+      // Drop any triangle touching the room footprint, not just triangles
+      // whose centroid happens to land inside it. This prevents large terrain
+      // triangles from bridging across the floor and showing through indoors.
+      if (!intersectsCut) kept.push(ia, ib, ic);
     }
     geometry.setIndex(kept);
     geometry.computeVertexNormals();
   }
-
   function buildChunk(cx, cz) {
     const key = chunkKey(cx, cz);
     if (loadedChunks.has(key)) return;
@@ -465,7 +500,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   // 24 real minutes by default (one game minute per real second).
   const worldClock = {
     hours: 12,
-    dayLengthMinutes: 24,
+    dayLengthMinutes: 12,
     skyColor: new THREE.Color(),
     fogColor: new THREE.Color(),
     sunColor: new THREE.Color(),
@@ -526,8 +561,8 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.12, 0.2);
     worldClock.daylight = daylight;
     dirLight.color.copy(worldClock.sunColor);
-    dirLight.intensity = 0.035 + daylight * 1.48;
-    hemiLight.intensity = 0.16 + daylight * 0.82;
+    dirLight.intensity = 0.008 + daylight * 1.48;
+    hemiLight.intensity = 0.035 + daylight * 0.82;
     worldClock.hemiSkyColor.copy(worldClock.skyColor).lerp(hemiSkyDayColor, daylight * 0.62);
     worldClock.hemiGroundColor.copy(hemiGroundNightColor).lerp(hemiGroundDayColor, daylight * 0.65);
     hemiLight.color.copy(worldClock.hemiSkyColor);
