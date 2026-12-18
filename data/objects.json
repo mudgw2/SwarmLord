@@ -4,7 +4,7 @@
         "name": "Cloth Hood",
         "slot": "head",
         "model_key": "hood_cloth",
-        "glb_url": "assets/models/hood.glb",
+        "glb_url": "./assets/models/gear/hood.glb",
         "cloth": {
             "enabled": true,
             "mode": "physics",
@@ -212,7 +212,7 @@
         "name": "Cloth Robes",
         "slot": "torso",
         "model_key": "staff_wood",
-        "glb_url": "assets/models/robes.glb",
+        "glb_url": "./assets/models/gear/robes.glb",
         "cloth": {
             "enabled": true,
             "mode": "physics",
