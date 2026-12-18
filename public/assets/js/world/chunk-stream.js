@@ -321,6 +321,44 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     discoveredChunks.add(key);
   }
 
+  // Remove natural instances that were generated before authored structures
+  // registered their exclusion footprints (the starter chunks load first).
+  function pruneNaturalObjects() {
+    const position = new THREE.Vector3();
+    const rotation = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const matrix = new THREE.Matrix4();
+    let removed = 0;
+    for (const entry of loadedChunks.values()) {
+      entry.group.traverse((object) => {
+        if (!object.isInstancedMesh) return;
+        const name = object.name || '';
+        let clearance = 0;
+        if (name.startsWith('chunk-rocks-')) clearance = 1.7;
+        else if (name.startsWith('chunk-tree-trunks-') || name.startsWith('chunk-tree-canopies-')) clearance = 1.65;
+        else if (name.startsWith('chunk-bushes-')) clearance = 1.25;
+        if (!clearance) return;
+        let writeIndex = 0;
+        const originalCount = object.count;
+        for (let i = 0; i < originalCount; i++) {
+          object.getMatrixAt(i, matrix);
+          matrix.decompose(position, rotation, scale);
+          const objectClearance = clearance * Math.max(Math.abs(scale.x), Math.abs(scale.z));
+          if (terrain.isNaturalPlacementBlocked?.(position.x, position.z, objectClearance)) {
+            removed++;
+            continue;
+          }
+          if (writeIndex !== i) object.setMatrixAt(writeIndex, matrix);
+          writeIndex++;
+        }
+        object.count = writeIndex;
+        object.instanceMatrix.needsUpdate = true;
+        object.computeBoundingSphere();
+      });
+    }
+    return removed;
+  }
+
   // Conform already-built chunk meshes after placement modifiers are registered.
   // Chunks are initially generated before the starter village registers its farm/path pads.
   function refreshGroundMeshes() {
@@ -534,6 +572,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     renderer,
     groundMeshes,
     refreshGroundMeshes,
+    pruneNaturalObjects,
     discoveredChunks,
     getStealthOccluders: () => stealthOccluders,
     updateChunksAround,
