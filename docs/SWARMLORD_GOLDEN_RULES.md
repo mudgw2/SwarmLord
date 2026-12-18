@@ -67,6 +67,7 @@ After editing code:
 1. The player character is the player, not a minion and not an NPC. Titles and UI labels do not create entities.
 2. Only explicitly defined/acquired minions or explicit development test spawns may enter the minion roster. Ordinary NPCs and animals must never auto-enlist.
 3. Preserve the established Player → Heroes → Soldiers command hierarchy and its promotion/demotion rules.
+4. A minion's creature identity is independent of command rank. Promotion/demotion may change only Hero/Soldier status and hierarchy; preserve its type, subtype, model source, appearance, grade, and every stat. Never convert a promoted creature into a humanoid NPC.
 4. Development-only controls and test spawning must remain clearly separated from normal gameplay.
 5. Do not change entity identity, ownership, roster membership, or saved character data as an incidental side effect of rendering or UI work.
 
@@ -101,3 +102,4 @@ Add a dated entry whenever the user establishes a new non-negotiable project rul
 
 - 2026-12-18 — Established no-regression policy, responsibility-based MVC/module boundaries, ground-seated object placement, no terrain holes, and structural camera collision as project-wide invariants.
 - 2026-12-18 — Established mandatory physical separation for NPCs and animals: no body overlap/merging/clipping, with obstacle collision enforced by movement resolution.
+- 2026-12-18 — Established that Hero/Soldier promotion changes roster status only; creature species, appearance, model source, and stats must remain unchanged.
