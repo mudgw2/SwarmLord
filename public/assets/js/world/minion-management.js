@@ -1,5 +1,5 @@
 // Minion hierarchy and roster UI. The roster is virtualized so large swarms remain manageable.
-export function initMinionManagement({ stage, minions, characterId, csrfToken, onSelect = () => {} }) {
+export function initMinionManagement({ stage, minions, characterId, csrfToken, onSelect = () => {}, onRankChange = () => {} }) {
   const records = Array.isArray(minions) ? minions : [];
   let selectedId = null;
   let collapsed = false;
@@ -137,7 +137,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     if (m.rank === 'soldier') { const parent = byId(m.commander_id); m.rank = 'hero'; if (parent?.rank === 'hero') m.commander_id = parent.commander_id || null; }
     else if (m.rank === 'hero') { m.rank = 'commander'; m.commander_id = null; }
     else { status.textContent = 'This minion is already the highest rank.'; return; }
-    changed(); renderDetail(); renderList();
+    onRankChange(m); changed(); renderDetail(); renderList();
   }
   function demote(m) {
     if (m.rank === 'commander') {
@@ -149,7 +149,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
       childrenOf(m.id).forEach(child => { child.commander_id = parentId || null; });
       m.rank = 'soldier';
     } else { status.textContent = 'Soldiers are the lowest rank.'; return; }
-    changed(); renderDetail(); renderList();
+    onRankChange(m); changed(); renderDetail(); renderList();
   }
   function changed() {
     dirty = true;
