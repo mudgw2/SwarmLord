@@ -2,7 +2,6 @@
 export function initMinionManagement({ stage, minions, characterId, csrfToken, onSelect = () => {}, onRankChange = () => {} }) {
   const records = Array.isArray(minions) ? minions : [];
   let selectedId = null;
-  let collapsed = false;
   let query = '';
   let saveTimer = 0;
   let saving = false;
@@ -13,7 +12,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   const dock = document.createElement('aside');
   dock.className = 'sl-minion-dock';
   dock.innerHTML = `
-    <header class="sl-minion-head"><span>SWARM COMMAND · <b data-total>0</b></span><button type="button" data-collapse aria-expanded="true">−</button></header>
     <div class="sl-minion-tools"><input type="search" data-search placeholder="Search all minions…" aria-label="Search minions"><button type="button" data-summon>Dismiss</button></div>
     <div class="sl-minion-count" data-count></div>
     <div class="sl-minion-list" data-list role="listbox" aria-label="Minion roster"></div>
@@ -28,7 +26,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   const summon = $('[data-summon]');
   const total = $('[data-total]');
   const count = $('[data-count]');
-  const collapse = $('[data-collapse]');
 
   const byId = (id) => records.find((m) => m && m.id === id) || null;
   const rankLabel = (rank) => rank === 'commander' ? 'Commander' : rank === 'hero' ? 'Hero' : 'Soldier';
@@ -71,7 +68,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   function renderList() {
     const rows = flattened();
     total.textContent = String(records.length);
-    count.textContent = `${rows.length} shown · ${records.filter(m => m.rank === 'commander').length} commanders · ${records.filter(m => m.rank === 'hero').length} heroes · ${records.filter(m => m.rank === 'soldier').length} soldiers`;
+    count.textContent = ''; 
     const height = list.clientHeight || 220;
     const start = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
     const end = Math.min(rows.length, Math.ceil((list.scrollTop + height) / rowHeight) + overscan);
@@ -87,10 +84,15 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
       el.className = 'sl-minion-row' + (m.id === selectedId ? ' is-selected' : '');
       el.style.height = rowHeight + 'px';
       el.dataset.id = m.id;
-      const hp = Math.max(0, Math.min(100, 100 * Number(m.hp || 0) / Math.max(1, Number(m.maxHp || m.hp || 1))));
-      const indent = m.rank === 'soldier' ? 12 : m.rank === 'hero' ? 6 : 0;
-      el.style.paddingLeft = (8 + indent) + 'px';
-      el.innerHTML = `<span class="sl-minion-avatar">${m.rank === 'commander' ? '♛' : m.rank === 'hero' ? '⚔' : '•'}</span><span class="sl-minion-row-main"><span class="sl-minion-row-name">${escapeHtml(m.name)}</span><span class="sl-minion-row-meta">${rankLabel(m.rank)} · ${m.dismissed ? 'Dismissed' : 'Active'}</span><span class="sl-minion-health"><i style="width:${hp}%"></i></span></span><span class="sl-minion-row-meta">${Math.round(Number(m.hp || 0))}/${Math.round(Number(m.maxHp || 0))}</span>`;
+      if (m.rank === 'soldier') {
+        el.classList.add('sl-minion-dot-row');
+        el.setAttribute('role', 'option');
+        el.setAttribute('aria-label', `${m.name}, Soldier, ${m.dismissed ? 'dismissed' : 'active'}`);
+        el.title = `${m.name} · click to inspect`;
+        el.innerHTML = `<span class="sl-minion-dot${m.dismissed ? ' is-dismissed' : ''}" aria-hidden="true"></span>`;
+      } else {
+        el.innerHTML = `<span class="sl-minion-avatar">${m.rank === 'commander' ? '♛' : '⚔'}</span><span class="sl-minion-row-main"><span class="sl-minion-row-name">${escapeHtml(m.name)}</span><span class="sl-minion-row-meta">${rankLabel(m.rank)}</span></span>`;
+      }
       list.appendChild(el);
     }
     const spacerBottom = document.createElement('div');
@@ -176,7 +178,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   list.addEventListener('scroll', renderList, { passive:true });
   list.addEventListener('click', e => { const row = e.target.closest('[data-id]'); if (!row) return; selectedId = row.dataset.id; renderList(); renderDetail(); });
   search.addEventListener('input', () => { query = search.value; list.scrollTop = 0; renderList(); });
-  collapse.addEventListener('click', () => { collapsed = !collapsed; dock.classList.toggle('is-collapsed', collapsed); collapse.textContent = collapsed ? '+' : '−'; collapse.setAttribute('aria-expanded', String(!collapsed)); });
   summon.addEventListener('click', () => {
     const dismiss = !isDismissed();
     records.forEach(m => { m.dismissed = dismiss; if (m.holder) m.holder.visible = !dismiss; });
@@ -185,6 +186,5 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   });
   summon.textContent = isDismissed() ? 'Summon' : 'Dismiss';
   renderList();
-  if (records.length) { selectedId = records[0].id; renderDetail(); }
   return { save, refresh: () => { renderList(); if (selectedId) renderDetail(); }, select: id => { selectedId = id; renderList(); renderDetail(); }, getRecords: () => records, dispose: () => { clearTimeout(saveTimer); dock.remove(); } };
 }
