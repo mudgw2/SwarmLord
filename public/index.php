@@ -119,8 +119,12 @@ $landingConfig = [
         radial-gradient(ellipse at 68% 42%,rgba(167,177,187,.08),transparent 60%);
       filter:blur(22px); opacity:.8; pointer-events:none;
     }
+    #landing-brand #landing-logo-smoke {
+      position:absolute; z-index:0; inset:0; width:100%; height:100%;
+      pointer-events:none; overflow:visible;
+    }
     #landing-brand img {
-      position:relative; display:block; width:100%; height:100%;
+      position:relative; z-index:1; display:block; width:100%; height:100%;
       object-fit:contain; object-position:center; filter:drop-shadow(0 2px 8px rgba(0,0,0,.34));
     }
     /* The world continues behind the alpha-transparent logo instead of exposing the page's black body background. */
@@ -175,6 +179,7 @@ $landingConfig = [
 <body>
   <main id="landing-screen">
     <header id="landing-brand" aria-label="Swarmlord">
+      <canvas id="landing-logo-smoke" aria-hidden="true"></canvas>
       <img src="assets/images/logo.webp" alt="Swarmlord">
     </header>
 
@@ -245,6 +250,7 @@ $landingConfig = [
     window.SWARMLORD_LANDING_MINIONS = <?= json_encode($minionCatalog, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   </script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="./assets/js/landing-logo-smoke.js?v=20261218-letter-smoke-1"></script>
   <script type="module" src="./assets/js/landing-showcase.js?v=20261218-rolling-showcase-terrain-1"></script>
 </body>
 </html>
