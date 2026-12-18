@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
-import { createWorldStage } from './world/chunk-stream.js';
+import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
 import { createSwarmSimulation } from './world/swarm-sim.js';
 import { createHudAndMap } from './world/hud-map.js';
 
@@ -106,6 +106,11 @@ if (cfg) {
     });
   }
 
+  // Chunk streaming only changes when the player crosses a chunk boundary.
+  // Avoid scanning every loaded chunk on every animation frame.
+  let lastChunkX = Math.floor(startX / CHUNK_SIZE);
+  let lastChunkZ = Math.floor(startZ / CHUNK_SIZE);
+
   // requestAnimationFrame follows the active display's refresh cadence. Do not
   // add a 60 FPS timer or frame limiter here: that would waste 120/144 Hz displays.
   let previousFrameTime = 0;
@@ -136,7 +141,15 @@ if (cfg) {
     const t0 = performance.now();
     swarm.step(dt);
     const t1 = performance.now();
-    worldStage.updateChunksAround(swarm.playerGroup.position.x, swarm.playerGroup.position.z);
+    const playerX = swarm.playerGroup.position.x;
+    const playerZ = swarm.playerGroup.position.z;
+    const chunkX = Math.floor(playerX / CHUNK_SIZE);
+    const chunkZ = Math.floor(playerZ / CHUNK_SIZE);
+    if (chunkX !== lastChunkX || chunkZ !== lastChunkZ) {
+      worldStage.updateChunksAround(playerX, playerZ);
+      lastChunkX = chunkX;
+      lastChunkZ = chunkZ;
+    }
     const t2 = performance.now();
     worldStage.updateSunTarget(swarm.playerGroup.position);
     hud.updateTelemetry(swarm.playerGroup.position, swarm.getActiveMinionCount());
