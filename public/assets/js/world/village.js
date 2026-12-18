@@ -1053,6 +1053,34 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         if (inDoorway && building.doorOpen && allowOpenDoor) continue;
         return { x: fromX, z: fromZ, blocked: true };
       }
+      // Interior furniture blocks movement through solid props. Coordinates
+      // are evaluated in each hut's doorway-facing local frame so rotated huts
+      // share the same reliable collision footprints.
+      for (const building of buildings) {
+        if (!building.furnitureRoot) continue;
+        const c = Math.cos(building.doorAngle), s = Math.sin(building.doorAngle);
+        const toLocal = (wx, wz) => ({
+          x: (wx - building.x) * c - (wz - building.z) * s,
+          z: (wx - building.x) * s + (wz - building.z) * c,
+        });
+        const fromLocal = toLocal(fromX, fromZ);
+        const toLocalPos = toLocal(x, z);
+        const r = building.radius;
+        const obstacles = [
+          { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 }, // work table
+          { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 }, // storage chest
+          { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 }, // stone hearth
+        ];
+        for (const obstacle of obstacles) {
+          const hx = obstacle.hx + actorRadius;
+          const hz = obstacle.hz + actorRadius;
+          const insideTarget = Math.abs(toLocalPos.x - obstacle.x) < hx &&
+            Math.abs(toLocalPos.z - obstacle.z) < hz;
+          const insideStart = Math.abs(fromLocal.x - obstacle.x) < hx &&
+            Math.abs(fromLocal.z - obstacle.z) < hz;
+          if (insideTarget && !insideStart) return { x: fromX, z: fromZ, blocked: true };
+        }
+      }
       const wellRadius = 1.15 + actorRadius;
       if (Math.hypot(x - wellX, z - wellZ) < wellRadius) {
         const dx = fromX - wellX, dz = fromZ - wellZ;
@@ -1090,7 +1118,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         }
         const bedX = -building.radius * 0.34;
         const bedZ = -building.radius * 0.34;
-        const bed = toWorld(bedX, bedZ + 1.18);
+        const bed = toWorld(bedX, bedZ);
         const bedDistance = Math.hypot(x - bed.x, z - bed.z);
         if (bedDistance < nearestDistance) {
           nearestDistance = bedDistance;
