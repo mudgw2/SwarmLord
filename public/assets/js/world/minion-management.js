@@ -24,7 +24,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   const status = $('[data-status]');
   const search = $('[data-search]');
   const summon = $('[data-summon]');
-  const total = $('[data-total]');
   const count = $('[data-count]');
 
   const byId = (id) => records.find((m) => m && m.id === id) || null;
@@ -67,7 +66,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
 
   function renderList() {
     const rows = flattened();
-    total.textContent = String(records.length);
     count.textContent = ''; 
     const height = list.clientHeight || 220;
     const start = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
