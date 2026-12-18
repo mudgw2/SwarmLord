@@ -77,6 +77,16 @@ if (cfg) {
   window.SWARMLORD_REFRESH_PLAYER_GEAR = (nextCharacterConfig) =>
     swarm.refreshPlayerGear(nextCharacterConfig);
 
+  // Expose a small tuning hook for world experimentation without requiring
+  // another UI panel while the visual cycle is being evaluated.
+  window.SWARMLORD_WORLD_CLOCK = {
+    setTime: (hours) => worldStage.setWorldTime(hours),
+    setDayLength: (minutes) => worldStage.setDayLengthMinutes(minutes),
+    getState: () => worldStage.getWorldTime(),
+  };
+
+  const worldTimeHud = document.getElementById('hud-world-time');
+  let worldTimeHudAccumulator = 0;
   worldStage.updateChunksAround(startX, startZ);
   hud.renderWorldMap(startX, startZ);
 
@@ -152,7 +162,17 @@ if (cfg) {
       lastChunkZ = chunkZ;
     }
     const t2 = performance.now();
+    worldStage.updateDayNight(dt);
     worldStage.updateSunTarget(swarm.playerGroup.position);
+    worldTimeHudAccumulator += dt;
+    if (worldTimeHud && worldTimeHudAccumulator >= 0.25) {
+      worldTimeHudAccumulator = 0;
+      const clock = worldStage.getWorldTime();
+      const phase = clock.hours >= 6 && clock.hours < 8 ? 'Dawn'
+        : clock.hours >= 8 && clock.hours < 17 ? 'Day'
+        : clock.hours >= 17 && clock.hours < 20 ? 'Dusk' : 'Night';
+      worldTimeHud.textContent = `World Time: ${clock.label} · ${phase}`;
+    }
     hud.updateTelemetry(swarm.playerGroup.position, swarm.getActiveMinionCount());
     worldStage.renderer.render(worldStage.scene, worldStage.camera);
     const t3 = performance.now();
