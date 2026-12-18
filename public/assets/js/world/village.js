@@ -1139,7 +1139,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
             const bz = 0.45 - row * 1.35;
             const backOffset = -side * 0.2;
             consider('sit', bx, bz + side * 0.08, bx, bz + side * 0.88,
-              side > 0 ? -Math.PI / 2 : Math.PI / 2,
+              side > 0 ? 0 : Math.PI,
               { seatHeight: 0.60, furniture: 'town-hall-public-bench' });
           }
         } else {
