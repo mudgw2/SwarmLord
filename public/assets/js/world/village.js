@@ -72,12 +72,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
-    // Flatten the entire building footprint, including the walkable interior.
-    // The flat center is extended slightly beyond the wall so no exposed
-    // sloped terrain remains beneath the floor.
+    // Buildings use the same terrain-following approach as the farm plots:
+    // do not deform the world terrain. Build a sampled foundation mesh that
+    // follows the existing ground height across the entire footprint.
     const padRadius = radius * 1.12;
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: padRadius + 5.0 });
-    conform({ type: 'circle', x, z, radius: padRadius, feather: 2.4, id: isHall ? 'village-town-hall-pad' : `village-hut-pad-${huts.length + 1}` });
     const y = ground(x, z);
     const interiorFloorY = terrain.getGroundHeight(x, z) + 0.055;
     const height = isHall ? 3.8 : 2.65;
@@ -96,11 +95,24 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const roof = addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 40, 1, true),
       roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
     roof.name = isHall ? 'town-hall-roof-shell' : 'hut-roof-shell';
-    // A solid, level floor closes the interior against the terrain below.
-    const floor = addMesh(new THREE.CircleGeometry(radius * 0.965, 40), materials.path,
-      x, interiorFloorY, z);
-    floor.rotation.x = -Math.PI / 2;
+    // Sample every foundation vertex from the unmodified terrain, matching
+    // the farm-plot method. This prevents floating edges, buried floor areas,
+    // and artificial terrain terraces beneath buildings.
+    const floorGeometry = new THREE.CircleGeometry(radius * 0.985, 48, 0, Math.PI * 2);
+    const floorPositions = floorGeometry.attributes.position;
+    for (let i = 0; i < floorPositions.count; i++) {
+      const localX = floorPositions.getX(i);
+      const localZ = -floorPositions.getY(i);
+      const worldX = x + localX;
+      const worldZ = z + localZ;
+      floorPositions.setXYZ(i, localX, terrain.getGroundHeight(worldX, worldZ) + 0.055 - y, localZ);
+    }
+    floorGeometry.computeVertexNormals();
+    const floor = new THREE.Mesh(floorGeometry, materials.path);
+    floor.position.set(x, y, z);
     floor.name = isHall ? 'town-hall-interior-floor' : 'hut-interior-floor';
+    floor.receiveShadow = true;
+    root.add(floor);
     // Timber wall ring follows the same doorway opening.
     addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
       materials.wood, x, y + height * 0.76, z);
