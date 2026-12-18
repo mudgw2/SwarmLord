@@ -664,6 +664,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       // Purpose-built town hall interior: a communal council chamber, not a
       // scaled-up sleeping hut. Keep a clear central aisle from the entrance.
       const interior = new THREE.Group();
+      furnitureRoot = interior;
       interior.name = 'town-hall-interior';
       interior.position.set(x, interiorFloorY + 0.025, z);
       interior.rotation.y = doorAngle;
@@ -758,6 +759,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
     return {
       x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorWidth, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false, furnitureRoot,
+      isHall: Boolean(isHall),
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
@@ -1101,7 +1103,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     },
     findFurnitureInteraction(x, z) {
       let nearest = null;
-      let nearestDistance = 1.85;
+      let nearestDistance = 1.35;
       for (const building of buildings) {
         if (!building.furnitureRoot) continue;
         const c = Math.cos(building.doorAngle), s = Math.sin(building.doorAngle);
@@ -1109,23 +1111,38 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           x: building.x + lx * c + lz * s,
           z: building.z - lx * s + lz * c,
         });
-        const stoolX = building.radius * 0.28;
-        const stoolZ = building.radius * 0.52;
-        const seat = toWorld(stoolX, stoolZ + 0.78);
-        const seatDistance = Math.hypot(x - seat.x, z - seat.z);
-        if (seatDistance < nearestDistance) {
-          nearestDistance = seatDistance;
-          nearest = { type: 'sit', x: seat.x, z: seat.z, y: building.flatGroundY + 0.085,
-            yaw: building.doorAngle + Math.PI, building };
-        }
-        const bedX = -building.radius * 0.34;
-        const bedZ = -building.radius * 0.34;
-        const bed = toWorld(bedX, bedZ);
-        const bedDistance = Math.hypot(x - bed.x, z - bed.z);
-        if (bedDistance < nearestDistance) {
-          nearestDistance = bedDistance;
-          nearest = { type: 'sleep', x: bed.x, z: bed.z, y: building.flatGroundY + 0.085,
-            yaw: building.doorAngle + Math.PI, building, bedX, bedZ };
+        const consider = (type, localX, localZ, approachX, approachZ, yaw, extra = {}) => {
+          const approach = toWorld(approachX, approachZ);
+          const distance = Math.hypot(x - approach.x, z - approach.z);
+          if (distance >= nearestDistance) return;
+          const seat = toWorld(localX, localZ);
+          nearestDistance = distance;
+          nearest = {
+            type, x: seat.x, z: seat.z, y: building.flatGroundY,
+            yaw: building.doorAngle + yaw, building, ...extra
+          };
+        };
+        if (building.isHall) {
+          // Match the four actual bench centers built in the council chamber.
+          for (const side of [-1, 1]) for (let row = 0; row < 2; row++) {
+            const bx = side * 2.45;
+            const bz = 0.45 - row * 1.35;
+            const backOffset = -side * 0.2;
+            consider('sit', bx, bz + side * 0.08, bx, bz + side * 0.88,
+              side > 0 ? -Math.PI / 2 : Math.PI / 2,
+              { seatHeight: 0.60, furniture: 'town-hall-public-bench' });
+          }
+        } else {
+          const stoolX = building.radius * 0.28;
+          const stoolZ = building.radius * 0.52;
+          // Approach from the open side; place the avatar at the actual seat
+          // center rather than at the approach point in front of the stool.
+          consider('sit', stoolX, stoolZ, stoolX, stoolZ + 0.82,
+            Math.PI, { seatHeight: 0.55, furniture: 'interior-stool' });
+          const bedX = -building.radius * 0.34;
+          const bedZ = -building.radius * 0.34;
+          consider('sleep', bedX, bedZ, bedX, bedZ + 1.05,
+            Math.PI, { bedX, bedZ, bedSurfaceY: 0.505, furniture: 'interior-bed' });
         }
       }
       return nearest;
