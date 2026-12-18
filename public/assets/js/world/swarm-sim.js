@@ -359,6 +359,7 @@ export function createSwarmSimulation({
       if (part.batch) part.batch.freeIndices.push(part.index);
     }
     rec.instancedParts = null;
+    rec._instanceTransformValid = false;
   }
 
   function getInstancedMaterial(sourceMaterial) {
@@ -391,7 +392,15 @@ export function createSwarmSimulation({
     instancePosition.set(rec.pos.x, rec.pos.y, rec.pos.z);
     instanceQuaternion.setFromAxisAngle(instanceUpAxis, rec.yaw || 0);
     const visible = !rec.dismissed && rec.holder?.visible !== false;
-    instanceScale.setScalar(visible ? (rec.scaleFactor || 1) : 0);
+    const scale = visible ? (rec.scaleFactor || 1) : 0;
+    if (rec._instanceTransformValid
+      && rec._instanceX === rec.pos.x
+      && rec._instanceY === rec.pos.y
+      && rec._instanceZ === rec.pos.z
+      && rec._instanceYaw === (rec.yaw || 0)
+      && rec._instanceScale === scale) return;
+
+    instanceScale.setScalar(scale);
     instanceMatrix.compose(instancePosition, instanceQuaternion, instanceScale);
     for (const part of rec.instancedParts) {
       instancePartMatrix.copy(instanceMatrix).multiply(part.localMatrix);
@@ -399,6 +408,12 @@ export function createSwarmSimulation({
       if (dirtyMeshes) dirtyMeshes.add(part.mesh);
       else part.mesh.instanceMatrix.needsUpdate = true;
     }
+    rec._instanceX = rec.pos.x;
+    rec._instanceY = rec.pos.y;
+    rec._instanceZ = rec.pos.z;
+    rec._instanceYaw = rec.yaw || 0;
+    rec._instanceScale = scale;
+    rec._instanceTransformValid = true;
   }
 
   async function hydrateInstancedSoldier(rec, token) {
@@ -541,6 +556,8 @@ export function createSwarmSimulation({
   // flying units, and authored GLB models retain their individual scene graphs.
   const instancedTemplatePromises = new Map();
   const instancedBatches = new Map();
+  // Reuse the dirty-batch collection rather than allocating a Set every frame.
+  const dirtyInstancedMeshes = new Set();
   // Instance colors let creatures with the same anatomy share a GPU batch
   // even when their Admin definitions use different coat/accent colors.
   const instancedMaterialCache = new Map();
@@ -1103,7 +1120,7 @@ export function createSwarmSimulation({
 
     const count = minions.length;
     if (count === 0) return;
-    const dirtyInstancedMeshes = new Set();
+    dirtyInstancedMeshes.clear();
 
     const target = rallyAndCamera.getTargetPosition();
     const minionById = new Map();
