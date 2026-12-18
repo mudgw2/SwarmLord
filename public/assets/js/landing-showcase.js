@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
-import { createWorldStage } from './world/chunk-stream.js?v=20261218-natural-collision-cache-fix-2';
+import { createWorldStage } from './world/chunk-stream.js?v=20261218-rolling-showcase-terrain-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-showcase-input-toggle-1';
 
 const stage = document.getElementById('landing-world-stage');
@@ -25,21 +25,26 @@ if (!stage || !canvas || !config) {
   const cameraLift = new THREE.Vector3(0, 2.25, 0);
   const cameraForward = new THREE.Vector3();
   const generatedTerrain = createTerrainModel(Number(config.world_seed) || 1337);
-  // The landing page is a deliberately controlled showcase set: retain the
-  // production chunk renderer and seeded biome palette, but use a level,
-  // obstacle-free surface so the party can keep moving without village props,
-  // hills, lakes, or settlement collision volumes interrupting the camera shot.
-  const openBiome = {
-    ...generatedTerrain.getBiomeAt(0, 0),
-    groundHex: 0x66734f,
-    trees: 0.08,
-    bushes: 0.12,
-    rocks: 0.18,
-  };
+  // Keep the showcase easy to traverse, but avoid the featureless test plane:
+  // soften the production heightfield into broad rolling terrain, cap steep
+  // peaks, and retain sparse biome-native details rather than dense obstacles.
   const terrain = Object.create(generatedTerrain);
-  terrain.getGroundHeight = () => 0;
-  terrain.getGroundRenderHeight = () => 0;
-  terrain.getBiomeAt = () => openBiome;
+  const showcaseGroundHeight = (x, z) => THREE.MathUtils.clamp(
+    generatedTerrain.getGroundHeight(x, z) * 0.34,
+    -1.4,
+    4.8
+  );
+  terrain.getGroundHeight = showcaseGroundHeight;
+  terrain.getGroundRenderHeight = showcaseGroundHeight;
+  terrain.getBiomeAt = (x, z) => {
+    const biome = generatedTerrain.getBiomeAt(x, z);
+    return {
+      ...biome,
+      trees: Math.min(0.2, (biome.trees || 0) * 0.38),
+      bushes: Math.min(0.24, (biome.bushes || 0) * 0.42),
+      rocks: Math.min(0.2, (biome.rocks || 0) * 0.4),
+    };
+  };
   terrain.getWaterBodiesInBounds = () => [];
   terrain.getWaterLevelAt = () => null;
   terrain.isNaturalPlacementBlocked = () => false;
