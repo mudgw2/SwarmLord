@@ -43,16 +43,19 @@ if (cfg) {
     mapTitlebar.addEventListener('pointerdown', (event) => {
       if (event.target.closest('button')) return;
       const rect = mapWindow.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      const left = rect.left - stageRect.left;
+      const top = rect.top - stageRect.top;
       mapWindow.style.transform = 'none';
-      mapWindow.style.left = rect.left + 'px';
-      mapWindow.style.top = rect.top + 'px';
-      mapDrag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+      mapWindow.style.left = left + 'px';
+      mapWindow.style.top = top + 'px';
+      mapDrag = { x: event.clientX, y: event.clientY, left, top };
       mapTitlebar.setPointerCapture(event.pointerId);
     });
     mapTitlebar.addEventListener('pointermove', (event) => {
       if (!mapDrag) return;
-      const maxLeft = Math.max(0, window.innerWidth - mapWindow.offsetWidth);
-      const maxTop = Math.max(0, window.innerHeight - mapWindow.offsetHeight - 52);
+      const maxLeft = Math.max(0, stage.clientWidth - mapWindow.offsetWidth);
+      const maxTop = Math.max(0, stage.clientHeight - mapWindow.offsetHeight);
       mapWindow.style.left = Math.max(0, Math.min(maxLeft, mapDrag.left + event.clientX - mapDrag.x)) + 'px';
       mapWindow.style.top = Math.max(0, Math.min(maxTop, mapDrag.top + event.clientY - mapDrag.y)) + 'px';
     });
