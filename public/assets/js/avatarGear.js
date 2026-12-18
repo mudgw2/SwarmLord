@@ -639,7 +639,7 @@ function initializeVertexCloth(node, config) {
     simulations.push({
       geometry, position, original, current, previous, pinned,
       renderToSim, renderOriginal, edges: new Uint32Array(edges),
-      count, renderCount, settings,
+      count, renderCount, settings, accumulator: 0, simulationTime: 0,
     });
     totalRenderVertices += renderCount;
     totalSimVertices += count;
@@ -664,8 +664,16 @@ function initializeVertexCloth(node, config) {
 function stepVertexCloth(node, dt, timeSec, movementSpeed) {
   const simulations = node?.userData?.vertexClothSimulations;
   if (!simulations?.length || dt <= 0) return;
-  const step = Math.min(dt, 1 / 30);
   for (const sim of simulations) {
+    // High-density wearable meshes are intentionally simulated at 15 Hz,
+    // independently of the render loop. This prevents cloth constraints and
+    // normal reconstruction from consuming the frame budget at 144 FPS.
+    sim.accumulator = Math.min(sim.accumulator + dt, 0.1);
+    if (sim.accumulator < 1 / 15) continue;
+    const step = Math.min(sim.accumulator, 1 / 15);
+    sim.accumulator = 0;
+    sim.simulationTime += step;
+    const simTime = sim.simulationTime;
     const { position, original, current, previous, pinned, edges, count, renderToSim, settings } = sim;
     const drag = 1 - settings.damping;
     const wind = Math.min(1, Math.max(0, movementSpeed / 7)) * settings.movementResponse;
@@ -687,12 +695,12 @@ function stepVertexCloth(node, dt, timeSec, movementSpeed) {
       previous[o] = current[o];
       previous[o + 1] = current[o + 1];
       previous[o + 2] = current[o + 2];
-      current[o] += vx + Math.sin(timeSec * 2.1 + i * 0.17) * 0.0008 * wind;
+      current[o] += vx + Math.sin(simTime * 2.1 + i * 0.17) * 0.0008 * wind;
       current[o + 1] += vy - 9.81 * settings.gravity * step * step;
-      current[o + 2] += vz + Math.sin(timeSec * 1.7 + i * 0.11) * 0.0012 * wind;
+      current[o + 2] += vz + Math.sin(simTime * 1.7 + i * 0.11) * 0.0012 * wind;
     }
 
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 1; pass++) {
       for (let e = 0; e < edges.length; e += 2) {
         const a = edges[e], b = edges[e + 1];
         const ao = a * 3, bo = b * 3;
