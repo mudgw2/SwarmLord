@@ -375,7 +375,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     }
 
     const indices = [];
-    const nearHalfExtent = 160;
+    const nearHalfExtent = 64;
     for (let z = 0; z < segments; z++) {
       const minZ = originZ + z * cellSize;
       const maxZ = minZ + cellSize;
