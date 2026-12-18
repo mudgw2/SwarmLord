@@ -179,15 +179,16 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     interiorFloor.receiveShadow = true;
     root.add(interiorFloor);
 
-    // A compact three-tread entrance stair sits over a gameplay-ground ramp.
-    // The ramp is part of getGroundHeight(), so avatar movement/grounding can
-    // climb it; the stone treads are flush decorative surfaces, not blockers.
+    // Three compact treads run continuously from the exterior approach
+    // to the actual doorway threshold. The underlying terrain ramp supplies
+    // walkable ground height; the stone treads sit directly on that ramp.
     const stairMaterial = materials.stone.clone();
     const stairCount = 3;
-    const stairWidth = 1.42;
-    const stairDepth = 0.38;
-    const stairOuterDistance = radius * 1.105 + stairDepth * (stairCount + 0.35);
-    const stairInnerDistance = radius * 0.82;
+    const stairWidth = 1.55;
+    const stairInnerDistance = radius - 0.28; // overlaps the threshold by 0.20m
+    const stairOuterDistance = radius + 0.65;
+    const stairRun = stairOuterDistance - stairInnerDistance;
+    const stairDepth = stairRun / stairCount;
     const stairOuterX = x + Math.sin(doorAngle) * stairOuterDistance;
     const stairOuterZ = z + Math.cos(doorAngle) * stairOuterDistance;
     const stairInnerX = x + Math.sin(doorAngle) * stairInnerDistance;
@@ -197,7 +198,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     terrain.addGroundConformity?.({
       type: 'path',
       points: [[stairOuterX, stairOuterZ], [stairInnerX, stairInnerZ]],
-      width: stairWidth + 0.18,
+      width: stairWidth + 0.12,
       feather: 0.45,
       targetHeightStart: stairStartY,
       targetHeightEnd: stairEndY,
@@ -209,11 +210,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const distance = stairOuterDistance - (step + 0.5) * stairDepth;
       const stepX = x + Math.sin(doorAngle) * distance;
       const stepZ = z + Math.cos(doorAngle) * distance;
-      const treadY = terrain.getGroundHeight(stepX, stepZ) + 0.025;
+      const treadY = terrain.getGroundHeight(stepX, stepZ) + 0.018;
       const stair = addMesh(
-        new THREE.BoxGeometry(stairWidth, 0.12, stairDepth + 0.025),
+        new THREE.BoxGeometry(stairWidth, 0.10, stairDepth + 0.035),
         stairMaterial,
-        stepX, treadY - 0.06, stepZ
+        stepX, treadY - 0.05, stepZ
       );
       stair.name = isHall ? `town-hall-entry-step-${step + 1}` : `hut-entry-step-${step + 1}`;
       stair.rotation.y = doorAngle;
