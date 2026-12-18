@@ -34,11 +34,36 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   const ground = (x, z) => terrain.getGroundHeight(x, z) + 0.035;
   const center = new THREE.Vector3(0, ground(0, 0), 0);
 
-  function addPath(points, radius = 0.72) {
-    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, ground(x, z), z)));
-    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(12, points.length * 8), radius, 5, false), materials.path);
+  function addPath(points, width = 1.05) {
+    // Flat, terrain-conforming path ribbon. Unlike a TubeGeometry this has
+    // virtually no vertical profile and won't look like raised pipes.
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    const segments = Math.max(16, points.length * 12);
+    const positions = [];
+    const indices = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const point = curve.getPoint(t);
+      const tangent = curve.getTangent(t).setY(0).normalize();
+      const side = new THREE.Vector3().crossVectors(tangent, up).normalize().multiplyScalar(width * 0.5);
+      const leftX = point.x + side.x, leftZ = point.z + side.z;
+      const rightX = point.x - side.x, rightZ = point.z - side.z;
+      positions.push(leftX, terrain.getGroundHeight(leftX, leftZ) + 0.012, leftZ);
+      positions.push(rightX, terrain.getGroundHeight(rightX, rightZ) + 0.012, rightZ);
+      if (i < segments) {
+        const a = i * 2;
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, materials.path);
     mesh.name = 'village-footpath';
     mesh.receiveShadow = true;
+    mesh.material.side = THREE.DoubleSide;
     root.add(mesh);
   }
 
@@ -81,9 +106,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const a = (i / 28) * Math.PI * 2;
     loop.push([Math.cos(a) * 10.4, Math.sin(a) * 10.4]);
   }
-  addPath(loop, 0.62);
-  for (const hut of huts) addPath([[0, 0], [hut.x * 0.42, hut.z * 0.42], [hut.doorX, hut.doorZ]], 0.58);
-  addPath([[0, 0], [0, -8], [hall.doorX, hall.doorZ]], 0.85);
+  addPath(loop, 0.92);
+  for (const hut of huts) addPath([[0, 0], [hut.x * 0.42, hut.z * 0.42], [hut.doorX, hut.doorZ]], 0.82);
+  addPath([[0, 0], [0, -8], [hall.doorX, hall.doorZ]], 1.05);
 
   // One stone well with a timber crossbeam and bucket.
   const wellX = -5.5, wellZ = -1.5, wellY = ground(wellX, wellZ);
