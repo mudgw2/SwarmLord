@@ -276,20 +276,38 @@ export function createSwarmSimulation({
 
   function findMatchingCatalogEntry(spec) {
     if (!spec || catalogList.length === 0) return null;
-    if (spec.id) {
-      const byId = catalogList.find((m) => m && m.id === spec.id);
+    const definitionId = String(
+      spec.definition_id || spec.minion_definition_id || spec.spec_id || spec.id || ''
+    ).trim();
+    if (definitionId) {
+      const byId = catalogList.find((m) => m && String(m.id || '').trim() === definitionId);
       if (byId) return byId;
     }
+
     const specType = String(spec.type || '').toLowerCase().trim();
     const specSub = String(spec.sub_type || spec.subType || '').toLowerCase().trim();
-    return (
-      catalogList.find(
-        (m) =>
-          m &&
-          String(m.type || '').toLowerCase().trim() === specType &&
-          String(m.sub_type || m.subType || '').toLowerCase().trim() === specSub
-      ) || null
+    if (!specType || !specSub) return null;
+
+    // Legacy roster entries may not have a definition ID. Only map by visual
+    // identity when the full model signature is unambiguous; never pick an
+    // arbitrary first definition just because two minions share a species.
+    const sameSpecies = catalogList.filter((m) =>
+      m &&
+      String(m.type || '').toLowerCase().trim() === specType &&
+      String(m.sub_type || m.subType || '').toLowerCase().trim() === specSub
     );
+    if (sameSpecies.length === 1) return sameSpecies[0];
+
+    const signature = (entry) => [
+      entry.role || 'attack',
+      String(entry.source_mode || 'procedural').toLowerCase(),
+      String(entry.glb_path || '').trim(),
+      String(entry.coat_hex || '').toLowerCase(),
+      String(entry.accent_hex || '').toLowerCase(),
+    ].join('|');
+    const wanted = signature(spec);
+    const exact = sameSpecies.filter((entry) => signature(entry) === wanted);
+    return exact.length === 1 ? exact[0] : null;
   }
 
   function isMinionDisengaged(spec) {
@@ -415,26 +433,47 @@ export function createSwarmSimulation({
 
   function resolveSwarmSpec(index, saved = null) {
     const starter = characterConfig?.starting_minion || {};
-    // A saved creature definition is authoritative. For pre-definition legacy
-    // rosters, recover the catalog entry from its original combat attributes
-    // before falling back to the old deterministic catalog ordering.
-    let baseEntry = saved?.spec && typeof saved.spec === 'object' ? saved.spec : null;
-    if (!baseEntry && saved) {
-      const savedHp = Number(saved.max_hp ?? saved.maxHp ?? 0);
-      const savedAttack = Number(saved.damage ?? 0);
-      const savedSpeed = Number(saved.speed ?? 0);
-      baseEntry = catalogList.find((entry) => {
-        const stats = entry?.stats || {};
-        return Number(stats.hp) === savedHp
-          && Number(stats.attack) === savedAttack
-          && Math.abs(Number(stats.speed) - savedSpeed) < 0.011;
-      }) || null;
-    }
-    if (!baseEntry) {
+    const savedSpec = saved?.spec && typeof saved.spec === 'object' ? saved.spec : null;
+    let baseEntry = null;
+
+    if (saved) {
+      // Admin definitions are the single source of truth for creature models.
+      // Resolve the saved roster's definition ID against the current catalog
+      // first, so edits to geometry source, species, grade, role and colors
+      // immediately apply to existing minions on their next world load.
+      if (savedSpec) baseEntry = findMatchingCatalogEntry(savedSpec);
+      if (!baseEntry) {
+        const definitionId = String(
+          saved.definition_id || saved.minion_definition_id || saved.spec_id || saved.minion_id || ''
+        ).trim();
+        if (definitionId) {
+          baseEntry = catalogList.find((entry) => String(entry?.id || '').trim() === definitionId) || null;
+        }
+      }
+
+      // Older roster records have no definition ID. Preserve their own saved
+      // spec if the catalog cannot identify one safely; only use legacy stat
+      // matching when there is no saved spec at all.
+      if (!baseEntry && !savedSpec) {
+        const savedHp = Number(saved.max_hp ?? saved.maxHp ?? 0);
+        const savedAttack = Number(saved.damage ?? 0);
+        const savedSpeed = Number(saved.speed ?? 0);
+        baseEntry = catalogList.find((entry) => {
+          const stats = entry?.stats || {};
+          return Number(stats.hp) === savedHp
+            && Number(stats.attack) === savedAttack
+            && Math.abs(Number(stats.speed) - savedSpeed) < 0.011;
+        }) || null;
+      }
+      if (!baseEntry) baseEntry = savedSpec;
+      if (!baseEntry) baseEntry = starter;
+    } else {
+      // Development-only test population retains deterministic catalog cycling.
       baseEntry = index === 0 || catalogList.length === 0
         ? starter
         : catalogList[index % catalogList.length];
     }
+
     const lv = Math.max(
       1,
       Number(baseEntry?.level ?? starter.level ?? characterConfig?.level ?? 1) || 1
@@ -442,7 +481,7 @@ export function createSwarmSimulation({
 
     return {
       ...(baseEntry || {}),
-      id: baseEntry?.id || `minion_${index + 1}`,
+      id: baseEntry?.id || savedSpec?.id || `minion_${index + 1}`,
       type: baseEntry?.type || starter.type || 'vermin',
       sub_type: baseEntry?.sub_type || baseEntry?.subType || starter.sub_type || starter.subType || 'bug',
       // Creature combat role/type are independent from roster rank (Hero/Soldier).
