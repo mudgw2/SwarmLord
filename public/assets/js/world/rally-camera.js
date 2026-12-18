@@ -101,9 +101,10 @@ export function createRallyAndCamera({
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
 
-  function onPointerDown(e) {
-    // Right mouse drag orbits the camera. Left mouse is combat; Shift+left-click
-    // remains available for placing a swarm rally point.
+  // Use mouse events rather than pointerdown: browsers only emit pointerdown
+  // when the primary pointer transitions from no buttons to a pressed button.
+  // Separate mousedown events allow Mouse 1 to attack while Mouse 2 is held.
+  function onMouseDown(e) {
     if (e.button !== 2 && !(e.button === 0 && e.shiftKey)) return;
     isDragging = true;
     dragMoved = false;
@@ -111,36 +112,33 @@ export function createRallyAndCamera({
     prevY = e.clientY;
   }
 
-  function onPointerMove(e) {
-    if (!isDragging) return;
+  function onMouseMove(e) {
+    if (!isDragging || (e.buttons & 2) === 0) return;
     const dx = e.clientX - prevX;
     const dy = e.clientY - prevY;
-    if (Math.abs(dx) + Math.abs(dy) > 4) {
-      dragMoved = true;
-    }
+    if (Math.abs(dx) + Math.abs(dy) > 4) dragMoved = true;
     prevX = e.clientX;
     prevY = e.clientY;
     camYaw -= dx * 0.0065;
     camPitch = Math.max(0.18, Math.min(1.25, camPitch + dy * 0.0055));
   }
 
-  function onPointerUp(e) {
-    if (!isDragging) return;
+  function onMouseUp(e) {
+    if (e.button === 2 && isDragging) {
+      isDragging = false;
+      return;
+    }
+    if (e.button !== 0 || !e.shiftKey || !isDragging) return;
     const wasClick = !dragMoved;
     isDragging = false;
-
-    if (wasClick && e.button === 0 && e.shiftKey && canvas && Array.isArray(groundMeshes) && groundMeshes.length > 0) {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObjects(groundMeshes, false);
-        if (hits.length > 0) {
-          setRallyAt(hits[0].point.x, hits[0].point.z);
-        }
-      }
-    }
+    if (!wasClick || !canvas || !Array.isArray(groundMeshes) || groundMeshes.length === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(groundMeshes, false);
+    if (hits.length > 0) setRallyAt(hits[0].point.x, hits[0].point.z);
   }
 
   function onWheel(e) {
@@ -149,10 +147,10 @@ export function createRallyAndCamera({
   }
 
   if (canvas) {
-    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('mousedown', onMouseDown);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
     canvas.addEventListener('wheel', onWheel, { passive: false });
   }
 
@@ -245,10 +243,10 @@ export function createRallyAndCamera({
       }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
       if (canvas) {
-        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('mousedown', onMouseDown);
         canvas.removeEventListener('wheel', onWheel);
       }
       if (rallyMarker.parent) {
