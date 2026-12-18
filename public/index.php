@@ -89,10 +89,21 @@ $landingConfig = [
     #landing-brand {
       position:relative; z-index:5; display:flex; align-items:center; justify-content:center;
       width:100%; height:20vh; min-height:112px; max-height:230px; padding:5px 1.5vw;
-      background:linear-gradient(180deg,rgba(4,6,10,.98),rgba(8,11,16,.94));
-      box-shadow:0 12px 34px rgba(0,0,0,.48);
+      background:transparent; isolation:isolate;
     }
-    #landing-brand img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }
+    /* A whisper of drifting-looking haze improves contrast without putting a panel behind the wordmark. */
+    #landing-brand::before {
+      content:""; position:absolute; z-index:-1; inset:8% 13%;
+      background:
+        radial-gradient(ellipse at 50% 48%,rgba(185,195,205,.15),transparent 54%),
+        radial-gradient(ellipse at 34% 55%,rgba(132,151,169,.09),transparent 62%),
+        radial-gradient(ellipse at 68% 42%,rgba(167,177,187,.08),transparent 60%);
+      filter:blur(22px); opacity:.8; pointer-events:none;
+    }
+    #landing-brand img {
+      position:relative; display:block; width:100%; height:100%;
+      object-fit:contain; object-position:center; filter:drop-shadow(0 2px 8px rgba(0,0,0,.34));
+    }
     #landing-world-stage {
       position:absolute; inset:20vh 0 0; height:80vh; overflow:hidden; background:#121923;
     }
@@ -214,6 +225,6 @@ $landingConfig = [
     window.SWARMLORD_LANDING_MINIONS = <?= json_encode($minionCatalog, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   </script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="./assets/js/landing-showcase.js?v=20261218-world-snapshot-1"></script>
+  <script type="module" src="./assets/js/landing-showcase.js?v=20261218-trailing-camera-2"></script>
 </body>
 </html>
