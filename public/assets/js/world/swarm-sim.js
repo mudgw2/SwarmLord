@@ -468,10 +468,11 @@ export function createSwarmSimulation({
     minionGroup.add(holder);
 
     holder.visible = !Boolean(saved?.dismissed);
-    const stableId = String(saved?.id || `minion_${index + 1}`);
+    const stableId = String(saved?.id || `test_spawn_${index + 1}`);
     const defaultCommanderId = minions.find((m) => m.rank === 'commander')?.id || null;
     return {
       id: stableId,
+      is_test_minion: !saved,
       name: String(saved?.name || (isHero ? 'Hero 1' : `Soldier ${index}`)),
       rank: ['soldier', 'hero', 'commander'].includes(saved?.rank) ? saved.rank : (isHero ? 'hero' : 'soldier'),
       commander_id: saved?.commander_id !== undefined ? saved.commander_id : defaultCommanderId,
@@ -568,13 +569,12 @@ export function createSwarmSimulation({
   async function rebuildMinionsToCount(targetCount) {
     const token = ++buildToken;
     const requestedCount = Number(targetCount);
-    // A roster entry is the only authority to create a minion. The count
-    // control may dismiss/remove active instances, but can never manufacture
-    // NPCs from catalog defaults or the player's commander title.
-    const definedRosterCount = savedMinionRoster.length;
+    // The count controls are an explicit development-only spawn tool.
+    // Acquired minions remain the persistent roster; any additional records
+    // created here are temporary test minions and are never saved to the roster.
     const clamped = Math.max(
       0,
-      Math.min(definedRosterCount, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
+      Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
 
     while (minions.length > clamped) {
@@ -622,8 +622,8 @@ export function createSwarmSimulation({
     }
   }
 
-  // Only explicitly saved roster entries are minions. Swarm capacity is
-  // a limit, not a spawn count; NPCs must never be auto-enlisted.
+  // Normal gameplay starts with acquired roster entries only. Additional
+  // temporary test spawns happen only when the development count controls are used.
   const startMinionCount = Math.max(
     0,
     Math.min(MAX_TEST_MINIONS, Math.floor(Number(initialMinionCount ?? savedMinionRoster.length) || 0))
