@@ -1299,6 +1299,40 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     };
   }
 
+  function findLocalNavigationDetour(v, targetX, targetZ, allowOpenDoor = true) {
+    // When a direct route is blocked, search short, sampled routes around the
+    // NPC's current side of the obstacle. This prevents an NPC from endlessly
+    // retrying the same blocked vector.
+    let best = null;
+    let bestScore = Infinity;
+    for (let ring = 0; ring < 3; ring++) {
+      const radius = 2.0 + ring * 1.6;
+      for (let spoke = 0; spoke < 20; spoke++) {
+        const angle = (spoke / 20) * Math.PI * 2;
+        const x = v.x + Math.cos(angle) * radius;
+        const z = v.z + Math.sin(angle) * radius;
+        if (buildings.some(building =>
+          Math.hypot(x - building.x, z - building.z) < building.radius * 1.025 + 0.48
+        )) continue;
+        let clear = true;
+        const samples = Math.max(2, Math.ceil(radius / 0.25));
+        let fromX = v.x, fromZ = v.z;
+        for (let sample = 1; sample <= samples; sample++) {
+          const t = sample / samples;
+          const nextX = v.x + (x - v.x) * t;
+          const nextZ = v.z + (z - v.z) * t;
+          const result = collision.resolvePosition(fromX, fromZ, nextX, nextZ, 0.30, allowOpenDoor);
+          if (result.blocked) { clear = false; break; }
+          fromX = nextX; fromZ = nextZ;
+        }
+        if (!clear) continue;
+        const score = Math.hypot(x - targetX, z - targetZ) + radius * 0.12;
+        if (score < bestScore) { bestScore = score; best = { x, z }; }
+      }
+    }
+    return best;
+  }
+
   function moveVillager(v, targetX, targetZ, dt, allowOpenDoor = true) {
     const dx = targetX - v.x, dz = targetZ - v.z;
     const distance = Math.hypot(dx, dz);
@@ -1328,6 +1362,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const stairY = collision.getStairHeight(v.x, v.z, groundY, 0.30);
       v.group.position.set(v.x, stairY, v.z);
     }
+    v.actualMoveSpeed = dt > 0 ? moved / dt : 0;
     return moved;
   }
 
@@ -1386,16 +1421,40 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const sleeping = v.sleepState === 'sleep';
       if (!sleeping && v.wait > 0) v.wait = Math.max(0, v.wait - safeDt);
       if (!sleeping && v.wait <= 0) {
-        const distance = Math.hypot(v.targetX - v.x, v.targetZ - v.z);
+        let moveTargetX = v.targetX, moveTargetZ = v.targetZ;
+        if (v.navigationDetour) {
+          if (Math.hypot(v.x - v.navigationDetour.x, v.z - v.navigationDetour.z) < 0.38) {
+            v.navigationDetour = null;
+          } else {
+            moveTargetX = v.navigationDetour.x;
+            moveTargetZ = v.navigationDetour.z;
+          }
+        }
+        const distance = Math.hypot(moveTargetX - v.x, moveTargetZ - v.z);
         if (distance < 0.42) {
           if (!isNight && !v.sleepState) {
             v.wait = 1.5 + rng() * 4.5;
             const target = chooseVillagerDestination(v, hour);
             v.targetX = target.x; v.targetZ = target.z;
+            v.navigationDetour = null;
           }
+          v.actualMoveSpeed = 0;
         } else {
-          moveVillager(v, v.targetX, v.targetZ, safeDt);
+          const moved = moveVillager(v, moveTargetX, moveTargetZ, safeDt);
+          if (moved < 0.0005 && distance > 0.55) v.stuckTime = (v.stuckTime || 0) + safeDt;
+          else v.stuckTime = 0;
+          if (v.stuckTime > 0.65) {
+            const detour = findLocalNavigationDetour(v, v.targetX, v.targetZ, true);
+            if (detour) v.navigationDetour = detour;
+            else if (!v.sleepState) {
+              const replacement = chooseVillagerDestination(v, hour);
+              v.targetX = replacement.x; v.targetZ = replacement.z;
+            }
+            v.stuckTime = 0;
+          }
         }
+      } else {
+        v.actualMoveSpeed = 0;
       }
       if (v.avatar) {
         if (sleeping && v.sleepClip) {
@@ -1403,7 +1462,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           // the authored sleeping pose.
           v.avatar.update(safeDt, { speed: 0, isGrounded: true, isSleeping: true });
         } else {
-          v.avatar.update(safeDt, { speed: v.wait > 0 ? 0 : v.speed, isGrounded: true });
+          v.avatar.update(safeDt, { speed: v.actualMoveSpeed > 0.025 ? v.actualMoveSpeed : 0, isGrounded: true });
         }
       }
     }
