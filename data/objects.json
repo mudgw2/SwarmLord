@@ -5,15 +5,6 @@
         "slot": "head",
         "model_key": "hood_cloth",
         "glb_url": "assets/models/hood.glb",
-        "coat_hex": "#a99f79",
-        "accent_hex": "#4b3e0b",
-        "stats": {
-            "attack": 0,
-            "defense": 0,
-            "max_hp": 0,
-            "speed": 0,
-            "swarm_cap": 0
-        },
         "cloth": {
             "enabled": true,
             "mode": "physics",
@@ -23,6 +14,15 @@
             "gravity": 0.55,
             "movement_response": 0.65,
             "pin_ratio": 0.72
+        },
+        "coat_hex": "#a99f79",
+        "accent_hex": "#4b3e0b",
+        "stats": {
+            "attack": 0,
+            "defense": 0,
+            "max_hp": 0,
+            "speed": 0,
+            "swarm_cap": 0
         }
     },
     {
@@ -31,6 +31,16 @@
         "slot": "head",
         "model_key": "helm_iron",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#64748b",
         "accent_hex": "#eab308",
         "stats": {
@@ -47,6 +57,16 @@
         "slot": "torso",
         "model_key": "tunic_cloth",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#3b5978",
         "accent_hex": "#38bdf8",
         "stats": {
@@ -63,6 +83,16 @@
         "slot": "torso",
         "model_key": "plate_carapace",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#475569",
         "accent_hex": "#f59e0b",
         "stats": {
@@ -79,6 +109,16 @@
         "slot": "legs",
         "model_key": "trousers_cloth",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#3b5978",
         "accent_hex": "#38bdf8",
         "stats": {
@@ -95,6 +135,16 @@
         "slot": "weapon",
         "model_key": "staff_wood",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#6d4c41",
         "accent_hex": "#38bdf8",
         "stats": {
@@ -111,6 +161,16 @@
         "slot": "weapon",
         "model_key": "blade_bone",
         "glb_url": "",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#94a3b8",
         "accent_hex": "#ef4444",
         "stats": {
@@ -127,11 +187,47 @@
         "slot": "weapon",
         "model_key": "iron_sword",
         "glb_url": "./assets/models/gear/iron_sword.glb",
+        "cloth": {
+            "enabled": false,
+            "mode": "none",
+            "preset": "hood",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
         "coat_hex": "#8b98a5",
         "accent_hex": "#b87333",
         "stats": {
             "attack": 8,
             "defense": 1,
+            "max_hp": 0,
+            "speed": 0,
+            "swarm_cap": 0
+        }
+    },
+    {
+        "id": "robe_cloth",
+        "name": "Cloth Robes",
+        "slot": "torso",
+        "model_key": "staff_wood",
+        "glb_url": "assets/models/robes.glb",
+        "cloth": {
+            "enabled": true,
+            "mode": "physics",
+            "preset": "robe",
+            "stiffness": 0.72,
+            "damping": 0.035,
+            "gravity": 1,
+            "movement_response": 1,
+            "pin_ratio": 0.72
+        },
+        "coat_hex": "#afa079",
+        "accent_hex": "#746725",
+        "stats": {
+            "attack": 0,
+            "defense": 0,
             "max_hp": 0,
             "speed": 0,
             "swarm_cap": 0
