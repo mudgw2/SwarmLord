@@ -215,6 +215,7 @@ export function createTerrainModel(worldSeed) {
   // building floors. Gameplay ground height is deliberately unchanged, so
   // actors still walk on the level foundation rather than falling into a cut.
   const groundRenderExclusions = [];
+  let groundRenderRevision = 0;
   function addGroundRenderExclusion(spec = {}) {
     if (spec.type !== 'circle' || !(spec.radius > 0)) return null;
     const exclusion = {
@@ -223,7 +224,14 @@ export function createTerrainModel(worldSeed) {
       id: spec.id || `ground-render-exclusion-${groundRenderExclusions.length + 1}`
     };
     groundRenderExclusions.push(exclusion);
+    groundRenderRevision++;
     return exclusion.id;
+  }
+
+  function isGroundRenderExcluded(x, z) {
+    return groundRenderExclusions.some(exclusion =>
+      Math.hypot(x - exclusion.x, z - exclusion.z) <= exclusion.radius
+    );
   }
 
   function getGroundRenderHeight(x, z) {
@@ -235,6 +243,9 @@ export function createTerrainModel(worldSeed) {
     }
     return height;
   }
+
+  function getGroundRenderRevision() { return groundRenderRevision; }
+  function getGroundRenderExclusions() { return groundRenderExclusions; }
 
   function getWaterLevelAt(x, z) {
     const bodies = getWaterBodiesInBounds(x - 1, z - 1, x + 1, z + 1);
@@ -262,5 +273,5 @@ export function createTerrainModel(worldSeed) {
     return BIOMES[3];
   }
 
-  return { seed, getGroundHeight, getGroundRenderHeight, addGroundRenderExclusion, addGroundConformity, addNaturalExclusion, isNaturalPlacementBlocked, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
+  return { seed, getGroundHeight, getGroundRenderHeight, addGroundRenderExclusion, isGroundRenderExcluded, getGroundRenderRevision, getGroundRenderExclusions, addGroundConformity, addNaturalExclusion, isNaturalPlacementBlocked, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
 }
