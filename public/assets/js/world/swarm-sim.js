@@ -84,6 +84,42 @@ export function createSwarmSimulation({
   playerGroup.position.set(startX, terrain.getGroundHeight(startX, startZ), startZ);
   scene.add(playerGroup);
 
+  const trainingDummy = createTrainingDummy(scene, terrain, startX, startZ + 3.1);
+  const combatStatus = document.getElementById('hud-combat');
+  let activeAttack = null;
+  let attackCooldown = 0;
+
+  function setCombatStatus(message, isHit = false) {
+    if (!combatStatus) return;
+    combatStatus.textContent = message;
+    combatStatus.style.color = isHit ? '#4ade80' : '#fbbf24';
+  }
+
+  function beginPlayerAttack() {
+    if (attackCooldown > 0) return;
+    if (!playerAvatar) {
+      setCombatStatus('Combat: avatar is still loading');
+      return;
+    }
+    const weaponId = String(characterConfig?.gear?.weapon || '');
+    const attack = playerAvatar.playAttackAnimation?.(weaponId);
+    if (!attack) {
+      setCombatStatus('Combat: no attack animation found in avatar GLB');
+      return;
+    }
+    activeAttack = { ...attack, elapsed: 0, hitChecked: false };
+    attackCooldown = 0.28;
+    setCombatStatus(`Swing: ${attack.clipName} · Dummy ${trainingDummy.hp}/${trainingDummy.maxHp} HP`);
+  }
+
+  function onCombatKeyDown(event) {
+    const tag = event.target?.tagName;
+    if (event.code !== 'KeyF' || event.repeat || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    event.preventDefault();
+    beginPlayerAttack();
+  }
+  window.addEventListener('keydown', onCombatKeyDown);
+
   let playerAvatar = null;
   let playerBuildToken = 0;
   let playerGearRefreshToken = 0;
