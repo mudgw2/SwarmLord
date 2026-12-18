@@ -50,7 +50,7 @@ function addSegment(parent, material, start, end, radiusA, radiusB, sides = 5) {
 function addLegs(root, kind, xPositions, zPositions, legMaterial, hoofMaterial, legPivots) {
   for (const x of xPositions) for (const z of zPositions) {
     const pivot = new THREE.Group();
-    pivot.position.set(x, kind === 'chicken' ? 0.39 : 0.58, z);
+    pivot.position.set(x, kind === 'chicken' ? 0.39 : kind === 'sheep' ? 0.493 : 0.58, z);
     root.add(pivot);
     const length = kind === 'chicken' ? 0.34 : kind === 'cow' ? 0.57 : 0.48;
     const radius = kind === 'chicken' ? 0.027 : kind === 'cow' ? 0.075 : 0.06;
@@ -128,7 +128,6 @@ function createSheep() {
         legs[i].rotation.z = Math.sin(phase * 2.8 + pairPhase) * gait;
       }
       head.rotation.z = Math.sin(phase * (moving ? 2.2 : .8)) * (moving ? .035 : .012);
-      body.position.y = 1.02 + (moving ? Math.abs(Math.sin(phase * 2.8)) * .018 : Math.sin(phase) * .006);
     }
   };
   return model;
