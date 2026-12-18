@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/characters.php';
+require_once __DIR__ . '/../../includes/minions.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -67,6 +68,15 @@ try {
                 $leaderId = null;
             }
 
+            $existingSpecs = [];
+            foreach (($character['minion_roster'] ?? []) as $existingEntry) {
+                if (is_array($existingEntry) && isset($existingEntry['id'])) {
+                    $existingSpecs[(string)$existingEntry['id']] = $existingEntry['spec'] ?? null;
+                }
+            }
+            $rawSpec = $entry['spec'] ?? ($existingSpecs[$id] ?? null);
+            $cleanSpec = is_array($rawSpec) ? swarmlord_normalize_minion($rawSpec) : null;
+
             $clean[$id] = [
                 'id' => $id,
                 'name' => swarmlord_mb_substr(trim((string)($entry['name'] ?? $id)), 0, 48),
@@ -77,6 +87,7 @@ try {
                 'max_hp' => max(1, (float)($entry['max_hp'] ?? 1)),
                 'damage' => max(0, (float)($entry['damage'] ?? 0)),
                 'speed' => max(0, (float)($entry['speed'] ?? 0)),
+                ...($cleanSpec !== null ? ['spec' => $cleanSpec] : []),
             ];
         }
 
