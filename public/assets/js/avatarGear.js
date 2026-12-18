@@ -324,6 +324,72 @@ function createFallbackSlotMesh(slot, itemId, coatColor, accentColor) {
   return node;
 }
 
+/**
+ * Measure only vertices substantially influenced by the head bone. This avoids
+ * fitting headwear to the full-body SkinnedMesh bounding box.
+ */
+function measureHeadBoundsLocal(headBone, searchRoot) {
+  if (!headBone || !searchRoot) return null;
+  searchRoot.updateMatrixWorld(true);
+  headBone.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  let samples = 0;
+
+  searchRoot.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
+    const boneIndex = mesh.skeleton.bones.indexOf(headBone);
+    if (boneIndex < 0) return;
+    const indices = mesh.geometry?.getAttribute('skinIndex');
+    const weights = mesh.geometry?.getAttribute('skinWeight');
+    const positions = mesh.geometry?.getAttribute('position');
+    if (!indices || !weights || !positions) return;
+
+    const vertex = new THREE.Vector3();
+    for (let i = 0; i < positions.count; i += 1) {
+      let influence = 0;
+      for (let lane = 0; lane < 4; lane += 1) {
+        if (indices.getComponent(i, lane) === boneIndex) {
+          influence += weights.getComponent(i, lane);
+        }
+      }
+      if (influence < 0.2) continue;
+
+      vertex.fromBufferAttribute(positions, i);
+      mesh.applyBoneTransform(i, vertex);
+      mesh.localToWorld(vertex);
+      headBone.worldToLocal(vertex);
+      bounds.expandByPoint(vertex);
+      samples += 1;
+    }
+  });
+
+  if (samples < 8 || bounds.isEmpty()) return null;
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  bounds.getSize(size);
+  bounds.getCenter(center);
+  if (size.x < 0.04 || size.y < 0.04 || size.z < 0.04) return null;
+  return { size, center };
+}
+
+function fitHeadwearToHead(node, headBone, searchRoot) {
+  const measured = measureHeadBoundsLocal(headBone, searchRoot);
+  if (!measured) {
+    console.warn('[avatarGear] Could not measure weighted head vertices; using default headwear fit.');
+    return;
+  }
+
+  // The procedural hood spans approximately 0.426 x 0.44 x 0.46 units.
+  // Fit against the actual weighted skull vertices with a small cloth allowance.
+  const allowance = 1.10;
+  node.scale.set(
+    (measured.size.x * allowance) / 0.426,
+    (measured.size.y * allowance) / 0.44,
+    (measured.size.z * allowance) / 0.46
+  );
+  node.position.copy(measured.center);
+}
+
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
   if (!startBone || !endBone) return null;
   startBone.updateWorldMatrix(true, false);
@@ -453,6 +519,9 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (tokenRef.cancelled) return false;
     if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
     if (!node) continue;
+    if (target.slot === 'head' && !spec.glbUrl && target.bone) {
+      fitHeadwearToHead(node, target.bone, boneSearchRoot);
+    }
     node.name = `swarmlord_gear_${target.slot}`;
     if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
