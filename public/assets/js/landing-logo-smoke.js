@@ -14,6 +14,8 @@
   let edgePoints = [];
   let width = 0;
   let height = 0;
+  let canvasLeft = 0;
+  let canvasTop = 0;
   let lastFrame = 0;
   let emission = 0;
   let running = true;
@@ -51,10 +53,13 @@
   }
 
   function resize() {
-    const rect = brand.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
+    const brandRect = brand.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     width = rect.width;
     height = rect.height;
+    canvasLeft = rect.left - brandRect.left;
+    canvasTop = rect.top - brandRect.top;
     canvas.width = Math.max(1, Math.round(width * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -65,12 +70,12 @@
     if (!edgePoints.length || particles.length >= MAX_PARTICLES) return;
     const point = edgePoints[(Math.random() * edgePoints.length) | 0];
     const rect = logo.getBoundingClientRect();
-    const brandRect = brand.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
     const scale = Math.min(rect.width / logo.naturalWidth, rect.height / logo.naturalHeight);
     const drawWidth = logo.naturalWidth * scale;
     const drawHeight = logo.naturalHeight * scale;
-    const left = rect.left - brandRect.left + (rect.width - drawWidth) / 2;
-    const top = rect.top - brandRect.top + (rect.height - drawHeight) / 2;
+    const left = rect.left - canvasRect.left + (rect.width - drawWidth) / 2;
+    const top = rect.top - canvasRect.top + (rect.height - drawHeight) / 2;
     const x = left + point.x * scale;
     const y = top + point.y * scale;
     const centerX = left + drawWidth / 2;
