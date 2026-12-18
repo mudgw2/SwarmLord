@@ -1068,6 +1068,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         const r = building.radius;
         const obstacles = [
           { x: r * 0.34, z: -r * 0.12, hx: 0.72, hz: 0.49 }, // work table
+          { x: -r * 0.34, z: -r * 0.34, hx: 0.64, hz: 0.84 }, // bed frame
+          { x: r * 0.28, z: r * 0.52, hx: 0.30, hz: 0.30 }, // stool
           { x: -r * 0.55, z: r * 0.18, hx: 0.50, hz: 0.40 }, // storage chest
           { x: 0, z: -r * 0.72, hx: 0.70, hz: 0.70 }, // stone hearth
         ];
