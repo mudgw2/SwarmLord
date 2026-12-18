@@ -49,7 +49,7 @@ export function attachWeaponAtGrip(handBone, weaponNode, options = {}) {
   weaponNode.rotation.copy(euler(gripRotation));
   weaponNode.position.set(0, 0, 0);
   weaponNode.updateMatrix();
-  const localGrip = vector3(gripPoint).applyEuler(weaponNode.rotation);
+  const localGrip = vector3(gripPoint).multiply(weaponNode.scale).applyEuler(weaponNode.rotation);
   weaponNode.position.copy(localGrip).multiplyScalar(-1);
 
   socket.add(weaponNode);
