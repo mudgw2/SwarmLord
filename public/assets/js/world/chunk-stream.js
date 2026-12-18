@@ -202,11 +202,116 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     }
   }
 
+  // A complete accelerated 24-hour cycle. One full in-game day takes
+  // 24 real minutes by default (one game minute per real second).
+  const worldClock = {
+    hours: 8,
+    dayLengthMinutes: 24,
+    skyColor: new THREE.Color(),
+    fogColor: new THREE.Color(),
+    sunColor: new THREE.Color(),
+    hemiSkyColor: new THREE.Color(),
+    hemiGroundColor: new THREE.Color(),
+  };
+  const skyStops = [
+    [0, 0x07101e], [5, 0x17263a], [6, 0x9b6d68],
+    [8, 0x83b4d4], [16, 0x83b4d4], [18, 0xd18a68],
+    [20, 0x273149], [24, 0x07101e],
+  ];
+  const fogStops = [
+    [0, 0x101827], [5, 0x263448], [6, 0x76666b],
+    [8, 0x9fb9c9], [16, 0x9fb9c9], [18, 0x9f786e],
+    [20, 0x293449], [24, 0x101827],
+  ];
+  const sunStops = [
+    [0, 0x263858], [5, 0x65758f], [6, 0xffa66f],
+    [8, 0xfff0d2], [16, 0xfff0d2], [18, 0xff9a62],
+    [20, 0x6c7895], [24, 0x263858],
+  ];
+
+  function sampleColor(stops, hour, target) {
+    let left = stops[0];
+    let right = stops[stops.length - 1];
+    for (let i = 1; i < stops.length; i += 1) {
+      if (hour <= stops[i][0]) {
+        left = stops[i - 1];
+        right = stops[i];
+        break;
+      }
+    }
+    const span = Math.max(0.0001, right[0] - left[0]);
+    const t = THREE.MathUtils.clamp((hour - left[0]) / span, 0, 1);
+    target.setHex(left[1]).lerp(new THREE.Color(right[1]), t);
+    return target;
+  }
+
+  function updateDayNight(dt = 0) {
+    const safeDt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
+    const hoursPerSecond = 24 / (worldClock.dayLengthMinutes * 60);
+    worldClock.hours = (worldClock.hours + safeDt * hoursPerSecond) % 24;
+    const hour = worldClock.hours;
+
+    sampleColor(skyStops, hour, worldClock.skyColor);
+    sampleColor(fogStops, hour, worldClock.fogColor);
+    sampleColor(sunStops, hour, worldClock.sunColor);
+    scene.background.copy(worldClock.skyColor);
+    scene.fog.color.copy(worldClock.fogColor);
+
+    const solarElevation = Math.sin(((hour - 6) / 24) * Math.PI * 2);
+    const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.12, 0.2);
+    dirLight.color.copy(worldClock.sunColor);
+    dirLight.intensity = 0.035 + daylight * 1.48;
+    hemiLight.intensity = 0.16 + daylight * 0.82;
+    worldClock.hemiSkyColor.copy(worldClock.skyColor).lerp(new THREE.Color(0xdbeafe), daylight * 0.62);
+    worldClock.hemiGroundColor.set(0x111827).lerp(new THREE.Color(0x526044), daylight * 0.65);
+    hemiLight.color.copy(worldClock.hemiSkyColor);
+    hemiLight.groundColor.copy(worldClock.hemiGroundColor);
+
+    return getWorldTime();
+  }
+
+  function getWorldTime() {
+    const hour = Math.floor(worldClock.hours);
+    const minute = Math.floor((worldClock.hours - hour) * 60);
+    return {
+      hours: worldClock.hours,
+      hour,
+      minute,
+      label: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      dayLengthMinutes: worldClock.dayLengthMinutes,
+    };
+  }
+
+  function setWorldTime(hours) {
+    const value = Number(hours);
+    if (!Number.isFinite(value)) return getWorldTime();
+    worldClock.hours = ((value % 24) + 24) % 24;
+    updateDayNight(0);
+    return getWorldTime();
+  }
+
+  function setDayLengthMinutes(minutes) {
+    const value = Number(minutes);
+    if (!Number.isFinite(value)) return getWorldTime();
+    worldClock.dayLengthMinutes = THREE.MathUtils.clamp(value, 1, 240);
+    return getWorldTime();
+  }
+
   function updateSunTarget(focusPos) {
-    dirLight.position.set(focusPos.x + 18, focusPos.y + 28, focusPos.z + 16);
+    const hourAngle = (worldClock.hours / 24) * Math.PI * 2 - Math.PI / 2;
+    const solarElevation = Math.sin(hourAngle);
+    const horizontal = Math.cos(hourAngle);
+    const radius = 72;
+    dirLight.position.set(
+      focusPos.x + horizontal * radius,
+      focusPos.y + solarElevation * radius,
+      focusPos.z + Math.sin(hourAngle + Math.PI / 3) * radius
+    );
     dirLight.target.position.copy(focusPos);
     dirLight.target.updateMatrixWorld();
   }
+
+  updateDayNight(0);
 
   return {
     scene,
@@ -216,6 +321,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     discoveredChunks,
     getStealthOccluders: () => stealthOccluders,
     updateChunksAround,
-    updateSunTarget
+    updateSunTarget,
+    updateDayNight,
+    getWorldTime,
+    setWorldTime,
+    setDayLengthMinutes
   };
 }
