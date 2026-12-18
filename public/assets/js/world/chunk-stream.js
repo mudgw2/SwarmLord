@@ -139,6 +139,32 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   const discoveredChunks = new Set(['0,0']);
   const groundMeshes = [];
   const stealthOccluders = [];
+  let appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? 0;
+
+  // Remove complete terrain triangles over building interiors. Merely lowering
+  // coarse chunk vertices leaves large interpolated triangles spanning the room.
+  function applyGroundRenderCuts(geometry) {
+    const exclusions = terrain.getGroundRenderExclusions?.() ?? [];
+    if (!exclusions.length) return;
+    const position = geometry.attributes.position;
+    const sourceIndex = geometry.userData.originalGroundIndex ??
+      Array.from(geometry.index?.array ?? { length: 0 });
+    if (!geometry.userData.originalGroundIndex) {
+      geometry.userData.originalGroundIndex = sourceIndex.slice();
+    }
+    const kept = [];
+    for (let i = 0; i + 2 < sourceIndex.length; i += 3) {
+      const ia = sourceIndex[i], ib = sourceIndex[i + 1], ic = sourceIndex[i + 2];
+      const cx = (position.getX(ia) + position.getX(ib) + position.getX(ic)) / 3;
+      const cz = (position.getZ(ia) + position.getZ(ib) + position.getZ(ic)) / 3;
+      const cut = exclusions.some(exclusion =>
+        Math.hypot(cx - exclusion.x, cz - exclusion.z) <= exclusion.radius
+      );
+      if (!cut) kept.push(ia, ib, ic);
+    }
+    geometry.setIndex(kept);
+    geometry.computeVertexNormals();
+  }
 
   function buildChunk(cx, cz) {
     const key = chunkKey(cx, cz);
@@ -162,6 +188,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       posAttr.setY(i, (terrain.getGroundRenderHeight?.(worldX, worldZ) ?? terrain.getGroundHeight(worldX, worldZ)));
     }
     geo.computeVertexNormals();
+    applyGroundRenderCuts(geo);
 
     const mat = new THREE.MeshStandardMaterial({
       color: biome.groundHex,
@@ -367,17 +394,24 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   // Chunks are initially generated before the starter village registers its farm/path pads.
   function refreshGroundMeshes() {
     for (const mesh of groundMeshes) {
-      const positions = mesh.geometry.attributes.position;
+      const geometry = mesh.geometry;
+      const positions = geometry.attributes.position;
       for (let i = 0; i < positions.count; i++) {
         positions.setY(i, terrain.getGroundRenderHeight?.(positions.getX(i), positions.getZ(i)) ?? terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
       }
       positions.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-      mesh.geometry.computeBoundingSphere();
+      // Rebuild from the original index so newly registered building cuts
+      // affect chunks that were already loaded before the village was created.
+      geometry.setIndex(geometry.userData.originalGroundIndex?.slice() ?? geometry.index);
+      applyGroundRenderCuts(geometry);
+      geometry.computeBoundingSphere();
     }
+    appliedGroundRenderRevision = terrain.getGroundRenderRevision?.() ?? appliedGroundRenderRevision;
   }
 
   function updateChunksAround(px, pz) {
+    const renderRevision = terrain.getGroundRenderRevision?.() ?? appliedGroundRenderRevision;
+    if (renderRevision !== appliedGroundRenderRevision) refreshGroundMeshes();
     const pcx = Math.floor(px / CHUNK_SIZE);
     const pcz = Math.floor(pz / CHUNK_SIZE);
 
