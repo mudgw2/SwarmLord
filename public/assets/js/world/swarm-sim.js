@@ -908,7 +908,37 @@ export function createSwarmSimulation({
     const resolver = minionCollisionWorld || collisionWorld;
     if (!resolver?.resolvePosition) return { x: toX, z: toZ, blocked: false };
     const direct = resolver.resolvePosition(fromX, fromZ, toX, toZ, actorRadius);
-    if (!direct?.blocked) return direct || { x: toX, z: toZ, blocked: false };
+    if (direct && !direct.blocked) return direct;
+
+    // Look ahead and steer around the obstruction instead of repeatedly
+    // walking into it. Try shallow arcs first so followers preserve formation.
+    const dx = toX - fromX, dz = toZ - fromZ;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 1e-4) {
+      const length = Math.max(distance, Math.min(1.15, actorRadius * 3.5));
+      const angle = Math.atan2(dx, dz);
+      const offsets = [0.42, -0.42, 0.78, -0.78, 1.18, -1.18, Math.PI];
+      let best = null, bestScore = -Infinity;
+      for (const offset of offsets) {
+        const heading = angle + offset;
+        const candidate = resolver.resolvePosition(
+          fromX, fromZ,
+          fromX + Math.sin(heading) * length,
+          fromZ + Math.cos(heading) * length,
+          actorRadius
+        );
+        if (!candidate || candidate.blocked) continue;
+        const movedX = candidate.x - fromX, movedZ = candidate.z - fromZ;
+        const moved = Math.hypot(movedX, movedZ);
+        if (moved < 0.04) continue;
+        const alignment = (movedX * dx + movedZ * dz) / (moved * distance);
+        const score = alignment * 2 + moved / length;
+        if (score > bestScore) { best = candidate; bestScore = score; }
+      }
+      if (best) return best;
+    }
+
+    // Retain axis sliding as a final fallback for narrow corridors.
     const slideX = resolver.resolvePosition(fromX, fromZ, toX, fromZ, actorRadius);
     const slideZ = resolver.resolvePosition(fromX, fromZ, fromX, toZ, actorRadius);
     const xMoved = slideX && !slideX.blocked ? (slideX.x - fromX) ** 2 : 0;

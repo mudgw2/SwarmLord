@@ -479,6 +479,9 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         object.updateWorldMatrix(true, false);
         for (let i = 0; i < object.count; i++) {
           object.getMatrixAt(i, naturalCollisionMatrix);
+          // Instance transforms are local to the chunk group. Convert to world
+          // space before comparing against world-space actor coordinates.
+          naturalCollisionMatrix.premultiply(object.matrixWorld);
           naturalCollisionMatrix.decompose(naturalCollisionPosition, naturalCollisionQuaternion, naturalCollisionScale);
           const ox = naturalCollisionPosition.x, oz = naturalCollisionPosition.z;
           const dx = toX - ox, dz = toZ - oz;
