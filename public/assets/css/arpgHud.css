@@ -1,0 +1,24 @@
+/* Smoky-glass ARPG HUD */
+#sl-arpg-hud{position:absolute;inset:0;z-index:35;pointer-events:none;font-family:Georgia,"Times New Roman",serif;color:#eee4d0;text-shadow:0 1px 3px #000}
+#sl-arpg-hud button{pointer-events:auto;color:inherit}
+.sl-arpg-bottom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(760px,calc(100% - 260px));display:flex;align-items:flex-end;justify-content:center;gap:14px}
+.sl-orb{width:112px;height:112px;flex:0 0 112px;border-radius:50%;position:relative;overflow:hidden;border:3px solid #9b8667;box-shadow:0 0 0 2px #17120e,0 0 18px #000, inset 0 0 20px #000;background:radial-gradient(circle at 35% 25%,#4a4a48,#100f0e 70%);pointer-events:auto}
+.sl-orb-fill{position:absolute;inset:auto 0 0;height:100%;transition:height .25s;background:linear-gradient(180deg,#d75b45,#671514 75%,#260807)}
+.sl-orb.stamina .sl-orb-fill{background:linear-gradient(180deg,#d6bd72,#7a6024 75%,#30220b)}
+.sl-orb:after{content:"";position:absolute;inset:5px;border:1px solid #d6c3a0;border-radius:50%;box-shadow:inset 0 0 20px #0009}
+.sl-orb-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:2;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.sl-orb-label strong{font: bold 19px Georgia,serif}
+.sl-actionbar{display:flex;gap:6px;align-items:center;padding:10px 12px;margin-bottom:12px;background:linear-gradient(145deg,#39332eeb,#11100ff2);border:1px solid #9b8667;box-shadow:0 6px 22px #000b,inset 0 1px #d4c2a055;clip-path:polygon(3% 0,97% 0,100% 16%,100% 84%,97% 100%,3% 100%,0 84%,0 16%)}
+.sl-action-slot{width:48px;height:48px;border:1px solid #8b795d!important;background:linear-gradient(145deg,#51483b,#171513)!important;box-shadow:inset 0 0 12px #000;position:relative;font: bold 19px Georgia,serif}
+.sl-action-slot small{position:absolute;left:4px;bottom:1px;font:10px Arial;color:#d9c7a4}
+.sl-action-slot:hover{border-color:#e2c78e!important;filter:brightness(1.25)}
+.sl-xp-wrap{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);width:min(520px,65vw);height:5px;background:#17130f;border:1px solid #8a7656}
+.sl-xp-fill{height:100%;width:0;background:linear-gradient(90deg,#8065a7,#d3b7ed);transition:width .3s}
+.sl-arpg-name{position:absolute;bottom:143px;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:.18em;color:#d6c6a8;white-space:nowrap}
+.sl-arpg-panel{position:absolute;right:18px;top:74px;width:270px;max-height:calc(100% - 250px);overflow:auto;display:none;pointer-events:auto;padding:15px;background:linear-gradient(145deg,#282522eF,#0b0b0bf2);border:1px solid #927d5c;box-shadow:0 12px 40px #000c,inset 0 1px #d8c49a44}
+.sl-arpg-panel.open{display:block}
+.sl-arpg-panel h3{font: bold 17px Georgia,serif;letter-spacing:.12em;text-transform:uppercase;color:#d9bd88;border-bottom:1px solid #76664d;padding-bottom:8px;margin:0 0 10px}
+.sl-stat-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #ffffff12;font:13px Arial,sans-serif;color:#cfc5b4}
+.sl-stat-row strong{color:#f0dfbf}
+.sl-panel-toggle{position:absolute;right:18px;bottom:148px;pointer-events:auto;background:#171411d9!important;border:1px solid #8d7959!important;padding:7px 12px;font:12px Georgia,serif;letter-spacing:.08em}
+@media(max-width:700px){.sl-arpg-bottom{width:calc(100% - 18px);gap:6px;bottom:12px}.sl-orb{width:76px;height:76px;flex-basis:76px}.sl-orb-label{font-size:9px}.sl-orb-label strong{font-size:14px}.sl-actionbar{gap:3px;padding:6px;margin-bottom:8px}.sl-action-slot{width:34px;height:38px;font-size:15px}.sl-arpg-name{bottom:104px}.sl-panel-toggle{bottom:105px}.sl-arpg-panel{right:8px;top:58px;width:min(270px,calc(100% - 16px))}}
