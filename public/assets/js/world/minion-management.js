@@ -6,8 +6,6 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   let saveTimer = 0;
   let saving = false;
   let dirty = false;
-  const rowHeight = 42;
-  const overscan = 5;
 
   const dock = document.createElement('aside');
   dock.className = 'sl-minion-dock';
@@ -61,38 +59,74 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     return rows;
   }
 
+  function healthState(m) {
+    const hp = Math.max(0, Number(m.hp ?? 0));
+    const maxHp = Math.max(0, Number(m.maxHp ?? 0));
+    if (hp <= 0) return 'health-dead';
+    const ratio = maxHp > 0 ? hp / maxHp : 1;
+    if (ratio >= 0.999) return 'health-full';
+    if (ratio >= 0.75) return 'health-orange';
+    if (ratio >= 0.5) return 'health-yellow';
+    return 'health-red';
+  }
+
   function renderList() {
-    const rows = flattened();
-    count.textContent = ''; 
-    const height = list.clientHeight || 220;
-    const start = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
-    const end = Math.min(rows.length, Math.ceil((list.scrollTop + height) / rowHeight) + overscan);
-    list.style.height = Math.min(260, Math.max(84, Math.min(rows.length, 6) * rowHeight)) + 'px';
-    list.style.overflowY = 'auto';
+    const needle = query.trim().toLowerCase();
+    const visible = records.filter(m => !needle || m.name.toLowerCase().includes(needle) || m.id.toLowerCase().includes(needle) || m.rank.includes(needle));
+    const commanders = visible.filter(m => m.rank === 'commander');
+    const heroes = visible.filter(m => m.rank === 'hero');
+    const soldiers = visible.filter(m => m.rank === 'soldier');
     list.innerHTML = '';
-    const spacerTop = document.createElement('div');
-    spacerTop.style.height = (start * rowHeight) + 'px';
-    list.appendChild(spacerTop);
-    for (let i = start; i < end; i++) {
-      const m = rows[i];
+
+    const makeSoldierTray = (members) => {
+      if (!members.length) return;
+      const tray = document.createElement('div');
+      tray.className = 'sl-minion-soldier-tray';
+      for (const m of members) {
+        const el = document.createElement('div');
+        el.className = 'sl-minion-row sl-minion-dot-row' + (m.id === selectedId ? ' is-selected' : '');
+        el.dataset.id = m.id;
+        el.setAttribute('role', 'option');
+        el.setAttribute('aria-label', `${m.name}, Soldier, ${Math.round(Math.max(0, Number(m.hp || 0)))}/${Math.round(Math.max(0, Number(m.maxHp || 0)))} health`);
+        el.title = `${m.name} · ${Math.round(Math.max(0, Number(m.hp || 0)))}/${Math.round(Math.max(0, Number(m.maxHp || 0)))} HP`;
+        el.innerHTML = `<span class="sl-minion-dot ${healthState(m)}${m.dismissed ? ' is-dismissed' : ''}" aria-hidden="true"></span>`;
+        tray.appendChild(el);
+      }
+      list.appendChild(tray);
+    };
+    const makeLeaderRow = (m) => {
       const el = document.createElement('div');
       el.className = 'sl-minion-row' + (m.id === selectedId ? ' is-selected' : '');
-      el.style.height = rowHeight + 'px';
       el.dataset.id = m.id;
-      if (m.rank === 'soldier') {
-        el.classList.add('sl-minion-dot-row');
-        el.setAttribute('role', 'option');
-        el.setAttribute('aria-label', `${m.name}, Soldier, ${m.dismissed ? 'dismissed' : 'active'}`);
-        el.title = `${m.name} · click to inspect`;
-        el.innerHTML = `<span class="sl-minion-dot${m.dismissed ? ' is-dismissed' : ''}" aria-hidden="true"></span>`;
-      } else {
-        el.innerHTML = `<span class="sl-minion-avatar">${m.rank === 'commander' ? '♛' : '⚔'}</span><span class="sl-minion-row-main"><span class="sl-minion-row-name">${escapeHtml(m.name)}</span><span class="sl-minion-row-meta">${rankLabel(m.rank)}</span></span>`;
-      }
+      const hp = Math.max(0, Number(m.hp || 0));
+      const maxHp = Math.max(1, Number(m.maxHp || 0));
+      const pct = Math.max(0, Math.min(100, hp / maxHp * 100));
+      const health = m.rank === 'hero' ? `<span class="sl-minion-health" title="${Math.round(hp)} / ${Math.round(maxHp)} HP"><i style="width:${pct}%;background:${hp <= 0 ? '#080808' : pct >= 99.9 ? '#36d66b' : pct >= 75 ? '#f28c28' : pct >= 50 ? '#f1d43b' : '#e53935'}"></i></span>` : '';
+      el.innerHTML = `<span class="sl-minion-avatar">${m.rank === 'commander' ? '♛' : '⚔'}</span><span class="sl-minion-row-main"><span class="sl-minion-row-name">${escapeHtml(m.name)}</span>${health}</span>`;
       list.appendChild(el);
+    };
+
+    for (const commander of commanders) {
+      makeLeaderRow(commander);
+      const directHeroes = heroes.filter(h => h.commander_id === commander.id);
+      makeSoldierTray(soldiers.filter(s => s.commander_id === commander.id));
+      for (const hero of directHeroes) {
+        makeLeaderRow(hero);
+        makeSoldierTray(soldiers.filter(s => s.commander_id === hero.id));
+      }
     }
-    const spacerBottom = document.createElement('div');
-    spacerBottom.style.height = (Math.max(0, rows.length - end) * rowHeight) + 'px';
-    list.appendChild(spacerBottom);
+    const placed = new Set([
+      ...commanders.map(m => m.id),
+      ...heroes.filter(h => commanders.some(c => c.id === h.commander_id)).map(m => m.id),
+      ...soldiers.filter(s => commanders.some(c => c.id === s.commander_id) || heroes.some(h => h.id === s.commander_id)).map(m => m.id)
+    ]);
+    const remainingHeroes = heroes.filter(m => !placed.has(m.id));
+    for (const hero of remainingHeroes) {
+      makeLeaderRow(hero);
+      makeSoldierTray(soldiers.filter(s => s.commander_id === hero.id));
+      placed.add(hero.id);
+    }
+    makeSoldierTray(soldiers.filter(m => !placed.has(m.id)));
   }
 
   function validParentOptions(m) {
