@@ -72,10 +72,14 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
+    // Flatten the entire building footprint, including the walkable interior.
+    // The flat center is extended slightly beyond the wall so no exposed
+    // sloped terrain remains beneath the floor.
     const padRadius = radius * 1.12;
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: padRadius + 5.0 });
-    conform({ type: 'circle', x, z, radius: padRadius, feather: 1.8, id: isHall ? 'village-town-hall-pad' : `village-hut-pad-${huts.length + 1}` });
+    conform({ type: 'circle', x, z, radius: padRadius, feather: 2.4, id: isHall ? 'village-town-hall-pad' : `village-hut-pad-${huts.length + 1}` });
     const y = ground(x, z);
+    const interiorFloorY = terrain.getGroundHeight(x, z) + 0.055;
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
     // Leave a real doorway gap in the circular wall. The wall and roof are
@@ -83,15 +87,37 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
     const wallStart = doorAngle + doorwayHalfAngle;
     const wallLength = Math.PI * 2 - doorwayHalfAngle * 2;
-    addMesh(new THREE.CylinderGeometry(radius, radius * 1.04, height, 32, 1, true, wallStart, wallLength),
+    const wallShell = addMesh(new THREE.CylinderGeometry(radius, radius * 1.04, height, 40, 1, true, wallStart, wallLength),
       wallMat, x, y + height / 2, z);
-    const roofMat = roofType === 'grass' ? materials.grass : materials.thatch;
-    addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 32, 1, true),
+    wallShell.material = wallMat.clone();
+    wallShell.material.side = THREE.DoubleSide;
+    const roofMat = (roofType === 'grass' ? materials.grass : materials.thatch).clone();
+    roofMat.side = THREE.DoubleSide;
+    const roof = addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 40, 1, true),
       roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
+    roof.name = isHall ? 'town-hall-roof-shell' : 'hut-roof-shell';
+    // A solid, level floor closes the interior against the terrain below.
+    const floor = addMesh(new THREE.CircleGeometry(radius * 0.965, 40), materials.path,
+      x, interiorFloorY, z);
+    floor.rotation.x = -Math.PI / 2;
+    floor.name = isHall ? 'town-hall-interior-floor' : 'hut-interior-floor';
     // Timber wall ring follows the same doorway opening.
-    addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 32, 1, true, wallStart, wallLength),
+    addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
       materials.wood, x, y + height * 0.76, z);
     const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
+    // Door frame: two upright jambs and a substantial lintel make the
+    // entrance read as a built opening rather than a hole in the wall.
+    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
+      x + dx * (radius - 0.02) - Math.cos(doorAngle) * 0.76, y + 1.0,
+      z + dz * (radius - 0.02) + Math.sin(doorAngle) * 0.76);
+    jambLeft.rotation.y = doorAngle;
+    const jambRight = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
+      x + dx * (radius - 0.02) + Math.cos(doorAngle) * 0.76, y + 1.0,
+      z + dz * (radius - 0.02) - Math.sin(doorAngle) * 0.76);
+    jambRight.rotation.y = doorAngle;
+    const threshold = addMesh(new THREE.BoxGeometry(1.5, 0.12, 0.38), materials.wood,
+      x + dx * (radius - 0.08), interiorFloorY + 0.06, z + dz * (radius - 0.08));
+    threshold.rotation.y = doorAngle;
     // Hinge the door at its left edge (as viewed from outside), not its center.
     const doorPivot = new THREE.Group();
     doorPivot.position.set(
@@ -107,9 +133,62 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     door.receiveShadow = true;
     doorPivot.add(door);
     // Small lintel makes the entrance legible at gameplay distance.
-    const lintel = addMesh(new THREE.BoxGeometry(1.18, 0.18, 0.22), materials.wood,
-      x + dx * (radius + 0.05), y + 1.84, z + dz * (radius + 0.05));
+    const lintel = addMesh(new THREE.BoxGeometry(1.72, 0.2, 0.28), materials.wood,
+      x + dx * (radius + 0.05), y + 1.94, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
+
+    // Interior furnishings are placed in a local doorway-facing coordinate
+    // frame so every hut has a readable, furnished room when entered.
+    const interior = new THREE.Group();
+    interior.position.set(x, interiorFloorY + 0.025, z);
+    interior.rotation.y = doorAngle;
+    root.add(interior);
+    const insideBox = (name, geometry, material, px, py, pz) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.position.set(px, py, pz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      interior.add(mesh);
+      return mesh;
+    };
+    const timber = materials.wood;
+    const linen = new THREE.MeshStandardMaterial({ color: isHall ? 0x8f7852 : 0x9b8064, roughness: 1 });
+    const pale = new THREE.MeshStandardMaterial({ color: 0xc5b99b, roughness: 1 });
+    const darkStone = new THREE.MeshStandardMaterial({ color: 0x514d45, roughness: 1 });
+    // Bed / sleeping pallet against the rear-left wall.
+    insideBox('interior-bed-frame', new THREE.BoxGeometry(1.25, 0.2, 1.75), timber, -radius * 0.34, 0.17, -radius * 0.34);
+    insideBox('interior-bed-mattress', new THREE.BoxGeometry(1.12, 0.16, 1.58), linen, -radius * 0.34, 0.34, -radius * 0.34);
+    insideBox('interior-bed-pillow', new THREE.BoxGeometry(0.72, 0.13, 0.38), pale, -radius * 0.34, 0.47, -radius * 0.82);
+    // Work table and stools near the opposite wall.
+    insideBox('interior-table-top', new THREE.BoxGeometry(1.25, 0.13, 0.82), timber, radius * 0.34, 0.82, -radius * 0.12);
+    for (const [sx, sz] of [[-0.48,-0.27],[0.48,-0.27],[-0.48,0.27],[0.48,0.27]]) {
+      insideBox('interior-table-leg', new THREE.BoxGeometry(0.12, 0.78, 0.12), timber,
+        radius * 0.34 + sx, 0.39, -radius * 0.12 + sz);
+    }
+    insideBox('interior-stool-seat', new THREE.BoxGeometry(0.48, 0.14, 0.48), timber, radius * 0.28, 0.48, radius * 0.52);
+    insideBox('interior-stool-leg-a', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.12, 0.225, radius * 0.38);
+    insideBox('interior-stool-leg-b', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.44, 0.225, radius * 0.38);
+    // Storage chest and wall shelf.
+    insideBox('interior-storage-chest', new THREE.BoxGeometry(0.86, 0.62, 0.62), timber, -radius * 0.55, 0.34, radius * 0.18);
+    insideBox('interior-chest-lid', new THREE.BoxGeometry(0.9, 0.12, 0.66), pale, -radius * 0.55, 0.7, radius * 0.18);
+    insideBox('interior-wall-shelf', new THREE.BoxGeometry(1.1, 0.12, 0.3), timber, radius * 0.25, 1.72, -radius * 0.72);
+    for (let i = 0; i < 3; i++) {
+      insideBox('interior-shelf-pot', new THREE.CylinderGeometry(0.11, 0.14, 0.24, 7), pale,
+        radius * 0.02 + i * 0.32, 1.9, -radius * 0.72);
+    }
+    // Stone hearth and a dark fire bed; no active flame/light is spawned.
+    insideBox('interior-hearth', new THREE.CylinderGeometry(0.58, 0.68, 0.22, 8), darkStone,
+      0, 0.12, -radius * 0.72);
+    insideBox('interior-fire-bed', new THREE.CylinderGeometry(0.32, 0.32, 0.06, 8),
+      new THREE.MeshStandardMaterial({ color: 0x282522, roughness: 1 }), 0, 0.25, -radius * 0.72);
+    // Exposed roof rafters add visible structure from inside the room.
+    for (let beam = -1; beam <= 1; beam++) {
+      const rafter = insideBox('interior-roof-rafter',
+        new THREE.BoxGeometry(0.12, height * 0.72, 0.14), timber,
+        beam * radius * 0.48, height * 0.48, -radius * 0.12);
+      rafter.rotation.z = beam * 0.13;
+    }
     return {
       x, z, radius, doorAngle, doorMesh: door, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
