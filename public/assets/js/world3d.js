@@ -104,6 +104,10 @@ if (cfg) {
   });
 
   const village = createVillage({ scene: worldStage.scene, terrain, glbUrl: './assets/models/core-humanoid.glb' });
+  // The first terrain chunks were built before the village registered its
+  // conformity modifiers. Rebuild their vertex heights now so the land itself
+  // is cut/flattened beneath the farms and paths, not just the placed meshes.
+  worldStage.refreshGroundMeshes();
 
   const minionCatalog = Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [];
 
