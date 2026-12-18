@@ -96,7 +96,7 @@ export function createSwarmSimulation({
   }
 
   function beginPlayerAttack() {
-    if (attackCooldown > 0) return;
+    if (attackCooldown > 0 || activeAttack) return;
     if (!playerAvatar) {
       setCombatStatus('Combat: avatar is still loading');
       return;
