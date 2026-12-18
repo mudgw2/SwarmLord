@@ -147,6 +147,7 @@ export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex)
       trimMat,
       20
     );
+    mantle.name = 'swarmlord_cloth_mantle';
     mantle.scale.set(1.1, 1.0, 0.72);
     mantle.position.set(0, 0.02, -0.05);
     group.add(mantle);
