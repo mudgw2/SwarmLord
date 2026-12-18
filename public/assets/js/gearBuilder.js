@@ -102,17 +102,6 @@ export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex)
     hood.receiveShadow = true;
     group.add(hood);
 
-    // Soft cloth brow edge frames the face opening without crossing it.
-    const brow = new THREE.Mesh(
-      new THREE.TorusGeometry(0.153, 0.012, 8, 32, Math.PI * 0.60),
-      trimMat
-    );
-    brow.name = 'swarmlord_cloth_hood_brow';
-    brow.rotation.set(Math.PI / 2, 0, Math.PI * 0.20);
-    brow.scale.set(1.04, 1.0, 1.0);
-    brow.position.set(0, -0.005, 0.055);
-    group.add(brow);
-
     // A short rear drape gives the item a recognisable cloth hood silhouette.
     const drape = new THREE.Mesh(
       new THREE.CylinderGeometry(0.145, 0.17, 0.16, 32, 1, true, Math.PI * 0.70, Math.PI * 1.60),
