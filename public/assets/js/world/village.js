@@ -1403,6 +1403,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   const animals = [];
   const combatants = [];
   // Shared authoritative set for physical collision between all moving NPCs and livestock.
+  const movingActors = [];
   const animalSpecs = [
     { kind: 'sheep', count: 2, color: 0xd8d1bd, speed: 1.0 },
     { kind: 'goat', count: 1, color: 0x8d765d, speed: 1.25 },
