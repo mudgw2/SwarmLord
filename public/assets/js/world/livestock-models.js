@@ -82,103 +82,38 @@ function loadSheepSource() {
   return sheepSourcePromise;
 }
 
-function rigSheepMesh(source) {
-  const geometry = source.geometry.clone();
-  geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox;
-  const pos = geometry.getAttribute('position');
-  const height = Math.max(0.001, max.y - min.y);
-  const depth = Math.max(0.001, max.z - min.z);
-  const rootBone = new THREE.Bone(); rootBone.name = 'SheepRoot';
-  const body = new THREE.Bone(); body.name = 'Body';
-  const head = new THREE.Bone(); head.name = 'Head';
-  head.position.set(0, min.y + height * 0.69, min.z + depth * 0.39);
-  // Place exactly four leg joints at the four lower body corners. The old
-  // fixed offsets and broad lower-body weighting could pull unrelated mesh
-  // sections toward multiple joints, creating the appearance of extra legs.
-  const legPositions = [
-    [min.x + (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.25],
-    [max.x - (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.25],
-    [min.x + (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.75],
-    [max.x - (max.x - min.x) * 0.23, min.y + height * 0.43, min.z + depth * 0.75],
-  ];
-  const legs = legPositions.map((position, i) => {
-    const bone = new THREE.Bone();
-    bone.name = ['Leg.FL', 'Leg.FR', 'Leg.BL', 'Leg.BR'][i];
-    bone.position.set(...position);
-    return bone;
-  });
-  rootBone.add(body); body.add(head, ...legs); rootBone.updateMatrixWorld(true);
-  const bones = [rootBone, body, head, ...legs];
-  const skinIndex = new Uint16Array(pos.count * 4);
-  const skinWeight = new Float32Array(pos.count * 4);
-  const bodyWidth = Math.max(0.001, max.x - min.x);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const lowerLegRegion = smooth01((min.y + height * 0.58 - y) / (height * 0.20));
-    const headW = smooth01((z - (min.z + depth * 0.66)) / (depth * 0.20))
-      * smooth01((y - (min.y + height * 0.48)) / (height * 0.22));
-    const weights = [0, 1, headW * 0.92, 0, 0, 0, 0];
-    let nearestLeg = -1;
-    let nearestDistance = Infinity;
-    for (let leg = 0; leg < 4; leg++) {
-      const [lx, , lz] = legPositions[leg];
-      const dx = (x - lx) / (bodyWidth * 0.19);
-      const dz = (z - lz) / (depth * 0.16);
-      const distance = Math.sqrt(dx * dx + dz * dz);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestLeg = leg;
-      }
-    }
-    // Each vertex can belong to only one of the four leg joints. Keep the
-    // influence tightly confined to the corresponding underside corner.
-    const legW = lowerLegRegion * smooth01(1 - nearestDistance);
-    if (nearestLeg >= 0) weights[3 + nearestLeg] = legW * 0.88;
-    weights[1] = Math.max(0.04, 1 - Math.max(legW, headW));
-    const total = weights.reduce((sum, value) => sum + value, 0) || 1;
-    const selected = weights.map((weight, index) => ({ weight: weight / total, index }))
-      .filter(value => value.weight > 0.001).sort((a, b) => b.weight - a.weight).slice(0, 4);
-    const selectedTotal = selected.reduce((sum, value) => sum + value.weight, 0) || 1;
-    selected.forEach((value, slot) => {
-      skinIndex[i * 4 + slot] = value.index;
-      skinWeight[i * 4 + slot] = value.weight / selectedTotal;
-    });
-  }
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
-  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
-  const skinned = new THREE.SkinnedMesh(geometry, source.material);
-  skinned.name = 'SheepSkinnedMesh'; skinned.castShadow = true; skinned.receiveShadow = true;
-  skinned.frustumCulled = false; skinned.add(rootBone);
-  skinned.bind(new THREE.Skeleton(bones));
-  return { skinned, head, legs, groundOffset: -min.y };
-}
-
 function createSheep() {
   const root = new THREE.Group();
   const visual = new THREE.Group();
+  // The supplied sheep GLB already contains its complete four-legged model.
+  // Keep its original geometry intact: the previous procedural skinning rig
+  // deformed the underside and made the legs appear duplicated.
   visual.rotation.y = Math.PI / 2;
   root.add(visual);
   const model = {
     root, legPivots: [], wingPivots: [], animatedBody: null, headPivot: null, ready: false,
     updateAnimation(phase, moving) {
       if (!model.ready) return;
-      const stride = moving ? 0.34 : 0.035;
-      for (let i = 0; i < rig.legs.length; i++) {
-        const pair = (i === 0 || i === 3) ? 0 : Math.PI;
-        rig.legs[i].rotation.x = Math.sin(phase + pair) * stride;
-      }
-      rig.head.rotation.x = Math.sin(phase * (moving ? 1.7 : 0.65)) * (moving ? 0.10 : 0.035);
-      rig.head.rotation.y = Math.sin(phase * 0.55) * 0.045;
+      // Subtle whole-model motion only; do not deform or multiply the legs.
+      visual.position.y = groundOffset + (moving
+        ? Math.abs(Math.sin(phase * 2.4)) * 0.018
+        : Math.sin(phase * 0.9) * 0.008);
     }
   };
-  let rig = null;
+  let groundOffset = 0;
   model.readyPromise = loadSheepSource().then(source => {
     if (!root.parent) return model;
-    rig = rigSheepMesh(source);
-    visual.position.y = rig.groundOffset + 0.025;
-    visual.add(rig.skinned);
-    model.headPivot = rig.head;
+    source.updateWorldMatrix(true, false);
+    const geometry = source.geometry.clone();
+    geometry.applyMatrix4(source.matrixWorld);
+    geometry.computeBoundingBox();
+    groundOffset = -geometry.boundingBox.min.y + 0.025;
+    const sheepMesh = new THREE.Mesh(geometry, source.material);
+    sheepMesh.name = 'SheepOriginalFourLegMesh';
+    sheepMesh.castShadow = true;
+    sheepMesh.receiveShadow = true;
+    visual.add(sheepMesh);
+    visual.position.y = groundOffset;
     model.ready = true;
     return model;
   }).catch(error => {
