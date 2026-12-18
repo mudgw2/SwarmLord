@@ -69,9 +69,26 @@ function drawObjectToCanvas(canvas, object) {
   previewScene.remove(clone);
 }
 
-// Render the dedicated preview rig itself instead of cloning an already-cloned
-// skinned rig. This avoids duplicate/stale bone bindings and preserves its pose.
-function drawAvatarToCanvas(canvas, avatarRoot) {
+// Capture framing from the unequipped base rig once. Equipment can change the
+// rig's bounding box, but must never change the avatar's screen position/scale.
+function createAvatarPreviewFrame(avatarRoot) {
+  avatarRoot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(avatarRoot);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const heightWorld = Math.max(size.y, 0.1);
+  const fov = 30;
+  const distance = (heightWorld * 0.5) / Math.tan(THREE.MathUtils.degToRad(fov * 0.5)) * 1.22;
+  return {
+    center: center.toArray(),
+    heightWorld,
+    distance,
+  };
+}
+
+// Render the dedicated preview rig using immutable framing captured before
+// gear is attached. Only the clothing changes; the avatar/camera never shifts.
+function drawAvatarToCanvas(canvas, avatarRoot, frame) {
   ensurePreviewRenderer();
   const width = Number(canvas.width) || 220;
   const height = Number(canvas.height) || 300;
@@ -84,25 +101,19 @@ function drawAvatarToCanvas(canvas, avatarRoot) {
 
   while (previewScene.children.length > 2) previewScene.remove(previewScene.children[2]);
   avatarRoot.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(avatarRoot);
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const heightWorld = Math.max(size.y, 0.1);
-  const distance = (heightWorld * 0.5) / Math.tan(THREE.MathUtils.degToRad(previewCamera.fov * 0.5)) * 1.22;
+  const center = new THREE.Vector3(...(frame?.center || [0, 0, 0]));
+  const heightWorld = frame?.heightWorld || 1;
+  const distance = frame?.distance || 3;
   previewCamera.position.set(center.x + heightWorld * 0.12, center.y + heightWorld * 0.08, center.z + distance);
   previewCamera.lookAt(center.x, center.y, center.z);
   previewScene.add(avatarRoot);
   previewRenderer.render(previewScene, previewCamera);
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // The WebGL renderer has a transparent background. drawImage() blends
-    // transparent pixels with the previous 2D canvas contents unless cleared,
-    // leaving trails/duplicate silhouettes after each preview refresh.
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(previewRenderer.domElement, 0, 0, width, height);
   }
   previewScene.remove(avatarRoot);
-  // Restore the item-thumbnail camera defaults.
   previewCamera.fov = 34;
   previewCamera.position.set(2.4, 1.8, 3.2);
   previewCamera.lookAt(0, 0, 0);
@@ -366,6 +377,7 @@ export function initInventoryGearUI({
   const tooltipEl = root.querySelector('[data-role="tooltip"]');
   const avatarPreviewEl = root.querySelector('[data-role="avatar-preview"]');
   let avatarPreviewInstance = null;
+  let avatarPreviewFrame = null;
   let avatarPreviewGearSignature = null;
   let avatarPreviewDrawnSignature = null;
   let avatarPreviewRefreshPromise = null;
@@ -403,6 +415,8 @@ export function initInventoryGearUI({
               tintHex: charCfg.coat_hex || null,
               idleClip: 'Idle_Subtle',
             });
+            // Freeze camera framing before any equipment meshes are attached.
+            avatarPreviewFrame = createAvatarPreviewFrame(avatarPreviewInstance.root);
           }
 
           // If another inventory action arrived while the avatar was loading,
@@ -439,7 +453,7 @@ export function initInventoryGearUI({
           // equipment/appearance signature change invalidates this render.
           if (signature !== avatarPreviewDrawnSignature) {
             avatarPreviewInstance.root.updateMatrixWorld(true);
-            drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root);
+            drawAvatarToCanvas(avatarPreviewEl, avatarPreviewInstance.root, avatarPreviewFrame);
             avatarPreviewDrawnSignature = signature;
           }
           avatarPreviewEl.classList.remove('preview-unavailable');
