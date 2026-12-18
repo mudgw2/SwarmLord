@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-glb-1';
+import { createProceduralGearFallback } from './gearBuilder.js?v=cloth-hood-glb-2';
 import { attachWeaponAtGrip } from './weaponGrip.js';
 
 const gltfCache = new Map();
@@ -194,7 +194,7 @@ function resolveGearSpec(slot, itemId, charCfg) {
   // both the live avatar and the equipment preview.
   const isClothHood = slot === 'head' &&
     (lowerId === 'hood_cloth' || objectModelKey === 'hood_cloth');
-  const glbUrl = isClothHood ? './model_samples/hood.glb' : configuredGlbUrl;
+  const glbUrl = isClothHood ? '../model_samples/hood.glb' : configuredGlbUrl;
 
   const normalizedCustom =
     typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
