@@ -52,6 +52,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'slot' => (string)($_POST['slot'] ?? 'weapon'),
                 'model_key' => (string)($_POST['model_key'] ?? ''),
                 'glb_url' => trim((string)($_POST['glb_url'] ?? '')),
+                'cloth' => [
+                    'enabled' => isset($_POST['cloth_enabled']),
+                    'mode' => (string)($_POST['cloth_mode'] ?? 'none'),
+                    'preset' => (string)($_POST['cloth_preset'] ?? 'hood'),
+                    'stiffness' => (float)($_POST['cloth_stiffness'] ?? 0.72),
+                    'damping' => (float)($_POST['cloth_damping'] ?? 0.035),
+                    'gravity' => (float)($_POST['cloth_gravity'] ?? 1.0),
+                    'movement_response' => (float)($_POST['cloth_movement_response'] ?? 1.0),
+                    'pin_ratio' => (float)($_POST['cloth_pin_ratio'] ?? 0.72),
+                ],
                 'coat_hex' => (string)($_POST['coat_hex'] ?? '#3b5978'),
                 'accent_hex' => (string)($_POST['accent_hex'] ?? '#38bdf8'),
                 'stats' => [
@@ -131,6 +141,7 @@ $formItem = $editItem ?? [
     'slot' => 'weapon',
     'model_key' => 'staff_wood',
     'glb_url' => '',
+    'cloth' => ['enabled' => false, 'mode' => 'none', 'preset' => 'hood', 'stiffness' => 0.72, 'damping' => 0.035, 'gravity' => 1.0, 'movement_response' => 1.0, 'pin_ratio' => 0.72],
     'coat_hex' => '#3b5978',
     'accent_hex' => '#38bdf8',
     'stats' => [
@@ -264,6 +275,38 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
             <input type="text" class="form-control form-control-sm" id="obj_glb_url" name="glb_url"
               value="<?= htmlspecialchars((string)($formItem['glb_url'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
               placeholder="assets/models/example.glb">
+          </div>
+
+          <div class="card bg-black bg-opacity-25 border-secondary mb-3">
+            <div class="card-header py-2 small fw-semibold">Cloth Behaviour</div>
+            <div class="card-body py-2">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="cloth_enabled" name="cloth_enabled" <?= !empty($formItem['cloth']['enabled']) ? 'checked' : '' ?>>
+                <label class="form-check-label small" for="cloth_enabled">Enable cloth simulation / motion</label>
+              </div>
+              <div class="row g-2">
+                <div class="col-6"><label class="form-label small" for="cloth_mode">Simulation</label>
+                  <select class="form-select form-select-sm" id="cloth_mode" name="cloth_mode">
+                    <?php foreach (['none'=>'None','secondary'=>'Secondary motion','physics'=>'Vertex cloth physics'] as $v=>$label): ?>
+                      <option value="<?= $v ?>" <?= (($formItem['cloth']['mode'] ?? 'none') === $v) ? 'selected' : '' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-6"><label class="form-label small" for="cloth_preset">Garment preset</label>
+                  <select class="form-select form-select-sm" id="cloth_preset" name="cloth_preset">
+                    <?php foreach (['hood'=>'Hood / cowl','cape'=>'Cape','robe'=>'Robe','tunic'=>'Tunic','custom'=>'Custom mesh'] as $v=>$label): ?>
+                      <option value="<?= $v ?>" <?= (($formItem['cloth']['preset'] ?? 'hood') === $v) ? 'selected' : '' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <?php foreach (['stiffness'=>'Stiffness','damping'=>'Damping','gravity'=>'Gravity','movement_response'=>'Movement response','pin_ratio'=>'Pinned vertex ratio'] as $field=>$label): ?>
+                  <div class="col-6"><label class="form-label small" for="cloth_<?= $field ?>"><?= $label ?></label>
+                    <input class="form-control form-control-sm" type="number" step="0.01" id="cloth_<?= $field ?>" name="cloth_<?= $field ?>" value="<?= htmlspecialchars((string)($formItem['cloth'][$field] ?? ['stiffness'=>0.72,'damping'=>0.035,'gravity'=>1.0,'movement_response'=>1.0,'pin_ratio'=>0.72][$field]), ENT_QUOTES, 'UTF-8') ?>">
+                  </div>
+                <?php endforeach; ?>
+              </div>
+              <div class="small text-secondary mt-2">Physics mode needs a reasonably subdivided mesh. Pin ratio controls how much of the upper garment stays attached.</div>
+            </div>
           </div>
 
           <div class="row g-2 mb-3">
@@ -448,8 +491,8 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
 
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
-            const isClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
-            const effectiveGlbPath = isClothHood ? '../model_samples/hood.glb' : glbPath;
+            // Always preview the exact GLB URL saved on this object definition.
+            const effectiveGlbPath = glbPath;
             if (effectiveGlbPath) {
               try {
                 // Admin pages live one directory above /public, so convert the

@@ -112,6 +112,16 @@ function disposeProceduralNode(node) {
   materials.forEach((material) => material.dispose());
 }
 
+function disposeClothSimulation(node) {
+  for (const simulation of node?.userData?.vertexClothSimulations || []) {
+    simulation.geometry?.dispose?.();
+  }
+  if (node?.userData) {
+    delete node.userData.vertexClothSimulations;
+    delete node.userData.clothSimulationState;
+  }
+}
+
 export function clearPreviousGear(avatarInst) {
   if (!avatarInst?.root) return;
   if (avatarInst._gearAttachToken) avatarInst._gearAttachToken.cancelled = true;
@@ -127,6 +137,7 @@ export function clearPreviousGear(avatarInst) {
   }
   for (const obj of removed) {
     if (obj.parent) obj.parent.remove(obj);
+    disposeClothSimulation(obj);
     if (obj.userData?.swarmlordProcedural) disposeProceduralNode(obj);
   }
 }
@@ -209,6 +220,7 @@ function resolveGearSpec(slot, itemId, charCfg) {
           ...(Array.isArray(objRecord.grip_rotation) ? { gripRotation: objRecord.grip_rotation } : {}),
           ...(Array.isArray(objRecord.hand_offset) ? { handOffset: objRecord.hand_offset } : {}),
           ...(Array.isArray(objRecord.hand_rotation) ? { handRotation: objRecord.hand_rotation } : {}),
+          ...(objRecord.cloth && typeof objRecord.cloth === 'object' ? { cloth: objRecord.cloth } : {}),
         }
       : {};
 
@@ -277,6 +289,10 @@ async function buildGlbGearNode(spec, { castShadow = true, receiveShadow = false
   pivot.scale.setScalar(finalScale);
   // Retain the catalog scale as a multiplier after automatic avatar fitting.
   pivot.userData.gearScaleMultiplier = Number(spec.scale) || 1;
+  if (spec.cloth && typeof spec.cloth === 'object') {
+    pivot.userData.clothConfig = { ...spec.cloth };
+    initializeVertexCloth(pivot, spec.cloth);
+  }
 
   pivot.traverse((child) => {
     if (child.isMesh) {
@@ -512,6 +528,107 @@ function applyWearableClearance(node, slot) {
   );
 }
 
+function initializeVertexCloth(node, config) {
+  if (!config?.enabled || config.mode !== 'physics') return;
+  const settings = {
+    stiffness: THREE.MathUtils.clamp(Number(config.stiffness ?? 0.72), 0.05, 1),
+    damping: THREE.MathUtils.clamp(Number(config.damping ?? 0.035), 0, 0.25),
+    gravity: THREE.MathUtils.clamp(Number(config.gravity ?? 1), 0, 3),
+    movementResponse: THREE.MathUtils.clamp(Number(config.movement_response ?? 1), 0, 3),
+    pinRatio: THREE.MathUtils.clamp(Number(config.pin_ratio ?? 0.72), 0.35, 0.98),
+  };
+  const simulations = [];
+  node.traverse((mesh) => {
+    if (!mesh.isMesh || !mesh.geometry?.attributes?.position || mesh.isSkinnedMesh) return;
+    const sourceGeometry = mesh.geometry;
+    const sourcePosition = sourceGeometry.getAttribute('position');
+    const count = sourcePosition.count;
+    if (count < 24 || count > 4500) return;
+    const geometry = sourceGeometry.clone();
+    mesh.geometry = geometry;
+    const position = geometry.getAttribute('position');
+    const original = new Float32Array(position.array);
+    const previous = new Float32Array(position.array);
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < count; i++) { const y = original[i * 3 + 1]; minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    const pinY = minY + (maxY - minY) * settings.pinRatio;
+    const pinned = new Uint8Array(count);
+    for (let i = 0; i < count; i++) if (original[i * 3 + 1] >= pinY) pinned[i] = 1;
+    if (pinned.reduce((a, b) => a + b, 0) < 3) {
+      const sorted = Array.from({ length: count }, (_, i) => i).sort((a, b) => original[b * 3 + 1] - original[a * 3 + 1]);
+      for (let i = 0; i < Math.min(6, count); i++) pinned[sorted[i]] = 1;
+    }
+    const index = geometry.index?.array;
+    const edgeSet = new Set();
+    const edges = [];
+    if (index) {
+      for (let i = 0; i + 2 < index.length; i += 3) {
+        const tri = [index[i], index[i + 1], index[i + 2]];
+        for (const [a, b] of [[tri[0],tri[1]],[tri[1],tri[2]],[tri[2],tri[0]]]) {
+          const lo = Math.min(a,b), hi = Math.max(a,b), key = lo * count + hi;
+          if (!edgeSet.has(key)) { edgeSet.add(key); edges.push(lo, hi); }
+        }
+      }
+    } else {
+      for (let i = 0; i + 2 < count; i += 3) {
+        edges.push(i, i+1, i+1, i+2, i+2, i);
+      }
+    }
+    if (!edges.length) return;
+    simulations.push({ geometry, position, original, previous, pinned, edges: new Uint32Array(edges), count, settings });
+  });
+  if (simulations.length) {
+    node.userData.vertexClothSimulations = simulations;
+    node.userData.clothSimulationState = { time: 0 };
+    console.info('[avatarGear] Vertex cloth physics initialized:', { meshes: simulations.length, preset: config.preset || 'custom' });
+  } else {
+    console.warn('[avatarGear] Cloth physics enabled, but no suitable static subdivided mesh was found.');
+  }
+}
+
+function stepVertexCloth(node, dt, timeSec, movementSpeed) {
+  const simulations = node?.userData?.vertexClothSimulations;
+  if (!simulations?.length || dt <= 0) return;
+  const step = Math.min(dt, 1 / 30);
+  for (const sim of simulations) {
+    const { position, original, previous, pinned, edges, count, settings } = sim;
+    const arr = position.array;
+    const drag = 1 - settings.damping;
+    const wind = Math.min(1, Math.max(0, movementSpeed / 7)) * settings.movementResponse;
+    for (let i = 0; i < count; i++) {
+      const o = i * 3;
+      if (pinned[i]) {
+        arr[o] = original[o]; arr[o + 1] = original[o + 1]; arr[o + 2] = original[o + 2];
+        previous[o] = arr[o]; previous[o + 1] = arr[o + 1]; previous[o + 2] = arr[o + 2];
+        continue;
+      }
+      const vx = (arr[o] - previous[o]) * drag;
+      const vy = (arr[o + 1] - previous[o + 1]) * drag;
+      const vz = (arr[o + 2] - previous[o + 2]) * drag;
+      previous[o] = arr[o]; previous[o + 1] = arr[o + 1]; previous[o + 2] = arr[o + 2];
+      arr[o] += vx + Math.sin(timeSec * 2.1 + i * 0.17) * 0.0008 * wind;
+      arr[o + 1] += vy - 9.81 * settings.gravity * step * step;
+      arr[o + 2] += vz + Math.sin(timeSec * 1.7 + i * 0.11) * 0.0012 * wind;
+    }
+    const iterations = 3;
+    for (let pass = 0; pass < iterations; pass++) {
+      for (let e = 0; e < edges.length; e += 2) {
+        const a = edges[e], b = edges[e + 1], ao = a * 3, bo = b * 3;
+        const dx = arr[bo] - arr[ao], dy = arr[bo + 1] - arr[ao + 1], dz = arr[bo + 2] - arr[ao + 2];
+        const length = Math.hypot(dx, dy, dz) || 1e-6;
+        const restDx = original[bo] - original[ao], restDy = original[bo + 1] - original[ao + 1], restDz = original[bo + 2] - original[ao + 2];
+        const rest = Math.hypot(restDx, restDy, restDz) || length;
+        const correction = ((length - rest) / length) * (1 - settings.stiffness) * 0.5;
+        if (!pinned[a]) { arr[ao] += dx * correction; arr[ao + 1] += dy * correction; arr[ao + 2] += dz * correction; }
+        if (!pinned[b]) { arr[bo] -= dx * correction; arr[bo + 1] -= dy * correction; arr[bo + 2] -= dz * correction; }
+      }
+    }
+    position.needsUpdate = true;
+    sim.geometry.computeVertexNormals();
+    sim.geometry.computeBoundingSphere();
+  }
+}
+
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
   if (!startBone || !endBone) return null;
   startBone.updateWorldMatrix(true, false);
@@ -614,12 +731,18 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
  * Cheap secondary motion for procedural cloth only. It animates two small
  * transform nodes rather than touching vertices or running a physics solver.
  */
-export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpeed = 0) {
+export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpeed = 0, deltaTime = 1 / 60) {
   const avatarRoot = avatarInst?.root;
   if (!avatarRoot) return;
   const speed = THREE.MathUtils.clamp(Number(movementSpeed) / 7, 0, 1);
   const sway = 0.012 + speed * 0.045;
   avatarRoot.traverse((obj) => {
+    if (obj.userData?.vertexClothSimulations) stepVertexCloth(obj, deltaTime, timeSec, movementSpeed);
+    if (obj.userData?.clothConfig?.enabled && obj.userData.clothConfig.mode === 'secondary') {
+      const response = THREE.MathUtils.clamp(Number(obj.userData.clothConfig.movement_response ?? 1), 0, 3);
+      obj.rotation.x = Math.sin(timeSec * 2.6) * (0.008 + speed * 0.025) * response;
+      obj.rotation.z = Math.sin(timeSec * 1.9 + 0.6) * sway * response;
+    }
     if (obj.name === 'swarmlord_cloth_hood_drape') {
       obj.rotation.x = Math.sin(timeSec * 3.1) * (0.012 + speed * 0.028);
       obj.rotation.z = Math.sin(timeSec * 2.2 + 0.7) * sway;
