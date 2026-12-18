@@ -109,7 +109,14 @@ export async function createAvatarInstance(options = {}) {
 
   if (typeof window !== 'undefined') {
     window.SWARMLORD_ANIMATION_CATALOG = animationNames.slice();
+    window.SWARMLORD_COMBAT_ANIMATIONS = rig.animations
+      .filter((clip) => attackPattern.test(clip.name) && !locomotionPattern.test(clip.name))
+      .map((clip) => ({ name: clip.name, duration: Number(clip.duration.toFixed(3)) }));
   }
+  console.info('[SwarmCombat] Humanoid animation scan:', {
+    total: animationNames.length,
+    attackCandidates: typeof window !== 'undefined' ? window.SWARMLORD_COMBAT_ANIMATIONS : [],
+  });
 
   const impulseVel = { pitch: 0, roll: 0, armL: 0, armR: 0 };
   const impulsePos = { pitch: 0, roll: 0, armL: 0, armR: 0 };
