@@ -170,10 +170,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   const center = new THREE.Vector3(0, ground(0, 0), 0);
 
   function addPath(points, width = 1.05) {
-    // The deformation modifier and visible ribbon must follow the exact same
-    // polyline. Catmull-Rom smoothing used to bow the rendered path away from
-    // its ground modifier, while a fixed segment count bridged steep changes
-    // with long floating triangles.
+    // The deformation modifier and visible ribbon follow the same authored
+    // polyline. Curved interpolation previously bowed the render mesh away
+    // from its ground modifier and fixed tessellation bridged steep slopes.
     if (!Array.isArray(points) || points.length < 2) return;
     terrain.addNaturalExclusion?.({ type: 'path', points, width: width + 3.0 });
     conform({ type: 'path', points, width, feather: 1.15, id: `village-path-${Math.round(points[0][0] * 10)}-${Math.round(points[0][1] * 10)}-${Math.round(points[points.length - 1][0] * 10)}` });
@@ -181,8 +180,49 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const positions = [];
     const indices = [];
     const maxSegmentLength = 0.35;
+    const halfWidth = width * 0.5;
     const surfaceOffset = 0.02;
     let vertexRow = 0;
+
+    // Shared miter offsets make adjacent segments meet cleanly at corners
+    // without narrowing the path or leaving triangular holes at bends.
+    const waypointSide = (index) => {
+      const current = points[index];
+      const previous = index > 0 ? points[index - 1] : null;
+      const next = index < points.length - 1 ? points[index + 1] : null;
+      let nx = 0, nz = 0;
+      if (previous) {
+        const dx = current[0] - previous[0], dz = current[1] - previous[1];
+        const length = Math.hypot(dx, dz) || 1;
+        nx += dz / length;
+        nz += -dx / length;
+      }
+      if (next) {
+        const dx = next[0] - current[0], dz = next[1] - current[1];
+        const length = Math.hypot(dx, dz) || 1;
+        nx += dz / length;
+        nz += -dx / length;
+      }
+      const magnitude = Math.hypot(nx, nz);
+      if (magnitude < 0.001) {
+        const dx = next ? next[0] - current[0] : current[0] - previous[0];
+        const dz = next ? next[1] - current[1] : current[1] - previous[1];
+        const length = Math.hypot(dx, dz) || 1;
+        return [dz / length * halfWidth, -dx / length * halfWidth];
+      }
+      nx /= magnitude;
+      nz /= magnitude;
+      const reference = next || previous;
+      const dx = next ? reference[0] - current[0] : current[0] - reference[0];
+      const dz = next ? reference[1] - current[1] : current[1] - reference[1];
+      const length = Math.hypot(dx, dz) || 1;
+      const referenceNX = dz / length;
+      const referenceNZ = -dx / length;
+      const denominator = Math.max(0.4, Math.abs(nx * referenceNX + nz * referenceNZ));
+      const miterLength = Math.min(halfWidth * 2.25, halfWidth / denominator);
+      return [nx * miterLength, nz * miterLength];
+    };
+
     for (let segment = 0; segment < points.length - 1; segment++) {
       const [ax, az] = points[segment];
       const [bx, bz] = points[segment + 1];
@@ -190,17 +230,17 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const length = Math.hypot(dx, dz);
       if (length < 0.001) continue;
       const steps = Math.max(1, Math.ceil(length / maxSegmentLength));
-      // A fixed perpendicular for this authored segment keeps the ribbon
-      // width stable and prevents curve tangents from swinging off steep
-      // terrain or cutting across the doorway approach.
-      const sideX = (dz / length) * (width * 0.5);
-      const sideZ = (-dx / length) * (width * 0.5);
+      const segmentSide = [dz / length * halfWidth, -dx / length * halfWidth];
+      const startSide = waypointSide(segment);
+      const endSide = waypointSide(segment + 1);
+
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
         const centerX = ax + dx * t;
         const centerZ = az + dz * t;
-        const leftX = centerX + sideX, leftZ = centerZ + sideZ;
-        const rightX = centerX - sideX, rightZ = centerZ - sideZ;
+        const side = step === 0 ? startSide : step === steps ? endSide : segmentSide;
+        const leftX = centerX + side[0], leftZ = centerZ + side[1];
+        const rightX = centerX - side[0], rightZ = centerZ - side[1];
         positions.push(leftX, terrain.getGroundHeight(leftX, leftZ) + surfaceOffset, leftZ);
         positions.push(rightX, terrain.getGroundHeight(rightX, rightZ) + surfaceOffset, rightZ);
         if (step < steps) {
@@ -209,11 +249,10 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           vertexRow++;
         }
       }
-      // Each polyline segment owns its rows. The next segment starts with a
-      // fresh row at the shared waypoint, avoiding accidental index bridges
-      // across corners.
-      vertexRow += 1;
+      // The next segment begins with its own copy of the shared waypoint row.
+      vertexRow++;
     }
+
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
@@ -224,7 +263,6 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     mesh.material.side = THREE.DoubleSide;
     root.add(mesh);
   }
-
   const stairCollisionZones = [];
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
