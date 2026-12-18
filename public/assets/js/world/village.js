@@ -201,6 +201,97 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         beam * radius * 0.48, height * 0.48, -radius * 0.12);
       rafter.rotation.z = beam * 0.13;
     }
+
+    // Fine construction details turn the placeholder props into recognizable
+    // furniture. Keep these pieces parented to the interior so the whole room
+    // remains aligned with the doorway and terrain-following floor.
+    const iron = new THREE.MeshStandardMaterial({ color: 0x34322e, metalness: 0.55, roughness: 0.72 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0x927342, metalness: 0.58, roughness: 0.58 });
+    const blanket = new THREE.MeshStandardMaterial({ color: isHall ? 0x687b72 : 0x7d5140, roughness: 1 });
+    const grain = new THREE.MeshStandardMaterial({ color: 0x806044, roughness: 1 });
+    const pottery = new THREE.MeshStandardMaterial({ color: 0x9a6748, roughness: 0.9, flatShading: true });
+    const detailBox = (name, size, px, py, pz, material = timber, rotation = null) => {
+      const mesh = insideBox(name, new THREE.BoxGeometry(...size), material, px, py, pz);
+      if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+      return mesh;
+    };
+    const detailCylinder = (name, radiusTop, radiusBottom, h, px, py, pz, material, segments = 8) =>
+      insideBox(name, new THREE.CylinderGeometry(radiusTop, radiusBottom, h, segments), material, px, py, pz);
+
+    // Bed: raised corner posts, side rails, folded blanket and stitched edging.
+    const bedX = -radius * 0.34, bedZ = -radius * 0.34;
+    for (const sx of [-0.55, 0.55]) for (const sz of [-0.78, 0.78]) {
+      detailBox('bed-corner-post', [0.1, 0.48, 0.1], bedX + sx, 0.28, bedZ + sz);
+      detailBox('bed-post-cap', [0.16, 0.08, 0.16], bedX + sx, 0.55, bedZ + sz, pale);
+    }
+    for (const sx of [-0.58, 0.58]) detailBox('bed-side-rail', [0.09, 0.16, 1.52], bedX + sx, 0.22, bedZ, grain);
+    detailBox('bed-foot-rail', [1.12, 0.16, 0.09], bedX, 0.22, bedZ + 0.78, grain);
+    detailBox('bed-folded-blanket', [1.08, 0.075, 0.78], bedX, 0.455, bedZ + 0.25, blanket);
+    for (let stitch = -2; stitch <= 2; stitch++) {
+      detailBox('bed-blanket-stitch', [0.018, 0.012, 0.66], bedX + stitch * 0.2, 0.499, bedZ + 0.25, pale);
+    }
+
+    // Table: individual plank seams, apron rails, pegged joints and a small
+    // handmade bowl with a visible rim.
+    const tableX = radius * 0.34, tableZ = -radius * 0.12;
+    for (let plank = -1; plank <= 1; plank++) {
+      detailBox('table-top-plank-seam', [1.19, 0.012, 0.012], tableX, 0.892, tableZ + plank * 0.22, grain);
+    }
+    for (const side of [-1, 1]) {
+      detailBox('table-apron-rail', [0.1, 0.18, 0.68], tableX + side * 0.52, 0.67, tableZ, grain);
+      detailBox('table-end-apron', [0.98, 0.18, 0.1], tableX, 0.67, tableZ + side * 0.32, grain);
+    }
+    detailCylinder('table-bowl', 0.2, 0.14, 0.13, tableX - 0.28, 0.96, tableZ, pottery, 9);
+    insideBox('table-bowl-rim', new THREE.TorusGeometry(0.17, 0.025, 6, 12), pottery,
+      tableX - 0.28, 1.03, tableZ).rotation.x = Math.PI / 2;
+
+    // Stool gains four proper legs and a lower stretcher rather than floating
+    // on two supports.
+    const stoolX = radius * 0.28, stoolZ = radius * 0.52;
+    for (const sx of [-0.17, 0.17]) for (const sz of [-0.17, 0.17]) {
+      detailBox('stool-leg', [0.085, 0.43, 0.085], stoolX + sx, 0.22, stoolZ + sz, grain);
+    }
+    detailBox('stool-crossbar', [0.38, 0.07, 0.07], stoolX, 0.16, stoolZ, grain);
+
+    // Chest: reinforced corners, dark iron straps, hinge plates and a front
+    // latch make the lid and opening edge easy to read.
+    const chestX = -radius * 0.55, chestZ = radius * 0.18;
+    for (const sx of [-0.4, 0.4]) {
+      detailBox('chest-front-iron-strap', [0.07, 0.55, 0.025], chestX + sx, 0.36, chestZ + 0.315, iron);
+      detailBox('chest-lid-iron-strap', [0.07, 0.025, 0.62], chestX + sx, 0.765, chestZ, iron);
+      detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ - 0.25, grain);
+      detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ + 0.25, grain);
+    }
+    detailBox('chest-lock-plate', [0.18, 0.2, 0.035], chestX, 0.43, chestZ + 0.34, iron);
+    detailBox('chest-lock-pin', [0.07, 0.08, 0.055], chestX, 0.42, chestZ + 0.37, brass);
+    for (const sx of [-0.28, 0.28]) {
+      detailBox('chest-hinge', [0.18, 0.06, 0.035], chestX + sx, 0.76, chestZ - 0.31, iron);
+    }
+
+    // Shelf brackets, pottery necks and handles.
+    for (const sx of [-0.42, 0.42]) {
+      detailBox('shelf-bracket', [0.08, 0.34, 0.08], radius * 0.25 + sx, 1.55, -radius * 0.72, grain);
+      detailBox('shelf-bracket-diagonal', [0.07, 0.28, 0.07], radius * 0.25 + sx * 0.78, 1.59, -radius * 0.66, grain, [0, 0, -0.7]);
+    }
+    for (let i = 0; i < 3; i++) {
+      const px = radius * 0.02 + i * 0.32, pz = -radius * 0.72;
+      detailCylinder('pottery-neck', 0.09, 0.12, 0.12, px, 2.02, pz, pottery, 9);
+      insideBox('pottery-rim', new THREE.TorusGeometry(0.095, 0.018, 5, 10), pottery,
+        px, 2.085, pz).rotation.x = Math.PI / 2;
+      insideBox('pottery-handle', new THREE.TorusGeometry(0.075, 0.018, 5, 10), pottery,
+        px + 0.12, 1.94, pz).rotation.y = Math.PI / 2;
+    }
+
+    // Hearth: individually modelled fire stones, crossed logs and ash bed.
+    for (let stoneIndex = 0; stoneIndex < 10; stoneIndex++) {
+      const a = (stoneIndex / 10) * Math.PI * 2;
+      const rock = insideBox('hearth-individual-stone',
+        new THREE.DodecahedronGeometry(0.18, 0), darkStone,
+        Math.cos(a) * 0.52, 0.2, -radius * 0.72 + Math.sin(a) * 0.52);
+      rock.scale.set(1.25, 0.72, 0.9);
+    }
+    detailBox('hearth-firewood', [0.62, 0.09, 0.1], -0.04, 0.29, -radius * 0.72, grain, [0, 0.18, 0]);
+    detailBox('hearth-firewood', [0.62, 0.09, 0.1], 0.04, 0.3, -radius * 0.72, grain, [0, -0.18, 0]);
     return {
       x, z, radius, doorAngle, doorMesh: door, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
