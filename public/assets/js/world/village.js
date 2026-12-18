@@ -84,29 +84,46 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     });
     const flatGroundY = terrain.getGroundHeight(x, z);
     const y = flatGroundY + 0.035;
-    const interiorFloorY = flatGroundY + 0.055;
+    const interiorFloorY = flatGroundY + 0.06;
 
-    // The streamed terrain uses relatively coarse chunk triangles. Add a
-    // dense, sampled ground cap over each construction pad so the surface
-    // actually meets the circular wall and doorway instead of leaving
-    // interpolation gaps between distant terrain vertices.
-    const capRadius = padRadius + 2.4;
-    const capSegments = 72;
-    const capGeometry = new THREE.PlaneGeometry(capRadius * 2, capRadius * 2, capSegments, capSegments);
-    capGeometry.rotateX(-Math.PI / 2);
-    const capPositions = capGeometry.attributes.position;
-    for (let i = 0; i < capPositions.count; i++) {
-      const worldX = x + capPositions.getX(i);
-      const worldZ = z + capPositions.getZ(i);
-      capPositions.setY(i, terrain.getGroundHeight(worldX, worldZ) + 0.012 - flatGroundY);
+    // Only build a terrain transition OUTSIDE the structure. The previous
+    // square ground cap crossed the doorway and covered the room with a second
+    // terrain surface, causing visible seams and the impression of ground
+    // growing through the interior. The building pad itself is handled by the
+    // terrain deformation system; this annulus simply resolves coarse chunk
+    // interpolation around the exterior foundation.
+    const transitionInner = radius * 1.035;
+    const transitionOuter = padRadius + 2.4;
+    const radialSegments = 12;
+    const angularSegments = 96;
+    const transitionPositions = [];
+    const transitionIndices = [];
+    for (let ring = 0; ring <= radialSegments; ring++) {
+      const t = ring / radialSegments;
+      const r = transitionInner + (transitionOuter - transitionInner) * t;
+      for (let segment = 0; segment <= angularSegments; segment++) {
+        const angle = (segment / angularSegments) * Math.PI * 2;
+        const worldX = x + Math.cos(angle) * r;
+        const worldZ = z + Math.sin(angle) * r;
+        transitionPositions.push(worldX, terrain.getGroundHeight(worldX, worldZ) + 0.018, worldZ);
+      }
     }
-    capGeometry.computeVertexNormals();
-    const groundCap = new THREE.Mesh(capGeometry, materials.grass);
-    groundCap.name = isHall ? 'town-hall-dense-ground-transition' : 'hut-dense-ground-transition';
-    groundCap.position.set(x, flatGroundY, z);
-    groundCap.receiveShadow = true;
-    groundCap.material.side = THREE.DoubleSide;
-    root.add(groundCap);
+    for (let ring = 0; ring < radialSegments; ring++) {
+      for (let segment = 0; segment < angularSegments; segment++) {
+        const a = ring * (angularSegments + 1) + segment;
+        const b = a + angularSegments + 1;
+        transitionIndices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const transitionGeometry = new THREE.BufferGeometry();
+    transitionGeometry.setAttribute('position', new THREE.Float32BufferAttribute(transitionPositions, 3));
+    transitionGeometry.setIndex(transitionIndices);
+    transitionGeometry.computeVertexNormals();
+    const groundTransition = new THREE.Mesh(transitionGeometry, materials.grass);
+    groundTransition.name = isHall ? 'town-hall-exterior-ground-transition' : 'hut-exterior-ground-transition';
+    groundTransition.receiveShadow = true;
+    groundTransition.material.side = THREE.DoubleSide;
+    root.add(groundTransition);
 
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
@@ -115,8 +132,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
     const wallStart = doorAngle + doorwayHalfAngle;
     const wallLength = Math.PI * 2 - doorwayHalfAngle * 2;
-    const wallShell = addMesh(new THREE.CylinderGeometry(radius, radius * 1.04, height, 40, 1, true, wallStart, wallLength),
-      wallMat, x, y + height / 2, z);
+    // Keep the wall plumb: tapering the bottom outward created visibly
+    // leaning walls and made the foundation contact inconsistent. Sink the
+    // lower edge slightly into the level pad so no daylight line remains.
+    const wallShell = addMesh(new THREE.CylinderGeometry(radius, radius, height + 0.12, 64, 1, true, wallStart, wallLength),
+      wallMat, x, flatGroundY + (height / 2) - 0.06, z);
     wallShell.material = wallMat.clone();
     wallShell.material.side = THREE.DoubleSide;
     const roofMat = (roofType === 'grass' ? materials.grass : materials.thatch).clone();
@@ -127,9 +147,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // One level foundation slab runs beneath the wall ring and slightly
     // beyond it. This overlaps the wall base so no daylight gap is visible.
     // Its centre is also the finished interior floor elevation.
-    const floorGeometry = new THREE.CircleGeometry(radius * 1.105, 64);
+    const floorGeometry = new THREE.CylinderGeometry(radius * 1.105, radius * 1.105, 0.12, 64);
     const floor = new THREE.Mesh(floorGeometry, materials.path);
-    floor.position.set(x, interiorFloorY, z);
+    floor.position.set(x, flatGroundY, z);
+    // The top of this solid foundation is the finished interior floor.
+    floor.position.y = interiorFloorY - 0.06;
     floor.name = isHall ? 'town-hall-level-foundation-floor' : 'hut-level-foundation-floor';
     floor.receiveShadow = true;
     floor.material.side = THREE.DoubleSide;
