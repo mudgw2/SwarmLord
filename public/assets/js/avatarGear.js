@@ -184,11 +184,17 @@ function resolveGearSpec(slot, itemId, charCfg) {
       ? customGlbMap[cleanId] || customGlbMap[lowerId] || customGlbMap[slot] || null
       : null;
 
-  const glbUrl =
+  const configuredGlbUrl =
     extractUrl(customEntry) ||
     extractUrl(catalogEntry) ||
     extractUrl(objRecord) ||
     null;
+  const objectModelKey = String(objRecord?.model_key || objRecord?.modelKey || '').toLowerCase();
+  // Cloth Hood is intentionally the shared reference-matched procedural model.
+  // Do not let a stale catalog GLB silently replace it on the live avatar.
+  const isReferenceClothHood = slot === 'head' &&
+    (lowerId === 'hood_cloth' || objectModelKey === 'hood_cloth');
+  const glbUrl = isReferenceClothHood ? null : configuredGlbUrl;
 
   const normalizedCustom =
     typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
