@@ -1001,6 +1001,13 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       }
       return { x, z, blocked: false };
     },
+    setDoorOpen(building, open) {
+      if (!building) return false;
+      building.doorOpen = Boolean(open);
+      // Swing around the fixed left-side hinge, clearing the actual doorway.
+      building.doorPivot.rotation.y = building.doorAngle + (building.doorOpen ? 1.2 : 0);
+      return true;
+    },
     interact(x, z) {
       let nearest = null, nearestDistance = 2.8;
       for (const building of buildings) {
@@ -1008,11 +1015,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         if (distance < nearestDistance) { nearest = building; nearestDistance = distance; }
       }
       if (!nearest) return false;
-      nearest.doorOpen = !nearest.doorOpen;
-      // Swing around the fixed left-side hinge, with the slab rotating away
-      // from the doorway rather than spinning around its center.
-      nearest.doorPivot.rotation.y = nearest.doorAngle + (nearest.doorOpen ? 1.2 : 0);
-      return true;
+      return this.setDoorOpen(nearest, !nearest.doorOpen);
     },
   };
 
@@ -1226,7 +1229,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const start = routine.home;
     const villager = { group: new THREE.Group(), avatar: null, x: start.doorX, z: start.doorZ,
       targetX: start.doorX, targetZ: start.doorZ, speed: 1.45 + rng() * 0.35, wait: rng() * 2,
-      routine, index, yaw: 0 };
+      routine, index, yaw: 0, sleepState: null, sleepClip: null };
     villager.group.position.set(villager.x, terrain.getGroundHeight(villager.x, villager.z), villager.z);
     root.add(villager.group);
     villager.combatant = createWorldCombatant(villager.group, { eyeHeight: 1.9, maxHp: 60, forward: 'z' });
@@ -1240,43 +1243,135 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         if (disposed) { avatar.dispose?.(); return; }
         villager.avatar = avatar;
         avatar.root.scale.setScalar(1.0);
+        villager.sleepClip = avatar.getAnimationNames?.().find(name => /sleep|lying|lie.?down|lay.?down|resting/i.test(name)) || null;
+        if (!villager.sleepClip) {
+          console.warn('[Village] No authored sleep animation found for villager; available clips:', avatar.getAnimationNames?.());
+        }
         villager.group.add(avatar.root);
       }).catch(error => console.warn('[Village] Villager avatar failed to load', error));
   });
 
   function chooseVillagerDestination(v, hour) {
     const routine = v.routine;
-    let anchor;
-    if (hour >= 6 && hour < 18) anchor = routine.day;
-    else if (hour >= 18 && hour < 21) anchor = routine.evening;
-    else anchor = routine.home;
+    const anchor = hour >= 6 && hour < 18 ? routine.day : routine.evening;
     const x = anchor.doorX ?? anchor.x;
     const z = anchor.doorZ ?? anchor.z;
-    return { x: x + (rng() - 0.5) * 3.2, z: z + (rng() - 0.5) * 3.2 };
+    return { x: x + (rng() - 0.5) * 2.0, z: z + (rng() - 0.5) * 2.0 };
+  }
+
+  function getBedWorldPosition(building) {
+    // Hut beds are authored in the same doorway-facing local frame as the
+    // interior furniture. Convert that exact bed center into world space.
+    const lx = -building.radius * 0.34;
+    const lz = -building.radius * 0.34;
+    const c = Math.cos(building.doorAngle), s = Math.sin(building.doorAngle);
+    return {
+      x: building.x + lx * c + lz * s,
+      z: building.z - lx * s + lz * c,
+    };
+  }
+
+  function moveVillager(v, targetX, targetZ, dt) {
+    const dx = targetX - v.x, dz = targetZ - v.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.025) return 0;
+    const step = Math.min(distance, v.speed * dt);
+    const nextX = v.x + dx / distance * step;
+    const nextZ = v.z + dz / distance * step;
+    const resolved = collision.resolvePosition(v.x, v.z, nextX, nextZ, 0.30);
+    let px = resolved.x, pz = resolved.z;
+    if (resolved.blocked) {
+      // Axis-separated sliding prevents a blocked diagonal from freezing an
+      // NPC against a curved wall or the corner of a nearby structure.
+      const slideX = collision.resolvePosition(v.x, v.z, nextX, v.z, 0.30);
+      const slideZ = collision.resolvePosition(v.x, v.z, v.x, nextZ, 0.30);
+      const mx = slideX && !slideX.blocked ? (slideX.x - v.x) ** 2 : 0;
+      const mz = slideZ && !slideZ.blocked ? (slideZ.z - v.z) ** 2 : 0;
+      if (mx >= mz && mx > 0) { px = slideX.x; pz = slideX.z; }
+      else if (mz > 0) { px = slideZ.x; pz = slideZ.z; }
+      else return 0;
+    }
+    const moved = Math.hypot(px - v.x, pz - v.z);
+    if (moved > 0.0001) {
+      v.x = px; v.z = pz;
+      v.yaw = Math.atan2(dx, dz);
+      v.group.rotation.y = v.yaw;
+      const groundY = terrain.getGroundHeight(v.x, v.z);
+      const stairY = collision.getStairHeight(v.x, v.z, groundY, 0.30);
+      v.group.position.set(v.x, stairY, v.z);
+    }
+    return moved;
   }
 
   function update(dt, hour = 12) {
     if (disposed) return;
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
     updateVillageLighting(hour, safeDt);
+    const isNight = hour >= 21 || hour < 6;
     for (const v of villagers) {
-      if (v.wait > 0) v.wait -= safeDt;
-      else {
-        const dx = v.targetX - v.x, dz = v.targetZ - v.z;
-        const distance = Math.hypot(dx, dz);
-        if (distance < 0.45) {
-          v.wait = 1.5 + rng() * 4.5;
-          const target = chooseVillagerDestination(v, hour);
-          v.targetX = target.x; v.targetZ = target.z;
-        } else {
-          const move = Math.min(distance, v.speed * safeDt);
-          v.x += dx / distance * move; v.z += dz / distance * move;
-          v.yaw = Math.atan2(dx, dz);
-          v.group.rotation.y = v.yaw;
-          v.group.position.set(v.x, terrain.getGroundHeight(v.x, v.z), v.z);
+      const home = v.routine.home;
+      const doorX = home.doorX, doorZ = home.doorZ;
+      const bed = v.bedPosition || (v.bedPosition = getBedWorldPosition(home));
+
+      if (isNight) {
+        if (!v.sleepState) v.sleepState = 'approach';
+        if (v.sleepState === 'approach') {
+          v.targetX = doorX; v.targetZ = doorZ;
+          if (Math.hypot(v.x - doorX, v.z - doorZ) < 0.62) {
+            collision.setDoorOpen(home, true);
+            v.sleepState = 'enter';
+          }
+        } else if (v.sleepState === 'enter') {
+          v.targetX = bed.x; v.targetZ = bed.z;
+          if (Math.hypot(v.x - bed.x, v.z - bed.z) < 0.32) {
+            v.sleepState = 'sleep';
+            v.wait = 0;
+            const sleepClip = v.sleepClip;
+            if (sleepClip && v.avatar) v.avatar.playAnimation(sleepClip, { loop: true, fadeDuration: 0.2, restart: true });
+          }
+        } else if (v.sleepState === 'sleep') {
+          v.targetX = bed.x; v.targetZ = bed.z;
+        }
+      } else if (v.sleepState) {
+        if (v.sleepState === 'sleep' || v.sleepState === 'inside') {
+          v.sleepState = 'exit';
+          collision.setDoorOpen(home, true);
+        }
+        if (v.sleepState === 'exit') {
+          v.targetX = doorX; v.targetZ = doorZ;
+          if (Math.hypot(v.x - doorX, v.z - doorZ) < 0.62) {
+            collision.setDoorOpen(home, false);
+            v.sleepState = null;
+            v.wait = 1 + rng() * 2;
+            const target = chooseVillagerDestination(v, hour);
+            v.targetX = target.x; v.targetZ = target.z;
+          }
         }
       }
-      v.avatar?.update(safeDt, { speed: v.wait > 0 ? 0 : v.speed, isGrounded: true });
+
+      const sleeping = v.sleepState === 'sleep';
+      if (!sleeping && v.wait > 0) v.wait = Math.max(0, v.wait - safeDt);
+      if (!sleeping && v.wait <= 0) {
+        const distance = Math.hypot(v.targetX - v.x, v.targetZ - v.z);
+        if (distance < 0.42) {
+          if (!isNight && !v.sleepState) {
+            v.wait = 1.5 + rng() * 4.5;
+            const target = chooseVillagerDestination(v, hour);
+            v.targetX = target.x; v.targetZ = target.z;
+          }
+        } else {
+          moveVillager(v, v.targetX, v.targetZ, safeDt);
+        }
+      }
+      if (v.avatar) {
+        if (sleeping && v.sleepClip) {
+          // Keep the mixer advancing without allowing locomotion to replace
+          // the authored sleeping pose.
+          v.avatar.update(safeDt, { speed: 0, isGrounded: true, isSleeping: true });
+        } else {
+          v.avatar.update(safeDt, { speed: v.wait > 0 ? 0 : v.speed, isGrounded: true });
+        }
+      }
     }
     for (const animal of animals) {
       animal.wait -= safeDt;
