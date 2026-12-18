@@ -245,7 +245,7 @@ function getMergedMorphGeometries(type, subType, role, rank) {
         const q = i * sides + n;
         const r = (i + 1) * sides + j;
         const s = (i + 1) * sides + n;
-        indices.push(p, r, q, q, r, s);
+        indices.push(p, q, r, q, s, r);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -329,10 +329,6 @@ function getMergedMorphGeometries(type, subType, role, rank) {
       [0.39, 0.058, 0.055, 0.205], [0.50, 0.012, 0.018, 0.185],
     ], 7);
     for (const side of [-1, 1]) {
-      addLoft(accentParts, [
-        [0.20, 0.012, 0.018, 0.265], [0.23, 0.043, 0.052, 0.275],
-        [0.31, 0.036, 0.045, 0.27], [0.33, 0.008, 0.012, 0.255],
-      ].map(([z, rx, ry, y]) => [z, rx, ry, y]), 5);
       // Move each ear outward with a low-poly leaf-like profile.
       const ear = new THREE.IcosahedronGeometry(0.047, 0);
       pushTransformedPart(accentParts, ear, {
