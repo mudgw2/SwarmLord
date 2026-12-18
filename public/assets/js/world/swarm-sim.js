@@ -450,6 +450,7 @@ export function createSwarmSimulation({
     minionGroup.add(holder);
 
     const saved = savedMinionRoster[index] || null;
+    holder.visible = !Boolean(saved?.dismissed);
     const stableId = String(saved?.id || `minion_${index + 1}`);
     const defaultCommanderId = index > 0 ? String(savedMinionRoster[0]?.id || 'minion_1') : null;
     return {
@@ -966,11 +967,35 @@ export function createSwarmSimulation({
     }
   }
 
+  const selectionRingGeometry = new THREE.RingGeometry(0.52, 0.68, 40);
+  const selectionRingMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffdf55, transparent: true, opacity: 0.96, side: THREE.DoubleSide,
+    depthWrite: false, toneMapped: false,
+  });
+  let selectedMinionId = null;
+  let selectedRing = null;
+  function selectMinion(id = null) {
+    if (selectedRing?.parent) selectedRing.parent.remove(selectedRing);
+    selectedRing = null;
+    selectedMinionId = id ? String(id) : null;
+    if (!selectedMinionId) return null;
+    const target = minions.find((m) => m.id === selectedMinionId);
+    if (!target?.holder) { selectedMinionId = null; return null; }
+    selectedRing = new THREE.Mesh(selectionRingGeometry, selectionRingMaterial);
+    selectedRing.rotation.x = -Math.PI / 2;
+    selectedRing.position.y = target.isFlying ? -Math.max(0.1, target.flightLift * 0.75) : 0.035;
+    selectedRing.scale.setScalar(target.scaleFactor > 1 ? 1.25 : 1);
+    selectedRing.renderOrder = 20;
+    target.holder.add(selectedRing);
+    return target;
+  }
+
   return {
     playerGroup,
     minions,
     squads,
     getActiveMinionCount: () => activeMinionCount,
+    selectMinion,
     setMinionTypeDisengaged(typeKey, disengaged = true) {
       const normalized = String(typeKey || '').toLowerCase().trim();
       if (!normalized) return;
@@ -1036,6 +1061,8 @@ export function createSwarmSimulation({
       if (minionGroup.parent) {
         minionGroup.parent.remove(minionGroup);
       }
+      selectionRingGeometry.dispose();
+      selectionRingMaterial.dispose();
       fallbackMesh.geometry?.dispose?.();
       fallbackMesh.material?.dispose?.();
       pyramidFallbackGeo.dispose();
