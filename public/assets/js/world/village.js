@@ -86,8 +86,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   function addWallTorch(x, z, radius, doorAngle, flatY, isHall) {
     // Right-hand jamb as viewed from outside the entrance.
     const rightX = Math.cos(doorAngle), rightZ = -Math.sin(doorAngle);
-    const mountX = x + Math.sin(doorAngle) * (radius + 0.10) + rightX * ((isHall ? 2.0 : 1.5) * 0.5 + 0.22);
-    const mountZ = z + Math.cos(doorAngle) * (radius + 0.10) + rightZ * ((isHall ? 2.0 : 1.5) * 0.5 + 0.22);
+    // Mount well clear of the doorway and its approach. Project the
+    // tangential offset back onto the outer wall so the bracket stays seated.
+    const lateral = (isHall ? 2.2 : 1.75) * 0.5 + 0.82;
+    const radial = Math.sqrt(Math.max(0.01, (radius + 0.10) ** 2 - lateral ** 2));
+    const mountX = x + Math.sin(doorAngle) * radial + rightX * lateral;
+    const mountZ = z + Math.cos(doorAngle) * radial + rightZ * lateral;
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.09), materials.wood);
     bracket.position.set(mountX - rightX * 0.12, flatY + 1.42, mountZ - rightZ * 0.12);
     bracket.rotation.y = doorAngle;
@@ -188,6 +192,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     mesh.material.side = THREE.DoubleSide;
     root.add(mesh);
   }
+
+  const stairCollisionZones = [];
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
     // Every building gets a genuinely level construction pad. The terrain
@@ -314,6 +320,11 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const stairInnerZ = z + Math.cos(doorAngle) * stairInnerDistance;
     const stairStartY = terrain.getGroundHeight(stairOuterX, stairOuterZ);
     const stairEndY = interiorFloorY;
+    stairCollisionZones.push({
+      x, z, doorAngle, width: stairWidth, outerDistance: stairOuterDistance,
+      innerDistance: stairInnerDistance, startY: stairStartY, endY: stairEndY,
+      stepCount: stairCount
+    });
     terrain.addGroundConformity?.({
       type: 'path',
       points: [[stairOuterX, stairOuterZ], [stairInnerX, stairInnerZ]],
@@ -377,13 +388,18 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
     // Door frame: two upright jambs and a substantial lintel make the
     // entrance read as a built opening rather than a hole in the wall.
-    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, 2.15, 0.24), materials.wood,
-      x + dx * (radius - 0.02) - Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.075,
-      z + dz * (radius - 0.02) + Math.sin(doorAngle) * (doorWidth * 0.5 + 0.01));
+    const frameDepth = 0.28;
+    const frameRadial = radius + 0.025;
+    const jambHeight = 2.15;
+    const jambCenterY = y + jambHeight * 0.5;
+    const jambOffset = doorWidth * 0.5 + 0.015;
+    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, jambHeight, frameDepth), materials.wood,
+      x + dx * frameRadial - Math.cos(doorAngle) * jambOffset, jambCenterY,
+      z + dz * frameRadial + Math.sin(doorAngle) * jambOffset);
     jambLeft.rotation.y = doorAngle;
-    const jambRight = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
-      x + dx * (radius - 0.02) + Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.0,
-      z + dz * (radius - 0.02) - Math.sin(doorAngle) * (doorWidth * 0.5 + 0.01));
+    const jambRight = addMesh(new THREE.BoxGeometry(0.18, jambHeight, frameDepth), materials.wood,
+      x + dx * frameRadial + Math.cos(doorAngle) * jambOffset, jambCenterY,
+      z + dz * frameRadial - Math.sin(doorAngle) * jambOffset);
     jambRight.rotation.y = doorAngle;
     const threshold = addMesh(new THREE.BoxGeometry(doorWidth, 0.12, 0.38), materials.wood,
       x + dx * (radius - 0.08), interiorFloorY - 0.042, z + dz * (radius - 0.08));
@@ -403,8 +419,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     door.receiveShadow = true;
     doorPivot.add(door);
     // Small lintel makes the entrance legible at gameplay distance.
-    const lintel = addMesh(new THREE.BoxGeometry(doorWidth + 0.12, 0.16, 0.3), materials.wood,
-      x + dx * (radius + 0.05), y + 1.96, z + dz * (radius + 0.05));
+    const lintel = addMesh(new THREE.BoxGeometry(doorWidth + 0.22, 0.20, frameDepth), materials.wood,
+      x + dx * (frameRadial + 0.01), y + jambHeight + 0.035, z + dz * (frameRadial + 0.01));
     lintel.rotation.y = doorAngle;
     addWallTorch(x, z, radius, doorAngle, flatGroundY, isHall);
 
@@ -855,6 +871,21 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       for (const mesh of cameraStructureMeshes) mesh.updateWorldMatrix(true, false);
       const hits = cameraStructureRay.intersectObjects(cameraStructureMeshes, false);
       return hits.length ? hits[0].distance : null;
+    },
+    getStairHeight(x, z, fallbackY = terrain.getGroundHeight(x, z), actorRadius = 0.42) {
+      for (const stair of stairCollisionZones) {
+        const dx = x - stair.x, dz = z - stair.z;
+        const outward = dx * Math.sin(stair.doorAngle) + dz * Math.cos(stair.doorAngle);
+        const lateral = dx * Math.cos(stair.doorAngle) - dz * Math.sin(stair.doorAngle);
+        if (Math.abs(lateral) > stair.width * 0.5 - Math.min(actorRadius, 0.18)) continue;
+        if (outward < stair.innerDistance - 0.08 || outward > stair.outerDistance + 0.08) continue;
+        const progress = THREE.MathUtils.clamp((stair.outerDistance - outward) /
+          (stair.outerDistance - stair.innerDistance), 0, 0.999999);
+        const step = Math.min(stair.stepCount - 1, Math.floor(progress * stair.stepCount));
+        const treadTop = THREE.MathUtils.lerp(stair.startY, stair.endY, (step + 1) / stair.stepCount) + 0.018;
+        return Math.max(fallbackY, treadTop);
+      }
+      return fallbackY;
     },
     resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42) {
       const x = toX, z = toZ;
