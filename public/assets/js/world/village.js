@@ -34,6 +34,80 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   };
   const ground = (x, z) => terrain.getGroundHeight(x, z) + 0.035;
   const conform = (spec) => terrain.addGroundConformity?.(spec);
+
+  // Warm village lights are kept inexpensive: no shadow maps, short ranges,
+  // and a shared night factor driven by the same solar curve as the world.
+  const villageLights = [];
+  const flameMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffb34d, emissive: 0xff6a16, emissiveIntensity: 2.2,
+    roughness: 0.55, transparent: true
+  });
+  const candleMaterial = new THREE.MeshStandardMaterial({ color: 0xe8d7a8, roughness: 1 });
+  function addFlameLight(parent, x, y, z, range = 7, intensity = 1.15, scale = 1) {
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075 * scale, 0.25 * scale, 6), flameMaterial);
+    flame.name = 'village-lamp-flame';
+    flame.position.set(x, y, z);
+    flame.castShadow = false;
+    parent.add(flame);
+    const glow = new THREE.PointLight(0xffa34f, 0, range, 2);
+    glow.position.set(x, y + 0.08 * scale, z);
+    glow.castShadow = false;
+    parent.add(glow);
+    villageLights.push({ flame, glow, intensity, phase: villageLights.length * 1.71 });
+    return { flame, glow };
+  }
+  function addCandle(parent, x, y, z, scale = 1) {
+    const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.075 * scale, 0.09 * scale, 0.11 * scale, 8),
+      new THREE.MeshStandardMaterial({ color: 0x796347, metalness: 0.35, roughness: 0.7 }));
+    holder.position.set(x, y + 0.055 * scale, z);
+    parent.add(holder);
+    const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * scale, 0.05 * scale, 0.2 * scale, 7), candleMaterial);
+    wax.position.set(x, y + 0.19 * scale, z);
+    parent.add(wax);
+    addFlameLight(parent, x, y + 0.36 * scale, z, 4.8, 0.52, 0.55 * scale);
+  }
+  function addWallTorch(x, z, radius, doorAngle, flatY, isHall) {
+    // Right-hand jamb as viewed from outside the entrance.
+    const rightX = Math.cos(doorAngle), rightZ = -Math.sin(doorAngle);
+    const mountX = x + Math.sin(doorAngle) * (radius + 0.10) + rightX * ((isHall ? 2.0 : 1.5) * 0.5 + 0.22);
+    const mountZ = z + Math.cos(doorAngle) * (radius + 0.10) + rightZ * ((isHall ? 2.0 : 1.5) * 0.5 + 0.22);
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.09, 0.09), materials.wood);
+    bracket.position.set(mountX - rightX * 0.12, flatY + 1.42, mountZ - rightZ * 0.12);
+    bracket.rotation.y = doorAngle;
+    root.add(bracket);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.72, 7), materials.wood);
+    shaft.position.set(mountX, flatY + 1.62, mountZ);
+    shaft.rotation.z = -0.16;
+    root.add(shaft);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.16, 7), materials.stone);
+    basket.position.set(mountX, flatY + 2.02, mountZ);
+    root.add(basket);
+    addFlameLight(root, mountX, flatY + 2.18, mountZ, 10, 1.35, 1.15);
+  }
+  function addTikiTorch(x, z) {
+    const y = terrain.getGroundHeight(x, z);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 1.65, 7), materials.wood);
+    shaft.position.set(x, y + 0.82, z);
+    shaft.rotation.z = -0.045;
+    root.add(shaft);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.18, 7), materials.wood);
+    collar.position.set(x, y + 1.65, z);
+    root.add(collar);
+    addFlameLight(root, x, y + 1.86, z, 12, 1.5, 1.25);
+  }
+  function updateVillageLighting(hour = 12) {
+    const solarElevation = Math.sin(((hour - 6) / 24) * Math.PI * 2);
+    const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.12, 0.2);
+    const night = 1 - daylight;
+    const time = performance.now() * 0.001;
+    for (const source of villageLights) {
+      const flicker = 0.9 + Math.sin(time * 8 + source.phase) * 0.055 + Math.sin(time * 13.7 + source.phase * 1.7) * 0.035;
+      source.glow.intensity = source.intensity * night * flicker;
+      source.flame.visible = night > 0.035;
+      source.flame.scale.y = 0.85 + flicker * 0.2;
+      source.flame.material = flameMaterial;
+    }
+  }
   const center = new THREE.Vector3(0, ground(0, 0), 0);
 
   function addPath(points, width = 1.05) {
@@ -288,6 +362,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const lintel = addMesh(new THREE.BoxGeometry(doorWidth + 0.12, 0.16, 0.3), materials.wood,
       x + dx * (radius + 0.05), y + 1.96, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
+    addWallTorch(x, z, radius, doorAngle, flatGroundY, isHall);
 
     if (!isHall) {
       // Interior furnishings are placed in a local doorway-facing coordinate
@@ -296,6 +371,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       interior.position.set(x, interiorFloorY + 0.025, z);
       interior.rotation.y = doorAngle;
       root.add(interior);
+      // A candle sits on the work table and another on the wall shelf.
+      addCandle(interior, radius * 0.34, 0.91, -radius * 0.12, 0.9);
+      addCandle(interior, radius * 0.25, 1.84, -radius * 0.72, 0.72);
       const insideBox = (name, geometry, material, px, py, pz) => {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.name = name;
@@ -442,6 +520,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       interior.position.set(x, interiorFloorY + 0.025, z);
       interior.rotation.y = doorAngle;
       root.add(interior);
+      addCandle(interior, -0.55, 1.12, -3.05, 1.0);
+      addCandle(interior, 0.55, 1.12, -3.05, 1.0);
+      addCandle(interior, 0, 1.15, -1.72, 0.82);
       const hallBox = (name, size, px, py, pz, material = materials.wood, rotation = null) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
         mesh.name = name;
@@ -555,6 +636,20 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   addPath(loop, 0.92);
   for (const hut of huts) addPath([[0, 0], [hut.x * 0.42, hut.z * 0.42], [hut.doorX, hut.doorZ]], 0.82);
   addPath([[0, 0], [0, -8], [5.5, -13], [hall.doorX, hall.doorZ]], 1.15);
+
+  // Tiki torches punctuate the village loop, its main approach, and each
+  // cultivated area without crowding doorways or the walking surface.
+  for ((let i = 0; i < 8; i++)) {
+    const angle = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    addTikiTorch(Math.cos(angle) * 10.9, Math.sin(angle) * 10.9);
+  }
+  for (const cluster of [
+    { x: -22, z: -15 }, { x: 22, z: -15 },
+    { x: -23, z: 15 }, { x: 23, z: 15 },
+  ]) {
+    addTikiTorch(cluster.x - 2.5, cluster.z - 2.2);
+    addTikiTorch(cluster.x + 2.5, cluster.z + 2.2);
+  }
 
   // One stone well with a timber crossbeam and bucket.
   const wellX = -5.5, wellZ = -1.5, wellY = ground(wellX, wellZ);
@@ -866,6 +961,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
 
   function update(dt, hour = 12) {
     if (disposed) return;
+    updateVillageLighting(hour);
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
     for (const v of villagers) {
       if (v.wait > 0) v.wait -= safeDt;
@@ -932,5 +1028,6 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     for (const animal of animals) animal.combatant?.dispose?.();
     scene.remove(root);
   }
+  updateVillageLighting(12);
   return { root, update, dispose, villagers, animals, combatants, collision };
 }
