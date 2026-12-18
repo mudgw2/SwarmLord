@@ -75,7 +75,14 @@ try {
                 }
             }
             $rawSpec = $entry['spec'] ?? ($existingSpecs[$id] ?? null);
-            $cleanSpec = is_array($rawSpec) ? swarmlord_normalize_minion($rawSpec) : null;
+            $cleanSpec = null;
+            if (is_array($rawSpec)) {
+                // Normalize core fields while retaining future creature metadata
+                // and additional stats so roster saves never silently erase them.
+                $cleanSpec = array_replace($rawSpec, swarmlord_normalize_minion($rawSpec));
+                $rawStats = is_array($rawSpec['stats'] ?? null) ? $rawSpec['stats'] : [];
+                $cleanSpec['stats'] = array_replace($rawStats, $cleanSpec['stats']);
+            }
 
             $clean[$id] = [
                 'id' => $id,
