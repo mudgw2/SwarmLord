@@ -155,11 +155,13 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // One level foundation slab runs beneath the wall ring and slightly
     // beyond it. This overlaps the wall base so no daylight gap is visible.
     // Its centre is also the finished interior floor elevation.
-    const floorGeometry = new THREE.CylinderGeometry(radius * 1.105, radius * 1.105, 0.12, 64);
+    // Use a deep foundation plinth rather than a thin floor disc. Its top
+    // remains at the finished interior-floor datum, while the extended sides
+    // run well below the terrain to conceal gaps on uneven ground.
+    const foundationDepth = 1.8;
+    const floorGeometry = new THREE.CylinderGeometry(radius * 1.105, radius * 1.105, foundationDepth, 64);
     const floor = new THREE.Mesh(floorGeometry, materials.path);
-    floor.position.set(x, flatGroundY, z);
-    // The top of this solid foundation is the finished interior floor.
-    floor.position.y = interiorFloorY - 0.06;
+    floor.position.set(x, interiorFloorY - foundationDepth * 0.5, z);
     floor.name = isHall ? 'town-hall-level-foundation-floor' : 'hut-level-foundation-floor';
     floor.receiveShadow = true;
     floor.material.side = THREE.DoubleSide;
