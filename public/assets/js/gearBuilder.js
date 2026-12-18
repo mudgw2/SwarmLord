@@ -104,12 +104,14 @@ export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex)
 
     // A short rear drape gives the item a recognisable cloth hood silhouette.
     const drape = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.145, 0.17, 0.16, 32, 1, true, Math.PI * 0.70, Math.PI * 1.60),
+      new THREE.CylinderGeometry(0.148, 0.19, 0.23, 40, 2, true, Math.PI * 0.70, Math.PI * 1.60),
       coatDarkMat
     );
     drape.name = 'swarmlord_cloth_hood_drape';
-    drape.position.set(0, -0.105, -0.045);
+    drape.position.set(0, -0.145, -0.052);
     drape.scale.set(1.0, 1.0, 1.12);
+    drape.castShadow = true;
+    drape.receiveShadow = true;
     group.add(drape);
 
     if (key.includes('helm') || key.includes('iron') || key.includes('crown')) {
