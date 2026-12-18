@@ -347,7 +347,34 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
         </nav>
         <section class="world-pause-section" data-menu-panel="keybindings">
           <h6 class="text-info">Keybindings</h6>
-          <div class="small text-light">WASD / Arrows — Move<br>Right Mouse — Orbit camera<br>Mouse 1 / F — Attack<br>Shift + Left Click — Rally swarm<br>Ctrl — Toggle crouch / stealth<br>Space — Jump<br>I — Inventory &amp; Gear<br>M — World Map<br>Esc — Game Menu</div>
+          <div class="small text-light mb-3">
+            WASD / Arrows — Move<br>
+            Right Mouse Drag — Orbit camera<br>
+            Mouse 1 / F — Attack<br>
+            Shift + Left Click — Rally swarm<br>
+            Ctrl — Toggle crouch / stealth<br>
+            Space — Jump<br>
+            E — Open / close nearby hut door<br>
+            I — Inventory &amp; Gear<br>
+            M — World Map<br>
+            Esc — Game Menu
+          </div>
+          <div class="card">
+            <div class="card-header py-2 fw-semibold small">Controls</div>
+            <div class="card-body py-2 small hud-muted">
+              <ul class="mb-0 ps-3">
+                <li><strong>WASD / Arrows:</strong> Move character</li>
+                <li><strong>Ctrl:</strong> Toggle crouch / stealth (reduced visibility)</li>
+                <li><strong>World:</strong> Accelerated 24-minute day/night cycle</li>
+                <li><strong>Right-drag:</strong> Orbit camera</li>
+                <li><strong>Mouse 1:</strong> Attack · <strong>Shift + Left Click:</strong> Rally swarm</li>
+                <li><strong>F:</strong> Attack training dummy (keyboard fallback)</li>
+                <li><strong>E:</strong> Open / close nearby hut door</li>
+                <li><strong>I:</strong> Toggle Inventory &amp; Gear</li>
+                <li><strong>M:</strong> Toggle World Map</li>
+              </ul>
+            </div>
+          </div>
         </section>
         <section class="world-pause-section" data-menu-panel="audio">
           <h6 class="text-info">Audio</h6>
@@ -402,21 +429,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header py-2 fw-semibold small">Controls</div>
-        <div class="card-body py-2 small hud-muted">
-          <ul class="mb-0 ps-3">
-            <li><strong>WASD / Arrows:</strong> Move character</li>
-            <li><strong>Ctrl:</strong> Toggle crouch / stealth (reduced visibility)</li>
-            <li><strong>World:</strong> Accelerated 24-minute day/night cycle</li>
-            <li><strong>Right-drag / Q &amp; E:</strong> Orbit camera</li>
-            <li><strong>Mouse 1:</strong> Attack · <strong>Shift + Left Click:</strong> Rally swarm</li>
-            <li><strong>F:</strong> Attack training dummy (keyboard fallback)</li>
-            <li><strong>I:</strong> Toggle Inventory &amp; Gear</li>
-            <li><strong>M:</strong> Toggle World Map</li>
-          </ul>
-        </div>
-      </div>
+
     </div>
 
     <?php if ($error !== ''): ?>
