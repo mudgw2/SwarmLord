@@ -1,7 +1,7 @@
 // File: public/assets/js/world/swarm-sim.js
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
-import { attachPlayerGear } from '../avatarGear.js';
+import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js';
 import { createRallyAndCamera } from './rally-camera.js';
 import { createTrainingDummy } from './combat.js';
 import {
@@ -683,6 +683,7 @@ export function createSwarmSimulation({
         isJumping: playerMove.isJumping,
         isCrouching: playerMove.isCrouching,
       });
+      updatePlayerGearSecondaryMotion(playerAvatar, elapsedTimeSec, playerMove.speed);
     }
 
     trainingDummy.update(safeDt);
