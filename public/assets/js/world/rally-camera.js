@@ -155,7 +155,9 @@ export function createRallyAndCamera({
 
   function onWheel(e) {
     e.preventDefault();
-    camDist = Math.max(4.5, Math.min(34, camDist + e.deltaY * 0.01));
+    // Allow close shoulder/body framing; this also leaves room for a later
+    // first-person threshold without changing the camera control model.
+    camDist = Math.max(0.65, Math.min(34, camDist + e.deltaY * 0.01));
   }
 
   if (canvas) {
