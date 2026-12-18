@@ -107,7 +107,22 @@ if (cfg) {
   // The first terrain chunks were built before the village registered its
   // conformity modifiers. Rebuild their vertex heights now so the land itself
   // is cut/flattened beneath the farms and paths, not just the placed meshes.
-  worldStage.refreshGroundMeshes();
+  if (typeof worldStage.refreshGroundMeshes === 'function') {
+    worldStage.refreshGroundMeshes();
+  } else {
+    // Compatibility fallback for a cached/older chunk-stream.js module.
+    // Re-sample existing terrain vertices directly after conformity registration.
+    for (const groundMesh of worldStage.groundMeshes || []) {
+      const positions = groundMesh.geometry?.attributes?.position;
+      if (!positions) continue;
+      for (let i = 0; i < positions.count; i++) {
+        positions.setY(i, terrain.getGroundHeight(positions.getX(i), positions.getZ(i)));
+      }
+      positions.needsUpdate = true;
+      groundMesh.geometry.computeVertexNormals();
+      groundMesh.geometry.computeBoundingSphere();
+    }
+  }
 
   const minionCatalog = Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [];
 
