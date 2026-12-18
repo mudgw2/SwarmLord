@@ -58,7 +58,9 @@ After editing code:
 2. Camera obstruction must be resolved before the camera position is committed; retain a safe offset from the obstruction and preserve ground clearance.
 3. Do not remove or bypass structural camera collision to fix unrelated camera, movement, or rendering issues.
 4. Player movement collision, minion movement collision, and camera obstruction are related but distinct responsibilities. Changes to one must not silently disable another.
-5. Test camera obstruction from outside and inside structures, around corners, through doorways, and while zooming.
+5. **NPCs and animals must have physical collision against one another. They must never overlap, merge, pass through, or occupy the same body space while moving or idle.** Collision must be enforced by the authoritative movement resolver, not only by steering/avoidance forces or visual spacing.
+6. NPCs and animals must also collide with designated solid world obstacles. When blocked, navigation may choose a valid route around the obstacle; it must never advance through the obstacle to preserve a schedule or destination.
+7. Test camera obstruction from outside and inside structures, around corners, through doorways, and while zooming. Test actor-vs-actor contact while stationary, approaching, crossing paths, and converging on shared destinations.
 
 ## 6. Entity and Gameplay Invariants
 
@@ -84,6 +86,8 @@ Select the applicable checks for every change. Add new checks when a new invaria
 - [ ] Ground-seated props touch the terrain on flat and sloped ground.
 - [ ] Terrain has no holes, floating path sections, or unexplained gaps.
 - [ ] Player movement remains blocked by structural walls.
+- [ ] NPCs and animals cannot overlap, merge, pass through, or occupy the same body space.
+- [ ] NPCs and animals remain blocked by solid world obstacles and navigate around them without clipping.
 - [ ] Camera remains outside structural walls and doors while orbiting/zooming.
 - [ ] Player is not counted or rendered as a minion.
 - [ ] Only valid minion entities appear in the roster and world.
@@ -96,3 +100,4 @@ Select the applicable checks for every change. Add new checks when a new invaria
 Add a dated entry whenever the user establishes a new non-negotiable project rule. Keep the rule in the relevant section above as well.
 
 - 2026-12-18 — Established no-regression policy, responsibility-based MVC/module boundaries, ground-seated object placement, no terrain holes, and structural camera collision as project-wide invariants.
+- 2026-12-18 — Established mandatory physical separation for NPCs and animals: no body overlap/merging/clipping, with obstacle collision enforced by movement resolution.
