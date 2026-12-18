@@ -708,7 +708,7 @@ export function createSwarmSimulation({
     const playerMove = rallyAndCamera.stepPlayerAndCamera(safeDt);
     if (playerAvatar) {
       playerAvatar.setStealthDimmed?.(playerMove.isCrouching);
-      playerAvatar.setWorldTransform(0, 0, 0, 0);
+      if (!activePlayerFurnitureInteraction) playerAvatar.setWorldTransform(0, 0, 0, 0);
       playerAvatar.update(safeDt, {
         speed: playerMove.speed,
         isSleeping: Boolean(activePlayerFurnitureInteraction),
