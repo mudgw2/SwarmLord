@@ -143,16 +143,24 @@ function swarmlord_hydrate_character(array $c): array
         'minion_damage' => $minionDamage,
     ];
 
-    $c['starting_minions'] = max(1, (int)($c['starting_minions'] ?? 1));
+    // "Swarm Commander" is the player title, never an NPC/minion.
+    // Remove the legacy record older builds incorrectly inserted into the roster.
+    if (is_array($c['minion_roster'] ?? null)) {
+        $c['minion_roster'] = array_values(array_filter(
+            $c['minion_roster'],
+            static function ($entry): bool {
+                if (!is_array($entry)) return false;
+                $id = strtolower(trim((string)($entry['id'] ?? '')));
+                $name = strtolower(trim((string)($entry['name'] ?? '')));
+                return $id !== 'minion_hero_1' && $name !== 'swarm commander';
+            }
+        ));
+    }
+
+    $c['starting_minions'] = 0;
     $c['swarm_cap'] = max($c['starting_minions'], (int)($c['swarm_cap'] ?? $defaults['swarm_cap']));
-    $c['starting_minion'] = [
-        'id' => trim((string)($minionIn['id'] ?? 'minion_1')) ?: 'minion_1',
-        'name' => swarmlord_mb_substr(trim((string)($minionIn['name'] ?? 'First Thrall')) ?: 'First Thrall', 0, 32),
-        'role' => trim((string)($minionIn['role'] ?? 'starter')) ?: 'starter',
-        'max_hp' => $minionHp,
-        'damage' => $minionDamage,
-        'speed' => round($minionSpeed, 2),
-    ];
+    // Legacy starter-minion metadata is not an actual roster entry.
+    unset($c['starting_minion']);
 
     return $c;
 }
