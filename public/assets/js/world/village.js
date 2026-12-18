@@ -220,14 +220,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const flatGroundY = terrain.getGroundHeight(x, z);
     const y = flatGroundY;
     const interiorFloorY = flatGroundY + 0.06;
-    // Remove the streamed landscape surface from the room volume itself.
-    // This is a render-only cut: getGroundHeight remains at the finished pad
-    // elevation for player/NPC movement, while terrain meshes are lowered
-    // beneath the solid foundation so no hillside triangles can poke through.
-    terrain.addGroundRenderExclusion?.({
-      type: 'circle', x, z, radius: radius * 1.12, depth: 0.7,
-      id: `building-interior-cut-${Math.round(x * 10)}-${Math.round(z * 10)}`
-    });
+    // Keep the terrain mesh continuous beneath the structure. The level
+    // construction pad places the interior floor slightly above this surface;
+    // no render-only hole or terrain depression is needed.
 
     // Only build a terrain transition OUTSIDE the structure. The previous
     // square ground cap crossed the doorway and covered the room with a second
