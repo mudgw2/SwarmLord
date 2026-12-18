@@ -254,6 +254,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
           <div class="mb-1">Active Minions: <strong class="text-warning" id="hud-minions">0 / 0</strong></div>
           <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
           <div class="text-info mt-1" id="save-status">Ready</div>
+          <div class="text-warning mt-1 fw-semibold" id="hud-combat">Training Dummy · Press F to attack</div>
         </div>
       </div>
 
@@ -264,6 +265,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
             <li><strong>WASD / Arrows:</strong> Move character</li>
             <li><strong>Drag Mouse / Q &amp; E:</strong> Orbit camera</li>
             <li><strong>Scroll:</strong> Zoom · <strong>Left Click:</strong> Rally swarm</li>
+            <li><strong>F:</strong> Attack training dummy at spawn</li>
             <li><strong>I:</strong> Toggle Inventory &amp; Gear</li>
           </ul>
         </div>
