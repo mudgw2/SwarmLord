@@ -16,57 +16,96 @@ export function mulberry32(seed) {
 }
 
 export function valueNoise2D(x, z, seed) {
-  const xi = Math.floor(x);
-  const zi = Math.floor(z);
-  const xf = x - xi;
-  const zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf);
-  const v = zf * zf * (3 - 2 * zf);
-
-  const n00 = hashCoords(seed, xi, zi);
-  const n10 = hashCoords(seed, xi + 1, zi);
-  const n01 = hashCoords(seed, xi, zi + 1);
-  const n11 = hashCoords(seed, xi + 1, zi + 1);
-
-  const nx0 = n00 + (n10 - n00) * u;
-  const nx1 = n01 + (n11 - n01) * u;
+  const xi = Math.floor(x), zi = Math.floor(z);
+  const xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const n00 = hashCoords(seed, xi, zi), n10 = hashCoords(seed, xi + 1, zi);
+  const n01 = hashCoords(seed, xi, zi + 1), n11 = hashCoords(seed, xi + 1, zi + 1);
+  const nx0 = n00 + (n10 - n00) * u, nx1 = n01 + (n11 - n01) * u;
   return (nx0 + (nx1 - nx0) * v) * 2 - 1;
 }
 
+const BIOMES = [
+  { name: 'Ashen Hollow', groundHex: 0x59634a, rockHex: 0x77766c, treeHex: 0x526448, bushHex: 0x71834c, mapColor: '#59634a', trees: 0.25, bushes: 0.42, rocks: 0.7 },
+  { name: 'Cinder Crags', groundHex: 0x765044, rockHex: 0xaaa097, treeHex: 0x665044, bushHex: 0x82604c, mapColor: '#765044', trees: 0.08, bushes: 0.12, rocks: 1.25 },
+  { name: 'Frost Mire', groundHex: 0x66838a, rockHex: 0xaab9c4, treeHex: 0x657d83, bushHex: 0x82999b, mapColor: '#66838a', trees: 0.18, bushes: 0.3, rocks: 0.55 },
+  { name: 'Blight Steppe', groundHex: 0x78804a, rockHex: 0x777568, treeHex: 0x586b3b, bushHex: 0x89944e, mapColor: '#78804a', trees: 0.38, bushes: 0.65, rocks: 0.45 },
+  { name: 'Verdant Wilds', groundHex: 0x426b43, rockHex: 0x68766a, treeHex: 0x285438, bushHex: 0x4f8745, mapColor: '#426b43', trees: 1.0, bushes: 1.0, rocks: 0.38 },
+  { name: 'Sunscar Desert', groundHex: 0xa58a59, rockHex: 0x89785f, treeHex: 0x6c7545, bushHex: 0x9a895c, mapColor: '#a58a59', trees: 0.04, bushes: 0.12, rocks: 0.55 },
+  { name: 'Highland Tundra', groundHex: 0x87969a, rockHex: 0xc0c8cc, treeHex: 0x647a78, bushHex: 0x9ba9a1, mapColor: '#87969a', trees: 0.12, bushes: 0.2, rocks: 0.9 },
+];
+
 export function createTerrainModel(worldSeed) {
   const seed = Number(worldSeed) || 1337;
+  const waterCellSize = 112;
+
+  function getWaterBodiesInBounds(minX, minZ, maxX, maxZ) {
+    const bodies = [];
+    const minCX = Math.floor(minX / waterCellSize) - 1;
+    const maxCX = Math.floor(maxX / waterCellSize) + 1;
+    const minCZ = Math.floor(minZ / waterCellSize) - 1;
+    const maxCZ = Math.floor(maxZ / waterCellSize) + 1;
+    for (let cz = minCZ; cz <= maxCZ; cz++) for (let cx = minCX; cx <= maxCX; cx++) {
+      const chance = hashCoords(seed ^ 0x71ac39, cx, cz);
+      if (chance > 0.34) continue;
+      const x = (cx + 0.18 + hashCoords(seed ^ 0x219ab, cx, cz) * 0.64) * waterCellSize;
+      const z = (cz + 0.18 + hashCoords(seed ^ 0x52f17, cx, cz) * 0.64) * waterCellSize;
+      const radius = 8 + hashCoords(seed ^ 0x9a13, cx, cz) * 13;
+      if (x + radius < minX || x - radius > maxX || z + radius < minZ || z - radius > maxZ) continue;
+      bodies.push({ x, z, radius, level: 0.35 + hashCoords(seed ^ 0x811, cx, cz) * 0.5 });
+    }
+    return bodies;
+  }
+
+  function getBaseHeight(x, z) {
+    const broad = valueNoise2D(x * 0.009, z * 0.009, seed) * 3.8;
+    const hills = valueNoise2D(x * 0.027, z * 0.027, seed ^ 0x2d31) * 2.1;
+    const ridgeNoise = valueNoise2D(x * 0.014, z * 0.014, seed ^ 0x5bd1e995);
+    const ridges = Math.pow(1 - Math.abs(ridgeNoise), 3.2) * 17;
+    const mountainMask = Math.max(0, valueNoise2D(x * 0.004, z * 0.004, seed ^ 0x67ac) + 0.08);
+    const mountains = ridges * mountainMask * 1.9;
+    const detail = valueNoise2D(x * 0.11, z * 0.11, seed ^ 0x7711) * 0.34;
+    return broad + hills + mountains + detail;
+  }
 
   function getGroundHeight(x, z) {
-    const baseHills = valueNoise2D(x * 0.035, z * 0.035, seed) * 2.4;
-    const ridges = Math.abs(valueNoise2D(x * 0.09, z * 0.09, seed ^ 0x5bd1e995)) * 1.1;
-    const micro = Math.sin(x * 0.16) * Math.cos(z * 0.16) * 0.25;
-    return baseHills + ridges + micro;
+    let height = getBaseHeight(x, z);
+    const bodies = getWaterBodiesInBounds(x - 24, z - 24, x + 24, z + 24);
+    for (const body of bodies) {
+      const distance = Math.hypot(x - body.x, z - body.z);
+      if (distance >= body.radius) continue;
+      const edge = 1 - distance / body.radius;
+      const basin = body.level - 1.15 * Math.min(1, edge * 5);
+      height = Math.min(height, basin);
+    }
+    return height;
+  }
+
+  function getWaterLevelAt(x, z) {
+    const bodies = getWaterBodiesInBounds(x - 1, z - 1, x + 1, z + 1);
+    for (const body of bodies) {
+      if (Math.hypot(x - body.x, z - body.z) < body.radius * 0.94) return body.level;
+    }
+    return null;
   }
 
   function getDangerTier(x, z) {
-    const dist = Math.hypot(x, z);
-    return Math.max(1, Math.floor(dist / 35) + 1);
+    return Math.max(1, Math.floor(Math.hypot(x, z) / 35) + 1);
   }
 
   function getBiomeAt(x, z) {
-    const dist = Math.hypot(x, z);
-    if (dist < 28) {
-      return { name: 'Ashen Hollow', groundHex: 0x38573c, rockHex: 0x64748b, mapColor: '#38573c' };
-    }
-    const n = valueNoise2D(x * 0.012, z * 0.012, seed ^ 0x9e3779b9);
-    if (n > 0.32) {
-      return { name: 'Cinder Crags', groundHex: 0x573b34, rockHex: 0x78716c, mapColor: '#6b443a' };
-    }
-    if (n < -0.32) {
-      return { name: 'Frost Mire', groundHex: 0x35535c, rockHex: 0x94a3b8, mapColor: '#3b6875' };
-    }
-    return { name: 'Blight Steppe', groundHex: 0x4b5836, rockHex: 0x57534e, mapColor: '#52613b' };
+    if (Math.hypot(x, z) < 28) return BIOMES[0];
+    const temperature = valueNoise2D(x * 0.0038, z * 0.0038, seed ^ 0x1f123bb5);
+    const moisture = valueNoise2D(x * 0.0052, z * 0.0052, seed ^ 0x4cf5ad43);
+    const elevation = getBaseHeight(x, z);
+    if (elevation > 10) return BIOMES[6];
+    if (temperature > 0.28 && moisture < -0.12) return BIOMES[5];
+    if (temperature < -0.28 && moisture < 0.12) return BIOMES[2];
+    if (moisture > 0.32) return BIOMES[4];
+    if (elevation > 5.5) return BIOMES[1];
+    if (temperature < -0.35) return BIOMES[2];
+    return BIOMES[3];
   }
 
-  return {
-    seed,
-    getGroundHeight,
-    getDangerTier,
-    getBiomeAt
-  };
+  return { seed, getGroundHeight, getDangerTier, getBiomeAt, getWaterBodiesInBounds, getWaterLevelAt };
 }
