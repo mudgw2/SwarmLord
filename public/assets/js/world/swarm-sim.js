@@ -119,8 +119,8 @@ export function createSwarmSimulation({
     beginPlayerAttack();
   }
 
-  function onCombatPointerDown(event) {
-    if (event.button !== 0 || !event.isPrimary) return;
+  function onCombatMouseDown(event) {
+    if (event.button !== 0) return;
     // Shift+left-click is reserved for rally placement; plain Mouse 1 attacks.
     if (event.shiftKey) return;
     event.preventDefault();
@@ -128,7 +128,7 @@ export function createSwarmSimulation({
   }
 
   window.addEventListener('keydown', onCombatKeyDown);
-  canvas?.addEventListener('pointerdown', onCombatPointerDown);
+  canvas?.addEventListener('mousedown', onCombatMouseDown);
 
   let playerAvatar = null;
   let playerBuildToken = 0;
@@ -839,7 +839,7 @@ export function createSwarmSimulation({
       playerGearRefreshToken += 1;
       rallyAndCamera.dispose();
       window.removeEventListener('keydown', onCombatKeyDown);
-      canvas?.removeEventListener('pointerdown', onCombatPointerDown);
+      canvas?.removeEventListener('mousedown', onCombatMouseDown);
       trainingDummy.dispose();
       activeAttack = null;
       squads.length = 0;
