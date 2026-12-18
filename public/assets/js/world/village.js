@@ -5,8 +5,18 @@ import { createLivestockModel } from './livestock-models.js?v=20261218-livestock
 import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export function createVillage({ scene, terrain, glbUrl = './assets/models/core-humanoid.glb' }) {
+  // Guard against a second village initializer attaching another complete
+  // set of livestock/NPCs to the same world scene (for example after a
+  // re-entry or duplicate bootstrap). The previous root is visually removed
+  // before any new actors are created, preventing synchronized ghost animals.
+  const previousVillage = scene.getObjectByName('seeded-starter-village');
+  if (previousVillage) {
+    previousVillage.parent?.remove(previousVillage);
+    previousVillage.userData.staleVillageRoot = true;
+  }
   const root = new THREE.Group();
   root.name = 'seeded-starter-village';
+  root.userData.villageInstance = true;
   scene.add(root);
   const seed = Math.floor(hashCoords(terrain.seed, 0x71a11, 0x4492) * 2147483647);
   const rng = mulberry32(seed);
