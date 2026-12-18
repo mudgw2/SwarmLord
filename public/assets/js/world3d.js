@@ -130,6 +130,7 @@ if (cfg) {
 
   const minionCatalog = Array.isArray(window.SWARMLORD_MINIONS) ? window.SWARMLORD_MINIONS : [];
 
+  let minionManagement = null;
   const swarm = createSwarmSimulation({
     scene: worldStage.scene,
     camera: worldStage.camera,
@@ -149,12 +150,12 @@ if (cfg) {
     minionCatalog,
     modelsBaseUrl: './assets/models',
     glbUrl: './assets/models/core-humanoid.glb',
-    onMinionCountChange: (count) => hud.setMinionReadout(count),
+    onMinionCountChange: (count) => { hud.setMinionReadout(count); minionManagement?.refresh?.(); },
     onRallyChange: (label) => hud.setRallyReadout(label),
   });
 
   window.swarmSim = swarm;
-  const minionManagement = initMinionManagement({
+  minionManagement = initMinionManagement({
     stage,
     minions: swarm.minions,
     characterId: cfg.id,
