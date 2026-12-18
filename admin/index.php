@@ -8,7 +8,7 @@ $baseDir = is_file(__DIR__ . '/../includes/characters.php')
 require_once $baseDir . '/includes/characters.php';
 require_once $baseDir . '/includes/layout.php';
 
-if (!function_exists('require_admin')) { function require_admin(): array { return require_admin_login(); } }
+if (!function_exists('require_admin')) { function require_admin(): array { return require_login(); } }
 
 if (!defined('ACCOUNTS_FILE')) {
     define('ACCOUNTS_FILE', defined('SWARMLORD_ACCOUNTS_FILE') ? SWARMLORD_ACCOUNTS_FILE : ($baseDir . '/data/accounts.json'));
