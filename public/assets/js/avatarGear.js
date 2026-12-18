@@ -364,6 +364,13 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
       'pelvis', 'hips', 'thigh_l', 'thigh_r', 'leftupleg', 'rightupleg',
       'calf_l', 'calf_r', 'leftleg', 'rightleg',
     ],
+    full_body: [
+      'spine_01', 'spine_1', 'spine1', 'spine_02', 'spine_2', 'spine2',
+      'spine_03', 'spine_3', 'spine3', 'chest', 'pelvis', 'hips',
+      'thigh_l', 'thigh_r', 'leftupleg', 'rightupleg',
+      'calf_l', 'calf_r', 'leftleg', 'rightleg', 'foot_l', 'foot_r',
+      'leftfoot', 'rightfoot',
+    ],
   }[slot];
 
   if (!regionCandidates) return null;
@@ -454,11 +461,12 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
     const avatarSize = new THREE.Vector3();
     if (!avatarBounds.isEmpty()) avatarBounds.getSize(avatarSize);
     const avatarHeight = Math.max(0.5, avatarSize.y || 1.83);
-    const fallbackHeights = { head: 0.18, torso: 0.39, legs: 0.48 };
+    const fallbackHeights = { head: 0.18, torso: 0.39, legs: 0.48, full_body: 0.88 };
     const fallbackCenters = {
       head: new THREE.Vector3(0, 0.13, 0),
       torso: new THREE.Vector3(0, 0, 0),
       legs: new THREE.Vector3(0, -0.36, 0),
+      full_body: new THREE.Vector3(0, -0.02, 0),
     };
     measured = {
       size: new THREE.Vector3(avatarHeight * 0.18, avatarHeight * fallbackHeights[slot], avatarHeight * 0.18),
@@ -489,7 +497,7 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
 
   // Preserve the authored model proportions. Fitting all three axes
   // independently distorted headwear and made large source assets unreliable.
-  const clearance = slot === 'head' ? 1.06 : (slot === 'torso' ? 1.045 : 1.035);
+  const clearance = slot === 'head' ? 1.06 : (slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035));
   // modelSize already includes the catalog scale applied by buildGlbGearNode();
   // applying gearScaleMultiplier again here would double-scale configured wearables.
   const fitScale = THREE.MathUtils.clamp((measured.size.y * clearance) / modelSize.y, 0.001, 10);
@@ -936,9 +944,16 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (tokenRef.cancelled) return false;
     if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
     if (!node) continue;
+    // Floor-length robes must be fitted to the complete body and follow the
+    // pelvis, not be squeezed into the short chest-only torso region.
+    const isFullBodyRobe = target.slot === 'torso' && spec.itemId === 'robe_cloth';
+    const attachBone = isFullBodyRobe
+      ? (rigBones.pelvis || rigBones.hips || findRigBone(boneSearchRoot, ['pelvis', 'hips', 'mixamorigHips']) || target.bone)
+      : target.bone;
     if (target.slot !== 'weapon') {
-      const fitted = target.bone
-        ? fitWearableToRig(node, target.slot, target.bone, boneSearchRoot)
+      const fitRegion = isFullBodyRobe ? 'full_body' : target.slot;
+      const fitted = attachBone
+        ? fitWearableToRig(node, fitRegion, attachBone, boneSearchRoot)
         : false;
       if (!fitted) applyWearableClearance(node, target.slot);
     }
@@ -960,8 +975,8 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
           : getPalmSocketOffset(target.bone).toArray(),
         handRotation: spec.handRotation,
       });
-    } else if (target.bone) {
-      target.bone.add(node);
+    } else if (attachBone) {
+      attachBone.add(node);
     } else {
       node.position.set(...target.fallbackPos);
       gearContainer.add(node);
