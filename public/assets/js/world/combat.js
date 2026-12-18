@@ -56,7 +56,7 @@ export function createWorldCombatant(root, { eyeHeight = 2.1, maxHp = 40, forwar
       direction.subVectors(target, origin);
       const distance = direction.length();
       if (distance > 0.0001) direction.multiplyScalar(1 / distance);
-      forwardVector.set(forward === 'x' ? 1 : 0, 0, forward === 'x' ? 0 : 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+      forwardVector.set(forward === 'x' ? 1 : 0, 0, forward === '-z' ? -1 : forward === 'x' ? 0 : 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
       const facing = THREE.MathUtils.clamp((forwardVector.dot(direction) + 0.18) / 0.72, 0, 1);
       let visible = false;
       if (distance < 32 && facing > 0) {
@@ -74,6 +74,15 @@ export function createWorldCombatant(root, { eyeHeight = 2.1, maxHp = 40, forwar
     receiveHit(damage = 10) {
       const dealt = Math.max(1, Number(damage) || 1);
       hp = Math.max(0, hp - dealt); flash = 0.18;
+      // Villager GLBs load asynchronously after their combatant is created.
+      // Refresh material references at hit time so late-loaded models also flash.
+      root.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        for (const material of (Array.isArray(o.material) ? o.material : [o.material])) {
+          if (!material?.emissive || damageMaterials.some(item => item.material === material)) continue;
+          damageMaterials.push({ material, color: material.emissive.clone(), intensity: material.emissiveIntensity });
+        }
+      });
       for (const item of damageMaterials) { item.material.emissive.setHex(0x9f1717); item.material.emissiveIntensity = 1.4; }
       return { damage: dealt, hp, maxHp, defeated: hp <= 0 };
     },
