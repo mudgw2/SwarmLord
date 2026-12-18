@@ -15,8 +15,8 @@
             "swarm_cap": 0
         },
         "cloth": {
-            "enabled": true,
-            "mode": "physics",
+            "enabled": false,
+            "mode": "none",
             "preset": "hood",
             "stiffness": 0.72,
             "damping": 0.035,
