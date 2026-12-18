@@ -17,10 +17,13 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
 
   const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 260);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // The world is a continuously animated 3D scene. Rendering at 2x device
+  // pixel ratio multiplies fragment work by up to 4x on high-DPI displays.
+  // Use a restrained resolution and cheaper shadow filtering for stable FPS.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   function resizeStage() {
     const w = stage.clientWidth || window.innerWidth;
@@ -38,7 +41,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   const dirLight = new THREE.DirectionalLight(0xfff3d1, 1.45);
   dirLight.position.set(18, 28, 16);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.mapSize.set(512, 512);
   const shadowExtent = 34;
   dirLight.shadow.camera.near = 2;
   dirLight.shadow.camera.far = 110;
