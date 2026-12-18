@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createMinionMorphMesh, gradeFromLevel } from './minionMorphBuilder.js';
+import { applyMinionFlightMotion, createMinionMorphMesh, gradeFromLevel } from './minionMorphBuilder.js';
 
 export function initAdminMinionPreview(options = {}) {
   const canvas = options.canvas || document.getElementById('admin-minion-preview-canvas');
@@ -58,6 +58,7 @@ export function initAdminMinionPreview(options = {}) {
   scene.add(pivot);
 
   let syncToken = 0;
+  let previewMesh = null;
 
   async function renderMinion(spec) {
     const token = ++syncToken;
@@ -79,6 +80,7 @@ export function initAdminMinionPreview(options = {}) {
       metaEl.textContent = `Lv. ${level} (Grade ${grade}) · Mode: ${sourceMode} · HP ${hp} | ATK ${atk} | DEF ${def} | SPD ${spd}`;
     }
 
+    previewMesh = null;
     while (pivot.children.length > 0) {
       pivot.remove(pivot.children[0]);
     }
@@ -111,6 +113,7 @@ export function initAdminMinionPreview(options = {}) {
     mesh.position.y += 0.08;
 
     pivot.add(mesh);
+    previewMesh = mesh;
   }
 
   function currentSpec() {
@@ -228,6 +231,7 @@ export function initAdminMinionPreview(options = {}) {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
     pivot.rotation.y += dt * 0.45;
+    if (previewMesh) applyMinionFlightMotion(previewMesh, clock.elapsedTime, 1.15);
     controls.update();
     renderer.render(scene, camera);
   }
