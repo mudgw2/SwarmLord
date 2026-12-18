@@ -1,5 +1,93 @@
 import * as THREE from 'three';
 
+
+export function createWorldCombatant(root, { eyeHeight = 2.1, maxHp = 40, forward = 'z' } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
+  eye.position.set(0, eyeHeight, 0);
+  eye.scale.set(0.58, 0.29, 1);
+  eye.renderOrder = 30;
+  eye.visible = false;
+  root.add(eye);
+  const raycaster = new THREE.Raycaster();
+  const origin = new THREE.Vector3(), target = new THREE.Vector3(), direction = new THREE.Vector3();
+  const forwardVector = new THREE.Vector3();
+  let exposure = 0, hp = maxHp, lastDraw = -999, flash = 0;
+  const damageMaterials = [];
+  root.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    for (const material of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (material && material.emissive) damageMaterials.push({ material, color: material.emissive.clone(), intensity: material.emissiveIntensity });
+    }
+  });
+  function draw(degrees) {
+    ctx.clearRect(0, 0, 256, 128);
+    const opening = THREE.MathUtils.clamp(degrees / 180, 0, 1);
+    const aperture = 4 + opening * 43;
+    ctx.beginPath(); ctx.moveTo(31, 62);
+    ctx.quadraticCurveTo(128, 62 - aperture, 225, 62);
+    ctx.quadraticCurveTo(128, 62 + aperture, 31, 62);
+    ctx.closePath(); ctx.fillStyle = '#e5edf5'; ctx.fill();
+    ctx.strokeStyle = degrees >= 120 ? '#ef4444' : degrees >= 55 ? '#f59e0b' : '#34d399';
+    ctx.lineWidth = 6; ctx.stroke();
+    if (opening > 0.08) {
+      ctx.beginPath(); ctx.arc(128, 62, 8 + opening * 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827'; ctx.fill();
+    }
+    texture.needsUpdate = true; lastDraw = degrees;
+  }
+  return {
+    root,
+    get position() { return root.position; },
+    get hp() { return hp; },
+    get maxHp() { return maxHp; },
+    updateAwareness({ playerPosition, crouching = false, speed = 0, occluders = [], dt = 0.12 } = {}) {
+      if (!crouching || !playerPosition) {
+        exposure = 0; eye.visible = false;
+        return { degrees: 0, visible: false, distance: Infinity };
+      }
+      root.updateMatrixWorld(true);
+      origin.setFromMatrixPosition(root.matrixWorld).add(new THREE.Vector3(0, eyeHeight * 0.72, 0));
+      target.copy(playerPosition).add(new THREE.Vector3(0, 0.82, 0));
+      direction.subVectors(target, origin);
+      const distance = direction.length();
+      if (distance > 0.0001) direction.multiplyScalar(1 / distance);
+      forwardVector.set(forward === 'x' ? 1 : 0, 0, forward === 'x' ? 0 : 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+      const facing = THREE.MathUtils.clamp((forwardVector.dot(direction) + 0.18) / 0.72, 0, 1);
+      let visible = false;
+      if (distance < 32 && facing > 0) {
+        raycaster.set(origin, direction); raycaster.near = 0.05; raycaster.far = Math.max(0.05, distance - 0.25);
+        visible = !occluders.length || raycaster.intersectObjects(occluders, false).length === 0;
+      }
+      const range = THREE.MathUtils.clamp(1 - Math.max(0, distance - 3) / 27, 0, 1);
+      const movement = 1 + Math.min(0.45, Math.max(0, speed) / 18);
+      const step = Math.max(0, Math.min(0.5, Number(dt) || 0));
+      exposure = visible ? Math.min(180, exposure + 42 * range * movement * facing * step) : Math.max(0, exposure - 72 * step);
+      if (Math.abs(exposure - lastDraw) >= 2 || lastDraw < 0) draw(exposure);
+      eye.visible = distance < 34 && exposure > 1.5;
+      return { degrees: exposure, visible, distance };
+    },
+    receiveHit(damage = 10) {
+      const dealt = Math.max(1, Number(damage) || 1);
+      hp = Math.max(0, hp - dealt); flash = 0.18;
+      for (const item of damageMaterials) { item.material.emissive.setHex(0x9f1717); item.material.emissiveIntensity = 1.4; }
+      return { damage: dealt, hp, maxHp, defeated: hp <= 0 };
+    },
+    update(dt) {
+      if (flash <= 0) return;
+      flash = Math.max(0, flash - dt);
+      if (!flash) for (const item of damageMaterials) {
+        item.material.emissive.copy(item.color); item.material.emissiveIntensity = item.intensity;
+      }
+    },
+    dispose() { root.remove(eye); texture.dispose(); eye.material.dispose(); }
+  };
+}
+
 export function createTrainingDummy(scene, terrain, x, z) {
   const root = new THREE.Group();
   root.name = 'SwarmlordTrainingDummy';
@@ -134,7 +222,13 @@ export function createTrainingDummy(scene, terrain, x, z) {
   }
 
   function updateAwareness({ playerPosition, crouching = false, speed = 0, occluders = [], dt = 0.12 } = {}) {
-    if (!playerPosition) return { degrees: exposureDegrees, visible: hasLineOfSight };
+    if (!playerPosition || !crouching) {
+      exposureDegrees = 0;
+      hasLineOfSight = false;
+      eyeSprite.visible = false;
+      if (lastEyeDegrees !== 0) drawExposureEye(0);
+      return { degrees: 0, visible: false, distance: Infinity };
+    }
     awarenessOrigin.copy(root.position).add(new THREE.Vector3(0, 2.28, 0));
     awarenessTarget.copy(playerPosition).add(new THREE.Vector3(0, crouching ? 0.82 : 1.22, 0));
     awarenessDirection.subVectors(awarenessTarget, awarenessOrigin);
