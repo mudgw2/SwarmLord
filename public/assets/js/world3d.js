@@ -139,6 +139,84 @@ if (cfg) {
     getState: () => worldStage.getWorldTime(),
   };
 
+  // Escape game menu. The menu pauses player simulation and the world clock,
+  // while leaving the renderer alive so the panel remains responsive.
+  const gameMenu = document.getElementById('world-pause-menu');
+  const gameMenuResume = document.getElementById('world-menu-resume');
+  let gameMenuOpen = false;
+  function setGameMenuOpen(open) {
+    gameMenuOpen = Boolean(open);
+    window.SWARMLORD_GAME_MENU_OPEN = gameMenuOpen;
+    gameMenu?.classList.toggle('is-open', gameMenuOpen);
+    gameMenu?.setAttribute('aria-hidden', gameMenuOpen ? 'false' : 'true');
+    if (gameMenuOpen) {
+      const time = worldStage.getWorldTime();
+      const timeInput = document.getElementById('world-setting-time');
+      if (timeInput) timeInput.value = time.label;
+    }
+  }
+  function onGameMenuKeyDown(event) {
+    if (event.code !== 'Escape' || event.repeat) return;
+    const target = event.target;
+    const tag = target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      if (gameMenuOpen) return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setGameMenuOpen(!gameMenuOpen);
+  }
+  window.addEventListener('keydown', onGameMenuKeyDown, true);
+  gameMenuResume?.addEventListener('click', () => setGameMenuOpen(false));
+
+  gameMenu?.querySelectorAll('[data-menu-section]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.menuSection;
+      gameMenu.querySelectorAll('[data-menu-panel]').forEach((section) => {
+        section.classList.toggle('is-active', section.dataset.menuPanel === name);
+      });
+    });
+  });
+
+  const volumeInput = document.getElementById('world-audio-volume');
+  const volumeValue = document.getElementById('world-audio-volume-value');
+  if (volumeInput) {
+    const savedVolume = Number(localStorage.getItem('swarmlord.masterVolume'));
+    if (Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 100) volumeInput.value = String(savedVolume);
+    const updateVolume = () => {
+      if (volumeValue) volumeValue.textContent = volumeInput.value + '%';
+      localStorage.setItem('swarmlord.masterVolume', volumeInput.value);
+      window.SWARMLORD_AUDIO_VOLUME = Number(volumeInput.value) / 100;
+    };
+    volumeInput.addEventListener('input', updateVolume);
+    updateVolume();
+  }
+
+  const graphicsSelect = document.getElementById('world-graphics-quality');
+  function applyGraphicsPreset(preset) {
+    const ratio = preset === 'performance' ? 0.75 : preset === 'balanced' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    worldStage.renderer.setPixelRatio(ratio);
+    worldStage.renderer.setSize(stage.clientWidth, stage.clientHeight, false);
+    worldStage.renderer.shadowMap.enabled = preset !== 'performance';
+    localStorage.setItem('swarmlord.graphicsQuality', preset);
+  }
+  if (graphicsSelect) {
+    const savedPreset = localStorage.getItem('swarmlord.graphicsQuality') || 'high';
+    graphicsSelect.value = ['high', 'balanced', 'performance'].includes(savedPreset) ? savedPreset : 'high';
+    applyGraphicsPreset(graphicsSelect.value);
+    graphicsSelect.addEventListener('change', () => applyGraphicsPreset(graphicsSelect.value));
+  }
+
+  document.getElementById('world-setting-apply')?.addEventListener('click', () => {
+    const timeValue = document.getElementById('world-setting-time')?.value || '12:00';
+    const [hours, minutes] = timeValue.split(':').map(Number);
+    if (Number.isFinite(hours) && Number.isFinite(minutes)) {
+      worldStage.setWorldTime(hours + minutes / 60);
+    }
+    const dayLength = Number(document.getElementById('world-setting-day-length')?.value);
+    if (Number.isFinite(dayLength)) worldStage.setDayLengthMinutes(Math.max(2, Math.min(240, dayLength)));
+  });
+
   const worldTimeHud = document.getElementById('hud-world-time');
   let worldTimeHudAccumulator = 0;
   worldStage.updateChunksAround(startX, startZ);
@@ -204,7 +282,7 @@ if (cfg) {
     hud.updateFps(rawDt);
 
     const t0 = performance.now();
-    swarm.step(dt);
+    if (!gameMenuOpen) swarm.step(dt);
     const t1 = performance.now();
     const playerX = swarm.playerGroup.position.x;
     const playerZ = swarm.playerGroup.position.z;
@@ -216,7 +294,7 @@ if (cfg) {
       lastChunkZ = chunkZ;
     }
     const t2 = performance.now();
-    worldStage.updateDayNight(dt);
+    if (!gameMenuOpen) worldStage.updateDayNight(dt);
     worldStage.updateSunTarget(swarm.playerGroup.position);
     worldTimeHudAccumulator += dt;
     if (worldTimeHud && worldTimeHudAccumulator >= 0.25) {
