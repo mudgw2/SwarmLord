@@ -112,6 +112,9 @@ export function createRallyAndCamera({
 
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
+  const cameraBlockRay = new THREE.Raycaster();
+  const cameraRayDirection = new THREE.Vector3();
+  let smoothedCameraDistance = camDist;
 
   // Use mouse events rather than pointerdown: browsers only emit pointerdown
   // when the primary pointer transitions from no buttons to a pressed button.
@@ -230,12 +233,30 @@ export function createRallyAndCamera({
       const groundY = terrain.getGroundHeight(nextX, nextZ);
       playerGroup.position.set(nextX, groundY + verticalOffsetY, nextZ);
 
-      const horizDist = Math.cos(camPitch) * camDist;
+      const insideStructure = Boolean(collisionWorld?.isInsideStructure?.(playerGroup.position.x, playerGroup.position.z));
+      const targetCameraDistance = insideStructure ? Math.min(camDist, 3.6) : camDist;
+      smoothedCameraDistance += (targetCameraDistance - smoothedCameraDistance) * Math.min(1, safeDt * (insideStructure ? 9 : 4));
+      const effectiveCamDist = smoothedCameraDistance;
+      const horizDist = Math.cos(camPitch) * effectiveCamDist;
       desiredCamPos.set(
         playerGroup.position.x + Math.sin(camYaw) * horizDist,
-        playerGroup.position.y + Math.sin(camPitch) * camDist + 1.2,
+        playerGroup.position.y + Math.sin(camPitch) * effectiveCamDist + 1.2,
         playerGroup.position.z + Math.cos(camYaw) * horizDist
       );
+
+      // Keep the camera on the player side of solid building walls/doors.
+      // The obstruction query only tests structural meshes, not scenery.
+      lookTarget.set(playerGroup.position.x, playerGroup.position.y + 1.2, playerGroup.position.z);
+      const cameraOffset = desiredCamPos.clone().sub(lookTarget);
+      const cameraRayLength = cameraOffset.length();
+      if (cameraRayLength > 0.001 && collisionWorld?.getCameraObstruction) {
+        cameraRayDirection.copy(cameraOffset).normalize();
+        const obstructionDistance = collisionWorld.getCameraObstruction(lookTarget, cameraRayDirection, cameraRayLength);
+        if (Number.isFinite(obstructionDistance)) {
+          const safeDistance = Math.max(0.65, obstructionDistance - 0.28);
+          desiredCamPos.copy(lookTarget).addScaledVector(cameraRayDirection, Math.min(cameraRayLength, safeDistance));
+        }
+      }
 
       const minCamGround = terrain.getGroundHeight(desiredCamPos.x, desiredCamPos.z) + 0.85;
       if (desiredCamPos.y < minCamGround) {
@@ -243,11 +264,6 @@ export function createRallyAndCamera({
       }
 
       camera.position.lerp(desiredCamPos, Math.min(1, safeDt * 12));
-      lookTarget.set(
-        playerGroup.position.x,
-        playerGroup.position.y + 1.2,
-        playerGroup.position.z
-      );
       camera.lookAt(lookTarget);
 
       return {
