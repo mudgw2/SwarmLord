@@ -220,7 +220,7 @@ export function createSwarmSimulation({
         // additive to the bed's own raised mattress and visibly lifted the
         // entire avatar above the sleeping surface.
         // These values are measured from the building's finished ground datum:
-        // mattress top = 0.505m; hut stool top = 0.575m; hall bench top = 0.625m.
+        // mattress top = 0.505m; hut stool top = 0.635m; hall bench top = 0.685m.
         // Keep the rig root at the furniture surface so authored sit/lie poses
         // do not hover above or sink through the mesh.
         playerAvatar.root.position.y = interaction.type === 'sleep'
