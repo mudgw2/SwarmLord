@@ -179,14 +179,14 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     interiorFloor.receiveShadow = true;
     root.add(interiorFloor);
 
-    // Three compact treads run continuously from the exterior approach
-    // to the actual doorway threshold. The underlying terrain ramp supplies
-    // walkable ground height; the stone treads sit directly on that ramp.
+    // Build actual stairs: level horizontal treads with vertical risers.
+    // The walkable terrain ramp follows the same run and deliberately has
+    // higher priority than the building pad only along this doorway corridor.
     const stairMaterial = materials.stone.clone();
     const stairCount = 3;
     const stairWidth = 1.55;
-    const stairInnerDistance = radius - 0.28; // overlaps the threshold by 0.20m
-    const stairOuterDistance = radius + 0.65;
+    const stairInnerDistance = radius - 0.28;
+    const stairOuterDistance = radius + 0.72;
     const stairRun = stairOuterDistance - stairInnerDistance;
     const stairDepth = stairRun / stairCount;
     const stairOuterX = x + Math.sin(doorAngle) * stairOuterDistance;
@@ -199,26 +199,45 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       type: 'path',
       points: [[stairOuterX, stairOuterZ], [stairInnerX, stairInnerZ]],
       width: stairWidth + 0.12,
-      feather: 0.45,
+      feather: 0.35,
       targetHeightStart: stairStartY,
       targetHeightEnd: stairEndY,
-      priority: 19,
+      priority: 21,
       id: `building-entry-ramp-${Math.round(x * 10)}-${Math.round(z * 10)}`
     });
     for (let step = 0; step < stairCount; step++) {
-      const progress = (step + 0.5) / stairCount;
+      const lowerProgress = step / stairCount;
+      const upperProgress = (step + 1) / stairCount;
+      const treadProgress = (lowerProgress + upperProgress) * 0.5;
+      const lowerY = THREE.MathUtils.lerp(stairStartY, stairEndY, lowerProgress);
+      const upperY = THREE.MathUtils.lerp(stairStartY, stairEndY, upperProgress);
+      const treadY = upperY + 0.018;
       const distance = stairOuterDistance - (step + 0.5) * stairDepth;
       const stepX = x + Math.sin(doorAngle) * distance;
       const stepZ = z + Math.cos(doorAngle) * distance;
-      const treadY = terrain.getGroundHeight(stepX, stepZ) + 0.018;
-      const stair = addMesh(
-        new THREE.BoxGeometry(stairWidth, 0.10, stairDepth + 0.035),
+      const tread = addMesh(
+        new THREE.BoxGeometry(stairWidth, 0.10, stairDepth + 0.025),
         stairMaterial,
         stepX, treadY - 0.05, stepZ
       );
-      stair.name = isHall ? `town-hall-entry-step-${step + 1}` : `hut-entry-step-${step + 1}`;
-      stair.rotation.y = doorAngle;
-      stair.receiveShadow = true;
+      tread.name = isHall ? `town-hall-entry-tread-${step + 1}` : `hut-entry-tread-${step + 1}`;
+      tread.rotation.y = doorAngle;
+      tread.receiveShadow = true;
+      if (step > 0) {
+        const riserDistance = stairOuterDistance - step * stairDepth;
+        const riserX = x + Math.sin(doorAngle) * riserDistance;
+        const riserZ = z + Math.cos(doorAngle) * riserDistance;
+        const riserHeight = Math.max(0.08, upperY - lowerY);
+        const riser = addMesh(
+          new THREE.BoxGeometry(stairWidth, riserHeight, 0.12),
+          stairMaterial,
+          riserX, (upperY + lowerY) * 0.5, riserZ
+        );
+        riser.name = isHall ? `town-hall-entry-riser-${step}` : `hut-entry-riser-${step}`;
+        riser.rotation.y = doorAngle;
+        riser.castShadow = true;
+        riser.receiveShadow = true;
+      }
     }
 
     // Timber wall ring follows the same doorway opening.
