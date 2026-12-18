@@ -72,13 +72,19 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
-    // Buildings use the same terrain-following approach as the farm plots:
-    // do not deform the world terrain. Build a sampled foundation mesh that
-    // follows the existing ground height across the entire footprint.
+    // Every building gets a genuinely level construction pad. The terrain
+    // is raised/cut to the highest natural point inside the footprint, then
+    // feathered into the surrounding landscape beyond the foundation.
     const padRadius = radius * 1.12;
     terrain.addNaturalExclusion?.({ type: 'circle', x, z, radius: padRadius + 5.0 });
-    const y = ground(x, z);
-    const interiorFloorY = terrain.getGroundHeight(x, z) + 0.055;
+    const padId = terrain.addGroundConformity?.({
+      type: 'circle', x, z, radius: padRadius,
+      targetMode: 'max', feather: 2.4, priority: 20,
+      id: `building-pad-${Math.round(x * 10)}-${Math.round(z * 10)}`
+    });
+    const flatGroundY = terrain.getGroundHeight(x, z);
+    const y = flatGroundY + 0.035;
+    const interiorFloorY = flatGroundY + 0.055;
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
     // Leave a real doorway gap in the circular wall. The wall and roof are
@@ -95,23 +101,15 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const roof = addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 40, 1, true),
       roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
     roof.name = isHall ? 'town-hall-roof-shell' : 'hut-roof-shell';
-    // Sample every foundation vertex from the unmodified terrain, matching
-    // the farm-plot method. This prevents floating edges, buried floor areas,
-    // and artificial terrain terraces beneath buildings.
-    const floorGeometry = new THREE.CircleGeometry(radius * 0.985, 48, 0, Math.PI * 2);
-    const floorPositions = floorGeometry.attributes.position;
-    for (let i = 0; i < floorPositions.count; i++) {
-      const localX = floorPositions.getX(i);
-      const localZ = -floorPositions.getY(i);
-      const worldX = x + localX;
-      const worldZ = z + localZ;
-      floorPositions.setXYZ(i, localX, terrain.getGroundHeight(worldX, worldZ) + 0.055 - y, localZ);
-    }
-    floorGeometry.computeVertexNormals();
+    // One level foundation slab runs beneath the wall ring and slightly
+    // beyond it. This overlaps the wall base so no daylight gap is visible.
+    // Its centre is also the finished interior floor elevation.
+    const floorGeometry = new THREE.CircleGeometry(radius * 1.105, 64);
     const floor = new THREE.Mesh(floorGeometry, materials.path);
-    floor.position.set(x, y, z);
-    floor.name = isHall ? 'town-hall-interior-floor' : 'hut-interior-floor';
+    floor.position.set(x, interiorFloorY, z);
+    floor.name = isHall ? 'town-hall-level-foundation-floor' : 'hut-level-foundation-floor';
     floor.receiveShadow = true;
+    floor.material.side = THREE.DoubleSide;
     root.add(floor);
     // Timber wall ring follows the same doorway opening.
     addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
@@ -293,7 +291,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     detailBox('hearth-firewood', [0.62, 0.09, 0.1], -0.04, 0.29, -radius * 0.72, grain, [0, 0.18, 0]);
     detailBox('hearth-firewood', [0.62, 0.09, 0.1], 0.04, 0.3, -radius * 0.72, grain, [0, -0.18, 0]);
     return {
-      x, z, radius, doorAngle, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
+      x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
