@@ -18,6 +18,8 @@ export function initArpgHud(config = {}) {
   if (hpFill) hpFill.style.height = (hp / hpMax * 100) + '%';
   if (hpValue) hpValue.textContent = hp + ' / ' + hpMax;
   if (xpFill) xpFill.style.width = (xp % nextLevelXp / nextLevelXp * 100) + '%';
+  const timeToggle = $('sl-time-toggle');
+  timeToggle?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('swarmlord:toggle-day-night')));
   const panel = $('sl-character-panel');
   const toggle = $('sl-character-toggle');
   const setPanel = (open) => { panel?.classList.toggle('open', open); toggle?.setAttribute('aria-expanded', String(open)); };
