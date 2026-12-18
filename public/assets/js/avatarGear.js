@@ -189,11 +189,6 @@ function resolveGearSpec(slot, itemId, charCfg) {
     extractUrl(catalogEntry) ||
     extractUrl(objRecord) ||
     null;
-  const objectModelKey = String(objRecord?.model_key || objRecord?.modelKey || '').toLowerCase();
-  // Use the repository's supplied hood asset for the Cloth Hood item in
-  // both the live avatar and the equipment preview.
-  const isClothHood = slot === 'head' &&
-    (lowerId === 'hood_cloth' || objectModelKey === 'hood_cloth');
   // Always respect the model URL saved in the admin catalog; never substitute a sample asset.
   const glbUrl = configuredGlbUrl;
 
@@ -367,7 +362,10 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
     if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
     const regionIndices = new Set();
     mesh.skeleton.bones.forEach((bone, index) => {
-      if (bone?.name && regionNames.has(bone.name.toLowerCase())) regionIndices.add(index);
+      const boneName = String(bone?.name || '').toLowerCase();
+      if (boneName && [...regionNames].some((candidate) => boneName.includes(candidate))) {
+        regionIndices.add(index);
+      }
     });
     if (!regionIndices.size) return;
 
