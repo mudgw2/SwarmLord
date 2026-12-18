@@ -400,7 +400,7 @@ export function createSwarmSimulation({
         : batch.nextIndex < MAX_TEST_MINIONS
           ? batch.nextIndex++
           : -1;
-      if (index < 0) continue;
+      if (index < 0) return;
       batch.mesh.count = Math.max(batch.mesh.count, index + 1);
       parts.push({
         mesh: batch.mesh,
