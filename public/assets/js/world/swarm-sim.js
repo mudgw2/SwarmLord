@@ -10,7 +10,7 @@ import {
   getFlightAltitudeOffset,
   gradeFromLevel,
   isFlyingMinionSpec,
-} from '../minionMorphBuilder.js';
+} from '../minionMorphBuilder.js?v=20261218-anatomy4';
 
 export const MAX_TEST_MINIONS = 5000;
 const GRID_CELL_SIZE = 1.4;
