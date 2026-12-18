@@ -125,7 +125,7 @@ function pushTransformedPart(bucket, baseGeo, {
   pos = [0, 0, 0],
   rot = [0, 0, 0],
   scale = [1, 1, 1],
-}) {
+} = {}) {
   const mat4 = new THREE.Matrix4();
   const quat = new THREE.Quaternion().setFromEuler(
     new THREE.Euler(rot[0], rot[1], rot[2], 'XYZ')
