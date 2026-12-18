@@ -920,132 +920,148 @@ export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpe
  * then converted into the same avatar-model bind space before weight lookup.
  * We transfer the four strongest skin influences from the nearest body vertex.
  */
+/**
+ * Bind a static garment in the exact local space of the avatar's primary
+ * SkinnedMesh. The previous implementation converted vertices to avatar-root
+ * space but bound them using the avatar-root matrix; that is not necessarily
+ * the bind space used by the source skeleton. This version uses the source
+ * mesh's own matrix and bindMatrix, preserving its authored skeleton contract.
+ */
 function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
   if (!garmentRoot || !avatarModel) return false;
   avatarModel.updateMatrixWorld(true);
   garmentRoot.updateMatrixWorld(true);
 
-  const sourceMeshes = [];
+  const sources = [];
   avatarModel.traverse((obj) => {
     if (obj.isSkinnedMesh && obj.skeleton &&
         obj.geometry?.getAttribute('skinIndex') &&
         obj.geometry?.getAttribute('skinWeight') &&
-        obj.geometry?.getAttribute('position')) sourceMeshes.push(obj);
+        obj.geometry?.getAttribute('position')) sources.push(obj);
   });
-  if (!sourceMeshes.length) {
-    console.warn('[avatarGear] Cannot rig static garment: avatar has no weighted body mesh.');
+  sources.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  const source = sources[0];
+  if (!source) {
+    console.warn('[avatarGear] Cannot rig garment: no weighted avatar mesh found.');
     return false;
   }
 
-  // Pick the largest weighted mesh; it is normally the primary body surface.
-  sourceMeshes.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
-  const source = sourceMeshes[0];
   const sourcePosition = source.geometry.getAttribute('position');
   const sourceIndex = source.geometry.getAttribute('skinIndex');
   const sourceWeight = source.geometry.getAttribute('skinWeight');
-  const cellSize = 0.075;
+  const sourceWorldToLocal = new THREE.Matrix4().copy(source.matrixWorld).invert();
+  const sourceSkeleton = source.skeleton;
+  const cellSize = 0.065;
   const grid = new Map();
-  const toModel = new THREE.Matrix4().copy(avatarModel.matrixWorld).invert();
-  const sourceToModel = new THREE.Matrix4();
-  const p = new THREE.Vector3();
+  const sample = new THREE.Vector3();
+  const cellKey = (x, y, z) =>
+    `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)},${Math.floor(z / cellSize)}`;
 
-  source.updateWorldMatrix(true, false);
-  sourceToModel.multiplyMatrices(toModel, source.matrixWorld);
-  const keyFor = (x, y, z) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)},${Math.floor(z / cellSize)}`;
-  for (let i = 0; i < sourcePosition.count; i += 1) {
-    p.fromBufferAttribute(sourcePosition, i).applyMatrix4(sourceToModel);
-    const key = keyFor(p.x, p.y, p.z);
-    if (!grid.has(key)) grid.set(key, []);
-    grid.get(key).push(i);
+  // Index weighted body vertices in source-mesh local coordinates.
+  for (let i = 0; i < sourcePosition.count; i++) {
+    sample.fromBufferAttribute(sourcePosition, i);
+    const key = cellKey(sample.x, sample.y, sample.z);
+    let bucket = grid.get(key);
+    if (!bucket) grid.set(key, bucket = []);
+    bucket.push(i);
   }
 
   const result = new THREE.Group();
   result.name = 'swarmlord_gear_torso_skinned';
-  let converted = 0;
-  garmentRoot.traverse((garmentMesh) => {
-    if (!garmentMesh.isMesh || garmentMesh.isSkinnedMesh || !garmentMesh.geometry) return;
-    const geometry = garmentMesh.geometry.clone();
-    const garmentToModel = new THREE.Matrix4().multiplyMatrices(toModel, garmentMesh.matrixWorld);
-    geometry.applyMatrix4(garmentToModel);
-    const positions = geometry.getAttribute('position');
-    const indexArray = new Uint16Array(positions.count * 4);
-    const weightArray = new Float32Array(positions.count * 4);
-    const garmentPoint = new THREE.Vector3();
-    let weightedVertices = 0;
+  let convertedMeshes = 0;
+  let weightedVertices = 0;
 
-    for (let i = 0; i < positions.count; i += 1) {
-      garmentPoint.fromBufferAttribute(positions, i);
-      const cx = Math.floor(garmentPoint.x / cellSize);
-      const cy = Math.floor(garmentPoint.y / cellSize);
-      const cz = Math.floor(garmentPoint.z / cellSize);
-      let nearest = -1;
-      let nearestDistance = Infinity;
-      // Expand the neighborhood if the closest body surface is farther away.
-      for (let radius = 1; radius <= 5 && nearest < 0; radius += 2) {
-        for (let x = -radius; x <= radius; x += 1) {
-          for (let y = -radius; y <= radius; y += 1) {
-            for (let z = -radius; z <= radius; z += 1) {
-              const candidates = grid.get(`${cx + x},${cy + y},${cz + z}`);
-              if (!candidates) continue;
-              for (const candidate of candidates) {
-                p.fromBufferAttribute(sourcePosition, candidate).applyMatrix4(sourceToModel);
-                const distance = p.distanceToSquared(garmentPoint);
-                if (distance < nearestDistance) {
-                  nearestDistance = distance;
-                  nearest = candidate;
-                }
+  garmentRoot.traverse((garmentMesh) => {
+    if (!garmentMesh.isMesh || garmentMesh.isSkinnedMesh || !garmentMesh.geometry?.getAttribute('position')) return;
+
+    // Convert garment vertices directly from world space into the SAME local
+    // coordinate system as source.geometry.position.
+    const geometry = garmentMesh.geometry.clone();
+    const garmentToSource = new THREE.Matrix4().multiplyMatrices(
+      sourceWorldToLocal,
+      garmentMesh.matrixWorld
+    );
+    geometry.applyMatrix4(garmentToSource);
+
+    const positions = geometry.getAttribute('position');
+    const skinIndices = new Uint16Array(positions.count * 4);
+    const skinWeights = new Float32Array(positions.count * 4);
+    const point = new THREE.Vector3();
+
+    for (let i = 0; i < positions.count; i++) {
+      point.fromBufferAttribute(positions, i);
+      const cx = Math.floor(point.x / cellSize);
+      const cy = Math.floor(point.y / cellSize);
+      const cz = Math.floor(point.z / cellSize);
+      const candidates = [];
+      // Collect local body samples, not a single arbitrary nearest vertex.
+      for (let radius = 1; radius <= 5 && candidates.length < 24; radius += 2) {
+        for (let x = -radius; x <= radius; x++) {
+          for (let y = -radius; y <= radius; y++) {
+            for (let z = -radius; z <= radius; z++) {
+              const bucket = grid.get(`${cx + x},${cy + y},${cz + z}`);
+              if (!bucket) continue;
+              for (const candidate of bucket) {
+                sample.fromBufferAttribute(sourcePosition, candidate);
+                const d2 = sample.distanceToSquared(point);
+                if (d2 < 0.36) candidates.push({ index: candidate, d2 });
               }
             }
           }
         }
-        if (nearest >= 0 && nearestDistance > 0.25) nearest = -1;
       }
-      // If the garment vertex is outside the local search radius, use the
-      // closest sample in the expanding neighborhood rather than leave it unbound.
-      if (nearest < 0) {
-        for (const candidates of grid.values()) {
-          for (const candidate of candidates) {
-            p.fromBufferAttribute(sourcePosition, candidate).applyMatrix4(sourceToModel);
-            const distance = p.distanceToSquared(garmentPoint);
-            if (distance < nearestDistance) {
-              nearestDistance = distance;
-              nearest = candidate;
-            }
-          }
+      if (!candidates.length) {
+        // A broad fallback scan is intentionally bounded to the source mesh;
+        // it prevents unweighted vertices at garment hems and sleeves.
+        let nearest = -1, nearestD2 = Infinity;
+        for (let j = 0; j < sourcePosition.count; j++) {
+          sample.fromBufferAttribute(sourcePosition, j);
+          const d2 = sample.distanceToSquared(point);
+          if (d2 < nearestD2) { nearestD2 = d2; nearest = j; }
+        }
+        if (nearest >= 0) candidates.push({ index: nearest, d2: nearestD2 });
+      }
+      candidates.sort((a, b) => a.d2 - b.d2);
+      const blended = new Map();
+      for (const candidate of candidates.slice(0, 4)) {
+        const influence = 1 / Math.max(candidate.d2, 0.000025);
+        for (let lane = 0; lane < 4; lane++) {
+          const bone = sourceIndex.getComponent(candidate.index, lane);
+          const weight = sourceWeight.getComponent(candidate.index, lane);
+          if (weight <= 0 || bone >= sourceSkeleton.bones.length) continue;
+          blended.set(bone, (blended.get(bone) || 0) + influence * weight);
         }
       }
-      if (nearest < 0) continue;
-
-      const influences = [];
-      for (let lane = 0; lane < 4; lane += 1) {
-        const boneIndex = sourceIndex.getComponent(nearest, lane);
-        const weight = sourceWeight.getComponent(nearest, lane);
-        if (weight > 0 && boneIndex < source.skeleton.bones.length) influences.push({ boneIndex, weight });
+      const top = [...blended.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+      const total = top.reduce((sum, entry) => sum + entry[1], 0);
+      if (!total) continue;
+      for (let lane = 0; lane < top.length; lane++) {
+        skinIndices[i * 4 + lane] = top[lane][0];
+        skinWeights[i * 4 + lane] = top[lane][1] / total;
       }
-      influences.sort((a, b) => b.weight - a.weight);
-      const total = influences.reduce((sum, influence) => sum + influence.weight, 0);
-      if (total <= 0) continue;
-      for (let lane = 0; lane < Math.min(4, influences.length); lane += 1) {
-        indexArray[i * 4 + lane] = influences[lane].boneIndex;
-        weightArray[i * 4 + lane] = influences[lane].weight / total;
-      }
-      weightedVertices += 1;
+      weightedVertices++;
     }
 
-    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indexArray, 4));
-    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weightArray, 4));
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
     const skinned = new THREE.SkinnedMesh(geometry, garmentMesh.material);
     skinned.name = garmentMesh.name || 'swarmlord_robe_skinned_mesh';
     skinned.castShadow = true;
     skinned.receiveShadow = false;
     skinned.frustumCulled = false;
+
+    // Keep the source mesh's local transform and bind matrix. This is critical:
+    // skeleton bone inverses were authored relative to this bind transform.
+    skinned.position.copy(source.position);
+    skinned.quaternion.copy(source.quaternion);
+    skinned.scale.copy(source.scale);
     result.add(skinned);
-    converted += weightedVertices;
+    convertedMeshes++;
   });
 
-  if (!converted || !result.children.length) {
+  if (!convertedMeshes || !weightedVertices) {
     result.traverse((obj) => obj.geometry?.dispose?.());
-    console.warn('[avatarGear] Static garment skin-weight transfer produced no weighted vertices.');
+    console.warn('[avatarGear] Garment skinning produced no weighted geometry.');
     return false;
   }
 
@@ -1053,15 +1069,16 @@ function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
   avatarModel.updateMatrixWorld(true);
   result.traverse((obj) => {
     if (!obj.isSkinnedMesh) return;
-    obj.bind(source.skeleton, avatarModel.matrixWorld);
+    obj.bind(sourceSkeleton, source.bindMatrix.clone());
     obj.normalizeSkinWeights();
   });
   if (garmentRoot.parent) garmentRoot.parent.remove(garmentRoot);
-  console.info('[avatarGear] Static garment bound to avatar skeleton:', {
-    meshes: result.children.length,
-    weightedVertices: converted,
+
+  console.info('[avatarGear] Garment skinned in source-mesh bind space:', {
+    meshes: convertedMeshes,
+    weightedVertices,
     sourceMesh: source.name,
-    bones: source.skeleton.bones.length,
+    bones: sourceSkeleton.bones.length,
   });
   return true;
 }
