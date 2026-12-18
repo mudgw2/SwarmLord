@@ -71,21 +71,31 @@ function findRigBone(root, candidateNames = []) {
  */
 function getPalmSocketOffset(handBone) {
   if (!handBone) return new THREE.Vector3();
+
+  // Do not depend on a particular rig vendor's finger-bone naming convention.
+  // The first bone tier below the wrist contains the metacarpal/finger roots
+  // on the supported humanoid rigs. Their centroid gives us the palm direction.
   handBone.updateWorldMatrix(true, true);
-  const fingerBases = [];
-  const fingerPattern = /(right.?hand.?|hand.?)(index|middle|ring|pinky|little).?(1|01)(.?r)?$/i;
+  const roots = [];
   handBone.traverse((obj) => {
-    if (obj === handBone || !obj.isBone || !fingerPattern.test(obj.name || '')) return;
+    if (!obj.isBone || obj === handBone) return;
+    let parent = obj.parent;
+    while (parent && parent !== handBone) parent = parent.parent;
+    if (parent !== handBone) return;
     const world = new THREE.Vector3();
     obj.getWorldPosition(world);
-    fingerBases.push(handBone.worldToLocal(world));
+    const local = handBone.worldToLocal(world);
+    if (local.lengthSq() > 1e-8) roots.push(local);
   });
-  if (!fingerBases.length) return new THREE.Vector3();
-  const average = fingerBases.reduce((sum, point) => sum.add(point), new THREE.Vector3())
-    .multiplyScalar(1 / fingerBases.length);
-  // Finger roots mark the far edge of the palm; use 65% of the wrist-to-root
-  // distance to put the grip at the palm centre rather than between fingers.
-  return average.multiplyScalar(0.65);
+
+  if (!roots.length) {
+    console.warn('[avatarGear] Hand bone has no child finger/metacarpal bones; palm socket remains at wrist origin:', handBone.name);
+    return new THREE.Vector3();
+  }
+
+  const centroid = roots.reduce((sum, point) => sum.add(point), new THREE.Vector3())
+    .multiplyScalar(1 / roots.length);
+  return centroid.multiplyScalar(0.65);
 }
 
 function disposeProceduralNode(node) {
