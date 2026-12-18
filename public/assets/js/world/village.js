@@ -78,21 +78,40 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const y = ground(x, z);
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
-    addMesh(new THREE.CylinderGeometry(radius, radius * 1.04, height, 10, 1), wallMat, x, y + height / 2, z);
+    // Leave a real doorway gap in the circular wall. The wall and roof are
+    // open-ended shells, so the building has a visible, accessible interior.
+    const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
+    const wallStart = doorAngle + doorwayHalfAngle;
+    const wallLength = Math.PI * 2 - doorwayHalfAngle * 2;
+    addMesh(new THREE.CylinderGeometry(radius, radius * 1.04, height, 32, 1, true, wallStart, wallLength),
+      wallMat, x, y + height / 2, z);
     const roofMat = roofType === 'grass' ? materials.grass : materials.thatch;
-    addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 10, 1), roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
-    // Raised timber ring and visible front-facing doorway.
-    addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 10), materials.wood, x, y + height * 0.76, z);
+    addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 32, 1, true),
+      roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
+    // Timber wall ring follows the same doorway opening.
+    addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 32, 1, true, wallStart, wallLength),
+      materials.wood, x, y + height * 0.76, z);
     const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
-    const door = addMesh(new THREE.BoxGeometry(0.95, 1.75, 0.16), materials.door,
-      x + dx * (radius + 0.035), y + 0.9, z + dz * (radius + 0.035), 1, 1, 1);
-    door.rotation.y = doorAngle;
+    // Hinge the door at its left edge (as viewed from outside), not its center.
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(
+      x + dx * (radius + 0.035) - Math.cos(doorAngle) * 0.75,
+      y + 0.9,
+      z + dz * (radius + 0.035) + Math.sin(doorAngle) * 0.75
+    );
+    doorPivot.rotation.y = doorAngle;
+    root.add(doorPivot);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.75, 0.16), materials.door);
+    door.position.x = 0.75;
+    door.castShadow = true;
+    door.receiveShadow = true;
+    doorPivot.add(door);
     // Small lintel makes the entrance legible at gameplay distance.
     const lintel = addMesh(new THREE.BoxGeometry(1.18, 0.18, 0.22), materials.wood,
       x + dx * (radius + 0.05), y + 1.84, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
     return {
-      x, z, radius, doorAngle, doorMesh: door, doorOpen: false,
+      x, z, radius, doorAngle, doorMesh: door, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
@@ -169,7 +188,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       }
       if (!nearest) return false;
       nearest.doorOpen = !nearest.doorOpen;
-      nearest.doorMesh.rotation.y = nearest.doorAngle + (nearest.doorOpen ? -1.15 : 0);
+      // Swing around the fixed left-side hinge, with the slab rotating away
+      // from the doorway rather than spinning around its center.
+      nearest.doorPivot.rotation.y = nearest.doorAngle + (nearest.doorOpen ? 1.2 : 0);
       return true;
     },
   };
