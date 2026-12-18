@@ -491,6 +491,29 @@ $initialCount = max(0, min(5000, count(
     @media (max-width:760px) {
       .world-brand img { width: 148px !important; height: 48px !important; }
     }
+
+    /* Catch remaining Bootstrap button outlines in the in-world menus and map. */
+    #world-stage button,#world-stage .btn {
+      border:0 !important;
+      outline:0 !important;
+    }
+    #world-stage .card,#world-stage .card-header,#world-stage .card-body,
+    #world-stage .world-map-window,#world-stage .world-map-titlebar,
+    #world-stage .world-pause-menu,#world-stage .world-pause-section {
+      border:0 !important;
+    }
+    .world-topbar {
+      box-shadow:0 10px 30px rgba(0,0,0,.34) !important;
+    }
+    .world-pause-actions button,.world-pause-actions a {
+      box-shadow:0 5px 16px rgba(0,0,0,.2) !important;
+    }
+    .world-pause-section,.world-character-summary {
+      box-shadow:none !important;
+    }
+    .world-overlay-hud .card {
+      box-shadow:0 14px 34px rgba(0,0,0,.34) !important;
+    }
   </style>
 </head>
 <body>
