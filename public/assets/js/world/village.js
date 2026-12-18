@@ -224,7 +224,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           animal.group.position.set(animal.x, terrain.getGroundHeight(animal.x, animal.z), animal.z);
         }
       }
-      animal.group.position.y += Math.sin(performance.now() * 0.004 + animal.phase) * 0.003;
+      animal.group.position.y = terrain.getGroundHeight(animal.x, animal.z) + Math.sin(performance.now() * 0.004 + animal.phase) * 0.025;
     }
   }
 
