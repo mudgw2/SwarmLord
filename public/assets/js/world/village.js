@@ -125,29 +125,35 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   addMesh(new THREE.BoxGeometry(2.2, 0.16, 0.16), materials.wood, wellX, wellY + 2.85, wellZ);
   addMesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), materials.wood, wellX, wellY + 2.3, wellZ);
 
-  // Small fenced crop plots around the settlement edge, with visible furrows.
-  const farmPlots = [
-    { x: -22, z: -15, w: 10, d: 7 }, { x: 22, z: -15, w: 10, d: 7 },
-    { x: -23, z: 15, w: 9, d: 7 }, { x: 23, z: 15, w: 9, d: 7 },
+  // Farmers each tend a small cluster of 3–6 separate plots. Plots are
+  // simple ground-hugging crop beds: no raised terrace, fence frame, or slab.
+  // Every vertex and crop is sampled from the unmodified terrain surface.
+  const farmClusters = [
+    { x: -22, z: -15 }, { x: 22, z: -15 },
+    { x: -23, z: 15 }, { x: 23, z: 15 },
   ];
+  const farmPlots = [];
+  for (const cluster of farmClusters) {
+    const count = 3 + Math.floor(rng() * 4);
+    const cols = count > 3 ? 3 : count;
+    for (let i = 0; i < count; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      farmPlots.push({
+        x: cluster.x + (col - (cols - 1) / 2) * 4.0 + (rng() - 0.5) * 0.35,
+        z: cluster.z + (row - (Math.ceil(count / cols) - 1) / 2) * 3.4 + (rng() - 0.5) * 0.35,
+        w: 3.2 + rng() * 0.45,
+        d: 2.5 + rng() * 0.4,
+      });
+    }
+  }
+
   for (const plot of farmPlots) {
-    // Farms are deliberately level terraces; the surrounding terrain eases
-    // into the pad, while fences and crops all reference the same flat height.
-    const terraceWidth = plot.w + 0.7;
-    const terraceDepth = plot.d + 0.7;
-    terrain.addNaturalExclusion?.({ type: 'rect', x: plot.x, z: plot.z, width: plot.w + 5.0, depth: plot.d + 5.0 });
-    conform({
+    terrain.addNaturalExclusion?.({
       type: 'rect', x: plot.x, z: plot.z,
-      width: terraceWidth, depth: terraceDepth,
-      targetMode: 'max', feather: 2.8,
-      id: `farm-plot-${plot.x}-${plot.z}`
+      width: plot.w + 1.2, depth: plot.d + 1.2
     });
-    // Read the registered terrace height after deformation; every farm
-    // component is positioned from this exact shared datum.
-    const y = terrain.getGroundHeight(plot.x, plot.z) + 0.012;
-    // Render the farm soil as a dense terrain surface, not a raised box/slab.
-    // The conformity modifier makes every sample inside the plot share one height.
-    const soilGeometry = new THREE.PlaneGeometry(plot.w, plot.d, 40, 28);
+    const soilGeometry = new THREE.PlaneGeometry(plot.w, plot.d, 20, 16);
     soilGeometry.rotateX(-Math.PI / 2);
     const soilPositions = soilGeometry.attributes.position;
     for (let i = 0; i < soilPositions.count; i++) {
@@ -155,24 +161,27 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const worldZ = soilPositions.getZ(i) + plot.z;
       soilPositions.setX(i, worldX);
       soilPositions.setZ(i, worldZ);
-      soilPositions.setY(i, terrain.getGroundHeight(worldX, worldZ) + 0.028);
+      soilPositions.setY(i, terrain.getGroundHeight(worldX, worldZ) + 0.018);
     }
     soilGeometry.computeVertexNormals();
     const soil = new THREE.Mesh(soilGeometry, materials.path);
-    soil.name = `farm-soil-${plot.x}-${plot.z}`;
+    soil.name = `farm-soil-${plot.x.toFixed(1)}-${plot.z.toFixed(1)}`;
     soil.receiveShadow = true;
     root.add(soil);
-    for (const side of [-1, 1]) {
-      addMesh(new THREE.BoxGeometry(plot.w + 0.5, 0.35, 0.18), materials.wood, plot.x, y + 0.2, plot.z + side * (plot.d / 2));
-      addMesh(new THREE.BoxGeometry(0.18, 0.35, plot.d), materials.wood, plot.x + side * (plot.w / 2), y + 0.2, plot.z);
-    }
-    for (let row = -2; row <= 2; row++) {
-      const rz = plot.z + row * 1.15;
-      for (let col = -4; col <= 4; col++) {
-        const cx = plot.x + col * 0.95;
-        const crop = addMesh(new THREE.ConeGeometry(0.24, 0.72 + rng() * 0.35, 5), rng() < 0.5 ? materials.crop : materials.cropAlt,
-          cx, terrain.getGroundHeight(cx, rz) + 0.42, rz);
-        crop.rotation.z = (rng() - 0.5) * 0.22;
+
+    // Crops follow the exact sampled terrain height at their own positions.
+    const rows = 3;
+    const cols = 4;
+    for (let row = 0; row < rows; row++) {
+      const rz = plot.z + (row - (rows - 1) / 2) * 0.62;
+      for (let col = 0; col < cols; col++) {
+        const cx = plot.x + (col - (cols - 1) / 2) * 0.66;
+        const crop = addMesh(
+          new THREE.ConeGeometry(0.16, 0.42 + rng() * 0.2, 5),
+          rng() < 0.5 ? materials.crop : materials.cropAlt,
+          cx, terrain.getGroundHeight(cx, rz) + 0.22, rz
+        );
+        crop.rotation.z = (rng() - 0.5) * 0.18;
       }
     }
   }
