@@ -412,9 +412,9 @@ function fitHeadwearToHead(node, headBone, searchRoot) {
 function applyWearableClearance(node, slot) {
   if (!node) return;
   const factors = {
-    head: [1.085, 1.065, 1.085],
-    torso: [1.07, 1.025, 1.07],
-    legs: [1.055, 1.035, 1.055],
+    head: [1.22, 1.16, 1.22],
+    torso: [1.16, 1.10, 1.16],
+    legs: [1.14, 1.10, 1.14],
   }[slot];
   if (!factors) return;
   node.scale.set(
@@ -502,8 +502,8 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
       createBoneSpanSleeve(
         s.thigh,
         s.calf,
-        0.078,
-        0.061,
+        0.102,
+        0.086,
         coatMat,
         `swarmlord_trouser_thigh_${s.side}`
       );
@@ -512,8 +512,8 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
       createBoneSpanSleeve(
         s.calf,
         s.foot,
-        0.060,
-        0.048,
+        0.084,
+        0.068,
         accentMat,
         `swarmlord_trouser_shin_${s.side}`
       );
