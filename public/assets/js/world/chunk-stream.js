@@ -61,7 +61,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   scene.add(celestialGroup);
 
   const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(5.2, 20, 14),
+    new THREE.SphereGeometry(7.5, 24, 16),
     new THREE.MeshBasicMaterial({ color: 0xfff1bd, fog: false })
   );
   sun.name = 'world-sun';
@@ -71,11 +71,11 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     color: 0xffd58a, transparent: true, opacity: 0.32,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false
   }));
-  sunGlow.scale.set(23, 23, 1);
+  sunGlow.scale.set(34, 34, 1);
   sun.add(sunGlow);
 
   const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(3.2, 20, 14),
+    new THREE.SphereGeometry(4.6, 24, 16),
     new THREE.MeshBasicMaterial({ color: 0xdce8f5, fog: false })
   );
   moon.name = 'world-moon';
@@ -85,7 +85,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     color: 0x9dbce8, transparent: true, opacity: 0.13,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false
   }));
-  moonGlow.scale.set(13, 13, 1);
+  moonGlow.scale.set(22, 22, 1);
   moon.add(moonGlow);
 
   const starPositions = new Float32Array(900 * 3);
@@ -283,7 +283,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   // A complete accelerated 24-hour cycle. One full in-game day takes
   // 24 real minutes by default (one game minute per real second).
   const worldClock = {
-    hours: 8,
+    hours: 12,
     dayLengthMinutes: 24,
     skyColor: new THREE.Color(),
     fogColor: new THREE.Color(),
@@ -383,14 +383,18 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   }
 
   function updateSunTarget(focusPos) {
-    const hourAngle = (worldClock.hours / 24) * Math.PI * 2 - Math.PI / 2;
-    const solarElevation = Math.sin(hourAngle);
-    const horizontal = Math.cos(hourAngle);
-    const radius = 190;
+    // The camera normally looks toward -Z from behind the player (+Z).
+    // Keep the noon sun in that forward view instead of directly overhead or
+    // behind the camera, while carrying it below the horizon overnight.
+    const dayPhase = ((worldClock.hours - 6) / 12) * Math.PI;
+    const solarElevation = Math.sin(dayPhase) * 0.46;
+    const azimuth = ((worldClock.hours - 12) / 24) * Math.PI * 2;
+    const horizontal = Math.sqrt(Math.max(0.1, 1 - solarElevation * solarElevation));
+    const radius = 132;
     const sunDirection = new THREE.Vector3(
-      horizontal * 0.82,
+      Math.sin(azimuth) * horizontal,
       solarElevation,
-      Math.sin(hourAngle + Math.PI / 3) * 0.82
+      -Math.cos(azimuth) * horizontal
     ).normalize();
 
     celestialGroup.position.copy(focusPos);
