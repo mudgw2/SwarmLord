@@ -60,6 +60,7 @@ export function createSwarmSimulation({
   enableInput = true,
   showTrainingDummy = true,
   externalPlayerMotion = false,
+  minionCollisionWorld = null,
 }) {
   characterConfig = characterConfig || {};
   if (!characterConfig.gear || typeof characterConfig.gear !== 'object') characterConfig.gear = {};
@@ -904,11 +905,12 @@ export function createSwarmSimulation({
   // minion movement. Try axis-separated motion when a diagonal move hits a wall
   // so followers can slide along the outside instead of getting stuck.
   function resolveMinionMove(fromX, fromZ, toX, toZ, actorRadius = 0.26) {
-    if (!collisionWorld?.resolvePosition) return { x: toX, z: toZ, blocked: false };
-    const direct = collisionWorld.resolvePosition(fromX, fromZ, toX, toZ, actorRadius);
+    const resolver = minionCollisionWorld || collisionWorld;
+    if (!resolver?.resolvePosition) return { x: toX, z: toZ, blocked: false };
+    const direct = resolver.resolvePosition(fromX, fromZ, toX, toZ, actorRadius);
     if (!direct?.blocked) return direct || { x: toX, z: toZ, blocked: false };
-    const slideX = collisionWorld.resolvePosition(fromX, fromZ, toX, fromZ, actorRadius);
-    const slideZ = collisionWorld.resolvePosition(fromX, fromZ, fromX, toZ, actorRadius);
+    const slideX = resolver.resolvePosition(fromX, fromZ, toX, fromZ, actorRadius);
+    const slideZ = resolver.resolvePosition(fromX, fromZ, fromX, toZ, actorRadius);
     const xMoved = slideX && !slideX.blocked ? (slideX.x - fromX) ** 2 : 0;
     const zMoved = slideZ && !slideZ.blocked ? (slideZ.z - fromZ) ** 2 : 0;
     if (xMoved >= zMoved && xMoved > 0) return slideX;
