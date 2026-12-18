@@ -489,8 +489,18 @@ export function createSwarmSimulation({
     const leader = entry.leader_id ? savedById.get(String(entry.leader_id)) : null;
     if (!leader || leader.rank !== 'hero' || leader.id === entry.id) entry.leader_id = null;
   }
-  // Keep every downstream count and roster view on the normalized source.
+  // Keep persistence and management views in their original roster order.
   characterConfig.minion_roster = savedMinionRoster;
+
+  // The live formation is ordered with available minions first. A dismissed
+  // roster entry must not consume a low development Set count while hiding
+  // the only minion the player expects to see (especially Set 1).
+  // Dismissed entries remain in the roster and are still included when the
+  // requested live count is large enough to include them.
+  const simulationMinionRoster = [
+    ...savedMinionRoster.filter((entry) => !Boolean(entry.dismissed)),
+    ...savedMinionRoster.filter((entry) => Boolean(entry.dismissed)),
+  ];
   const squads = [];
   let activeMinionCount = 0;
   let buildToken = 0;
@@ -529,7 +539,7 @@ export function createSwarmSimulation({
 
   function createMinionRecord(index) {
     const spec = resolveSwarmSpec(index);
-    const saved = savedMinionRoster[index] || null;
+    const saved = simulationMinionRoster[index] || null;
     const isHero = saved?.rank === 'hero';
     const isFlying = isFlyingMinionSpec(spec);
     const seedVal = index * 13.7 + 3.14;
