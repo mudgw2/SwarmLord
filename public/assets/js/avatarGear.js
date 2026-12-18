@@ -536,53 +536,128 @@ function initializeVertexCloth(node, config) {
     gravity: THREE.MathUtils.clamp(Number(config.gravity ?? 1), 0, 3),
     movementResponse: THREE.MathUtils.clamp(Number(config.movement_response ?? 1), 0, 3),
     pinRatio: THREE.MathUtils.clamp(Number(config.pin_ratio ?? 0.72), 0.35, 0.98),
+    weldTolerance: 0.00001,
   };
   const simulations = [];
+  let totalRenderVertices = 0;
+  let totalSimVertices = 0;
+  let totalConstraints = 0;
+
   node.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry?.attributes?.position || mesh.isSkinnedMesh) return;
     const sourceGeometry = mesh.geometry;
     const sourcePosition = sourceGeometry.getAttribute('position');
-    const count = sourcePosition.count;
-    if (count < 24 || count > 4500) return;
+    const renderCount = sourcePosition.count;
+    if (renderCount < 24) return;
+
+    // GLB exporters commonly emit non-indexed geometry: every triangle owns
+    // three duplicate vertices. Weld coincident positions for simulation,
+    // while retaining the original render geometry/UV seams.
     const geometry = sourceGeometry.clone();
     mesh.geometry = geometry;
     const position = geometry.getAttribute('position');
-    const original = new Float32Array(position.array);
-    const previous = new Float32Array(position.array);
+    const renderOriginal = new Float32Array(position.array);
+    const renderToSim = new Uint32Array(renderCount);
+    const uniquePositions = [];
+    const vertexLookup = new Map();
+    const tolerance = settings.weldTolerance;
+    const invTolerance = 1 / tolerance;
+
+    for (let i = 0; i < renderCount; i++) {
+      const o = i * 3;
+      const x = renderOriginal[o], y = renderOriginal[o + 1], z = renderOriginal[o + 2];
+      const qx = Math.round(x * invTolerance);
+      const qy = Math.round(y * invTolerance);
+      const qz = Math.round(z * invTolerance);
+      const key = `${qx},${qy},${qz}`;
+      let simIndex = vertexLookup.get(key);
+      if (simIndex === undefined) {
+        simIndex = uniquePositions.length / 3;
+        vertexLookup.set(key, simIndex);
+        uniquePositions.push(x, y, z);
+      }
+      renderToSim[i] = simIndex;
+    }
+
+    const count = uniquePositions.length / 3;
+    if (count < 8) {
+      geometry.dispose();
+      mesh.geometry = sourceGeometry;
+      return;
+    }
+
+    const original = new Float32Array(uniquePositions);
+    const current = new Float32Array(uniquePositions);
+    const previous = new Float32Array(uniquePositions);
     let minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < count; i++) { const y = original[i * 3 + 1]; minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    for (let i = 0; i < count; i++) {
+      const y = original[i * 3 + 1];
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
     const pinY = minY + (maxY - minY) * settings.pinRatio;
     const pinned = new Uint8Array(count);
-    for (let i = 0; i < count; i++) if (original[i * 3 + 1] >= pinY) pinned[i] = 1;
-    if (pinned.reduce((a, b) => a + b, 0) < 3) {
-      const sorted = Array.from({ length: count }, (_, i) => i).sort((a, b) => original[b * 3 + 1] - original[a * 3 + 1]);
+    let pinnedCount = 0;
+    for (let i = 0; i < count; i++) {
+      if (original[i * 3 + 1] >= pinY) {
+        pinned[i] = 1;
+        pinnedCount++;
+      }
+    }
+    if (pinnedCount < 3) {
+      const sorted = Array.from({ length: count }, (_, i) => i)
+        .sort((a, b) => original[b * 3 + 1] - original[a * 3 + 1]);
       for (let i = 0; i < Math.min(6, count); i++) pinned[sorted[i]] = 1;
     }
-    const index = geometry.index?.array;
+
+    const sourceIndex = geometry.index?.array;
+    const triangleCount = sourceIndex ? Math.floor(sourceIndex.length / 3) : Math.floor(renderCount / 3);
     const edgeSet = new Set();
     const edges = [];
-    if (index) {
-      for (let i = 0; i + 2 < index.length; i += 3) {
-        const tri = [index[i], index[i + 1], index[i + 2]];
-        for (const [a, b] of [[tri[0],tri[1]],[tri[1],tri[2]],[tri[2],tri[0]]]) {
-          const lo = Math.min(a,b), hi = Math.max(a,b), key = lo * count + hi;
-          if (!edgeSet.has(key)) { edgeSet.add(key); edges.push(lo, hi); }
+    for (let tri = 0; tri < triangleCount; tri++) {
+      const base = tri * 3;
+      const r0 = sourceIndex ? sourceIndex[base] : base;
+      const r1 = sourceIndex ? sourceIndex[base + 1] : base + 1;
+      const r2 = sourceIndex ? sourceIndex[base + 2] : base + 2;
+      const a0 = renderToSim[r0], a1 = renderToSim[r1], a2 = renderToSim[r2];
+      for (const [a, b] of [[a0, a1], [a1, a2], [a2, a0]]) {
+        if (a === b) continue;
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        const key = lo * count + hi;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edges.push(lo, hi);
         }
       }
-    } else {
-      for (let i = 0; i + 2 < count; i += 3) {
-        edges.push(i, i+1, i+1, i+2, i+2, i);
-      }
     }
-    if (!edges.length) return;
-    simulations.push({ geometry, position, original, previous, pinned, edges: new Uint32Array(edges), count, settings });
+    if (!edges.length) {
+      geometry.dispose();
+      mesh.geometry = sourceGeometry;
+      return;
+    }
+
+    simulations.push({
+      geometry, position, original, current, previous, pinned,
+      renderToSim, renderOriginal, edges: new Uint32Array(edges),
+      count, renderCount, settings,
+    });
+    totalRenderVertices += renderCount;
+    totalSimVertices += count;
+    totalConstraints += edges.length / 2;
   });
+
   if (simulations.length) {
     node.userData.vertexClothSimulations = simulations;
     node.userData.clothSimulationState = { time: 0 };
-    console.info('[avatarGear] Vertex cloth physics initialized:', { meshes: simulations.length, preset: config.preset || 'custom' });
+    console.info('[avatarGear] Vertex cloth physics initialized:', {
+      meshes: simulations.length,
+      renderVertices: totalRenderVertices,
+      simulatedVertices: totalSimVertices,
+      constraints: totalConstraints,
+      preset: config.preset || 'custom',
+    });
   } else {
-    console.warn('[avatarGear] Cloth physics enabled, but no suitable static subdivided mesh was found.');
+    console.warn('[avatarGear] Cloth physics enabled, but no suitable static mesh topology was found.');
   }
 }
 
@@ -591,37 +666,67 @@ function stepVertexCloth(node, dt, timeSec, movementSpeed) {
   if (!simulations?.length || dt <= 0) return;
   const step = Math.min(dt, 1 / 30);
   for (const sim of simulations) {
-    const { position, original, previous, pinned, edges, count, settings } = sim;
-    const arr = position.array;
+    const { position, original, current, previous, pinned, edges, count, renderToSim, settings } = sim;
     const drag = 1 - settings.damping;
     const wind = Math.min(1, Math.max(0, movementSpeed / 7)) * settings.movementResponse;
+
     for (let i = 0; i < count; i++) {
       const o = i * 3;
       if (pinned[i]) {
-        arr[o] = original[o]; arr[o + 1] = original[o + 1]; arr[o + 2] = original[o + 2];
-        previous[o] = arr[o]; previous[o + 1] = arr[o + 1]; previous[o + 2] = arr[o + 2];
+        current[o] = original[o];
+        current[o + 1] = original[o + 1];
+        current[o + 2] = original[o + 2];
+        previous[o] = current[o];
+        previous[o + 1] = current[o + 1];
+        previous[o + 2] = current[o + 2];
         continue;
       }
-      const vx = (arr[o] - previous[o]) * drag;
-      const vy = (arr[o + 1] - previous[o + 1]) * drag;
-      const vz = (arr[o + 2] - previous[o + 2]) * drag;
-      previous[o] = arr[o]; previous[o + 1] = arr[o + 1]; previous[o + 2] = arr[o + 2];
-      arr[o] += vx + Math.sin(timeSec * 2.1 + i * 0.17) * 0.0008 * wind;
-      arr[o + 1] += vy - 9.81 * settings.gravity * step * step;
-      arr[o + 2] += vz + Math.sin(timeSec * 1.7 + i * 0.11) * 0.0012 * wind;
+      const vx = (current[o] - previous[o]) * drag;
+      const vy = (current[o + 1] - previous[o + 1]) * drag;
+      const vz = (current[o + 2] - previous[o + 2]) * drag;
+      previous[o] = current[o];
+      previous[o + 1] = current[o + 1];
+      previous[o + 2] = current[o + 2];
+      current[o] += vx + Math.sin(timeSec * 2.1 + i * 0.17) * 0.0008 * wind;
+      current[o + 1] += vy - 9.81 * settings.gravity * step * step;
+      current[o + 2] += vz + Math.sin(timeSec * 1.7 + i * 0.11) * 0.0012 * wind;
     }
-    const iterations = 3;
-    for (let pass = 0; pass < iterations; pass++) {
+
+    for (let pass = 0; pass < 3; pass++) {
       for (let e = 0; e < edges.length; e += 2) {
-        const a = edges[e], b = edges[e + 1], ao = a * 3, bo = b * 3;
-        const dx = arr[bo] - arr[ao], dy = arr[bo + 1] - arr[ao + 1], dz = arr[bo + 2] - arr[ao + 2];
+        const a = edges[e], b = edges[e + 1];
+        const ao = a * 3, bo = b * 3;
+        const dx = current[bo] - current[ao];
+        const dy = current[bo + 1] - current[ao + 1];
+        const dz = current[bo + 2] - current[ao + 2];
         const length = Math.hypot(dx, dy, dz) || 1e-6;
-        const restDx = original[bo] - original[ao], restDy = original[bo + 1] - original[ao + 1], restDz = original[bo + 2] - original[ao + 2];
+        const restDx = original[bo] - original[ao];
+        const restDy = original[bo + 1] - original[ao + 1];
+        const restDz = original[bo + 2] - original[ao + 2];
         const rest = Math.hypot(restDx, restDy, restDz) || length;
         const correction = ((length - rest) / length) * (1 - settings.stiffness) * 0.5;
-        if (!pinned[a]) { arr[ao] += dx * correction; arr[ao + 1] += dy * correction; arr[ao + 2] += dz * correction; }
-        if (!pinned[b]) { arr[bo] -= dx * correction; arr[bo + 1] -= dy * correction; arr[bo + 2] -= dz * correction; }
+        if (!pinned[a]) {
+          current[ao] += dx * correction;
+          current[ao + 1] += dy * correction;
+          current[ao + 2] += dz * correction;
+        }
+        if (!pinned[b]) {
+          current[bo] -= dx * correction;
+          current[bo + 1] -= dy * correction;
+          current[bo + 2] -= dz * correction;
+        }
       }
+    }
+
+    // Copy each welded simulation point back to every original render vertex.
+    // This preserves the GLB's UV/material seams while preventing cloth tears.
+    const render = position.array;
+    for (let i = 0; i < sim.renderCount; i++) {
+      const src = renderToSim[i] * 3;
+      const dst = i * 3;
+      render[dst] = current[src];
+      render[dst + 1] = current[src + 1];
+      render[dst + 2] = current[src + 2];
     }
     position.needsUpdate = true;
     sim.geometry.computeVertexNormals();
