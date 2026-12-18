@@ -3,8 +3,8 @@ import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export const CHUNK_SIZE = 48;
 export const CHUNK_SEGMENTS = 24;
-export const LOAD_RADIUS = 1;
-export const UNLOAD_RADIUS = 2;
+export const LOAD_RADIUS = 2;
+export const UNLOAD_RADIUS = 3;
 
 export function chunkKey(cx, cz) {
   return `${cx},${cz}`;
@@ -13,9 +13,9 @@ export function chunkKey(cx, cz) {
 export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x141923);
-  scene.fog = new THREE.Fog(0x141923, 180, 520);
+  scene.fog = new THREE.Fog(0x141923, 145, 350);
 
-  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 260);
+  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 380);
 
   // The world is a continuously animated 3D scene. Rendering at 2x device
   // pixel ratio multiplies fragment work by up to 4x on high-DPI displays.
@@ -273,6 +273,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     // Small seed-placed lakes use a radial shoreline rather than square water tiles.
     const waterBodies = terrain.getWaterBodiesInBounds?.(originX, originZ, originX + CHUNK_SIZE, originZ + CHUNK_SIZE) || [];
     for (const body of waterBodies) {
+      if (body.x < originX || body.x >= originX + CHUNK_SIZE || body.z < originZ || body.z >= originZ + CHUNK_SIZE) continue;
       const water = new THREE.Mesh(
         new THREE.CircleGeometry(body.radius, 28),
         new THREE.MeshStandardMaterial({ color: 0x397f9b, roughness: 0.18, metalness: 0.18, transparent: true, opacity: 0.82 })
@@ -337,6 +338,12 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         scene.remove(entry.group);
         entry.groundMesh.geometry.dispose();
         entry.groundMesh.material.dispose();
+        entry.group.traverse((object) => {
+          if (object !== entry.groundMesh && object.material) {
+            if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+            else object.material.dispose();
+          }
+        });
         // These materials are chunk-owned; shared primitive geometries remain
         // alive for other loaded chunks.
         entry.rockMat?.dispose();
