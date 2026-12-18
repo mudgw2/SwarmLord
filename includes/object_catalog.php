@@ -58,6 +58,16 @@ function swarmlord_normalize_object(array $item): array
         'slot' => in_array(($item['slot'] ?? ''), $slots, true) ? (string)$item['slot'] : 'weapon',
         'model_key' => trim((string)($item['model_key'] ?? '')),
         'glb_url' => trim((string)($item['glb_url'] ?? '')),
+        'cloth' => [
+            'enabled' => !empty(($item['cloth'] ?? [])['enabled']),
+            'mode' => in_array((($item['cloth'] ?? [])['mode'] ?? 'none'), ['none','secondary','physics'], true) ? (string)(($item['cloth'] ?? [])['mode'] ?? 'none') : 'none',
+            'preset' => in_array((($item['cloth'] ?? [])['preset'] ?? 'hood'), ['hood','cape','robe','tunic','custom'], true) ? (string)(($item['cloth'] ?? [])['preset'] ?? 'hood') : 'hood',
+            'stiffness' => max(0.05, min(1.0, (float)(($item['cloth'] ?? [])['stiffness'] ?? 0.72))),
+            'damping' => max(0.0, min(0.25, (float)(($item['cloth'] ?? [])['damping'] ?? 0.035))),
+            'gravity' => max(0.0, min(3.0, (float)(($item['cloth'] ?? [])['gravity'] ?? 1.0))),
+            'movement_response' => max(0.0, min(3.0, (float)(($item['cloth'] ?? [])['movement_response'] ?? 1.0))),
+            'pin_ratio' => max(0.35, min(0.98, (float)(($item['cloth'] ?? [])['pin_ratio'] ?? 0.72))),
+        ],
         'coat_hex' => preg_match('/^#[0-9a-f]{6}$/i', (string)($item['coat_hex'] ?? '')) ? $item['coat_hex'] : '#3b5978',
         'accent_hex' => preg_match('/^#[0-9a-f]{6}$/i', (string)($item['accent_hex'] ?? '')) ? $item['accent_hex'] : '#38bdf8',
         'stats' => [
