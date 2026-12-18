@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { applyMinionFlightMotion, createMinionMorphMesh, gradeFromLevel } from './minionMorphBuilder.js?v=20261218-anatomy2';
+import { applyMinionFlightMotion, createMinionMorphMesh, gradeFromLevel } from './minionMorphBuilder.js?v=20261218-anatomy3';
 
 export function initAdminMinionPreview(options = {}) {
   const canvas = options.canvas || document.getElementById('admin-minion-preview-canvas');
