@@ -187,7 +187,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     }
   }
 
-  // Low-poly livestock: sheep, chickens and a small goat-like animal.
+  // Detailed, block-built livestock with Minecraft-inspired proportions.
+  // The head points along local +X; awareness uses the same forward axis.
   const animals = [];
   const combatants = [];
   const animalSpecs = [
@@ -195,26 +196,94 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     { kind: 'goat', count: 1, color: 0x8d765d, speed: 1.25 },
     { kind: 'chicken', count: 3, color: 0xe7dfc8, speed: 1.55 },
   ];
+
+  function addAnimalBox(group, material, size, position, rotation = null) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), material);
+    mesh.position.set(position[0], position[1], position[2]);
+    if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  }
+
   for (const spec of animalSpecs) for (let i = 0; i < spec.count; i++) {
     const group = new THREE.Group();
-    const bodyGeo = spec.kind === 'chicken' ? new THREE.SphereGeometry(0.28, 6, 5) : new THREE.IcosahedronGeometry(0.58, 1);
-    const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: spec.color, flatShading: true }));
-    body.position.y = spec.kind === 'chicken' ? 0.38 : 0.7;
-    group.add(body);
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(spec.kind === 'chicken' ? 0.14 : 0.27, 0),
-      new THREE.MeshStandardMaterial({ color: spec.kind === 'chicken' ? 0xe7dfc8 : spec.color, flatShading: true }));
-    head.position.set(0.35, spec.kind === 'chicken' ? 0.55 : 1.0, 0.08);
-    group.add(head);
-    if (spec.kind === 'chicken') {
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 4), new THREE.MeshStandardMaterial({ color: 0xd88b32, flatShading: true }));
-      beak.position.set(0.52, 0.53, 0.08); beak.rotation.z = -Math.PI / 2; group.add(beak);
+    const coat = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 1, flatShading: true });
+    const lightCoat = new THREE.MeshStandardMaterial({ color: spec.kind === 'goat' ? 0xb69a78 : 0xf0eade, roughness: 1, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: spec.kind === 'chicken' ? 0x9b4e35 : 0x51483d, roughness: 1, flatShading: true });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.65 });
+    const noseMat = new THREE.MeshStandardMaterial({ color: spec.kind === 'goat' ? 0x342b25 : 0xb96c62, roughness: 1 });
+    const legMat = spec.kind === 'chicken'
+      ? new THREE.MeshStandardMaterial({ color: 0xc98235, roughness: 1 })
+      : dark;
+
+    if (spec.kind === 'sheep') {
+      // Broad wool body, separate face, four short legs and visible wool locks.
+      addAnimalBox(group, coat, [1.02, 0.78, 0.72], [-0.02, 0.83, 0]);
+      for (const [x, z] of [[-0.35,-0.27],[-0.35,0.27],[0.28,-0.29],[0.28,0.29]]) {
+        addAnimalBox(group, lightCoat, [0.34, 0.34, 0.34], [x, 1.03, z]);
+      }
+      addAnimalBox(group, lightCoat, [0.43, 0.48, 0.43], [0.57, 0.93, 0.02]);
+      addAnimalBox(group, noseMat, [0.18, 0.2, 0.25], [0.82, 0.79, 0.02]);
+      for (const side of [-1, 1]) {
+        addAnimalBox(group, lightCoat, [0.28, 0.13, 0.16], [0.55, 1.14, side * 0.27], [0, 0, side * 0.18]);
+        addAnimalBox(group, eyeMat, [0.045, 0.075, 0.055], [0.69, 1.02, side * 0.205]);
+      }
+      for (const x of [-0.36, 0.34]) for (const z of [-0.23, 0.23]) {
+        addAnimalBox(group, dark, [0.19, 0.48, 0.19], [x, 0.27, z]);
+      }
+      addAnimalBox(group, coat, [0.22, 0.25, 0.22], [-0.62, 1.05, 0]);
+    } else if (spec.kind === 'goat') {
+      // Narrower body, long muzzle, upright ears and paired swept horns.
+      addAnimalBox(group, coat, [1.08, 0.72, 0.62], [-0.08, 0.78, 0]);
+      addAnimalBox(group, lightCoat, [0.48, 0.57, 0.43], [0.55, 1.04, 0.02]);
+      addAnimalBox(group, noseMat, [0.3, 0.25, 0.34], [0.86, 0.88, 0.02]);
+      for (const side of [-1, 1]) {
+        addAnimalBox(group, eyeMat, [0.05, 0.075, 0.055], [0.68, 1.16, side * 0.205]);
+        addAnimalBox(group, lightCoat, [0.34, 0.12, 0.15], [0.47, 1.29, side * 0.27], [0, 0, side * 0.22]);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.42, 5), dark);
+        horn.position.set(0.43, 1.55, side * 0.16);
+        horn.rotation.z = -0.22;
+        horn.rotation.x = side * -0.2;
+        horn.castShadow = true;
+        group.add(horn);
+      }
+      for (const x of [-0.42, 0.32]) for (const z of [-0.2, 0.2]) {
+        addAnimalBox(group, dark, [0.16, 0.52, 0.16], [x, 0.27, z]);
+      }
+      addAnimalBox(group, dark, [0.13, 0.28, 0.13], [-0.68, 0.91, 0]);
+      addAnimalBox(group, lightCoat, [0.2, 0.2, 0.2], [0.02, 1.12, 0]);
+    } else {
+      // Chicken silhouette: compact body, wings, upright head, beak, comb,
+      // tail feathers, eyes and two orange legs.
+      addAnimalBox(group, coat, [0.58, 0.52, 0.48], [-0.04, 0.49, 0]);
+      addAnimalBox(group, lightCoat, [0.3, 0.34, 0.3], [0.35, 0.76, 0.02]);
+      for (const side of [-1, 1]) {
+        addAnimalBox(group, coat, [0.34, 0.28, 0.12], [-0.08, 0.52, side * 0.28], [side * 0.12, 0, -0.12]);
+        addAnimalBox(group, eyeMat, [0.045, 0.065, 0.045], [0.47, 0.81, side * 0.14]);
+      }
+      addAnimalBox(group, noseMat, [0.22, 0.13, 0.16], [0.58, 0.7, 0.02]);
+      addAnimalBox(group, dark, [0.12, 0.16, 0.12], [0.3, 0.98, 0.02]);
+      addAnimalBox(group, dark, [0.1, 0.1, 0.11], [0.19, 0.93, 0.02]);
+      addAnimalBox(group, noseMat, [0.11, 0.16, 0.12], [0.39, 0.58, 0.02]);
+      for (const side of [-1, 1]) {
+        addAnimalBox(group, coat, [0.22, 0.2, 0.18], [-0.42, 0.68, side * 0.12], [side * 0.18, 0, -0.3]);
+        addAnimalBox(group, coat, [0.22, 0.18, 0.16], [-0.38, 0.6, side * 0.1], [side * 0.15, 0, -0.48]);
+        addAnimalBox(group, legMat, [0.075, 0.32, 0.075], [-0.12, 0.16, side * 0.13]);
+        addAnimalBox(group, legMat, [0.22, 0.07, 0.12], [-0.02, 0.035, side * 0.13]);
+      }
+      for (let feather = 0; feather < 3; feather++) {
+        addAnimalBox(group, lightCoat, [0.28, 0.12, 0.12], [-0.43 - feather * 0.035, 0.72 + feather * 0.09, (feather - 1) * 0.13], [0, 0, -0.35]);
+      }
     }
-    group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
     const x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
     const animal = { group, x, z, targetX: x, targetZ: z, wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5), phase: rng() * 6 };
-    animal.combatant = createWorldCombatant(group, { eyeHeight: spec.kind === 'chicken' ? 1.05 : 1.65, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
+    const eyeHeight = spec.kind === 'chicken' ? 0.88 : spec.kind === 'goat' ? 1.58 : 1.35;
+    animal.combatant = createWorldCombatant(group, { eyeHeight, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
     animal.combatant.kind = spec.kind;
     animal.combatant.label = spec.kind;
     combatants.push(animal.combatant);
