@@ -133,11 +133,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     groundTransition.material.side = THREE.DoubleSide;
     root.add(groundTransition);
 
-    const height = isHall ? 3.8 : 2.65;
+    const height = isHall ? 4.8 : 2.65;
+    const doorWidth = isHall ? 2.0 : 1.5;
     const wallMat = isHall ? materials.hall : materials.wall;
     // Leave a real doorway gap in the circular wall. The wall and roof are
     // open-ended shells, so the building has a visible, accessible interior.
-    const doorwayHalfAngle = Math.asin(Math.min(0.8, 0.82 / radius));
+    const doorwayHalfAngle = Math.asin(Math.min(0.8, (doorWidth * 0.5 + 0.07) / radius));
     const wallStart = doorAngle + doorwayHalfAngle;
     const wallLength = Math.PI * 2 - doorwayHalfAngle * 2;
     // Keep the wall plumb: tapering the bottom outward created visibly
@@ -149,8 +150,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     wallShell.material.side = THREE.DoubleSide;
     const roofMat = (roofType === 'grass' ? materials.grass : materials.thatch).clone();
     roofMat.side = THREE.DoubleSide;
-    const roof = addMesh(new THREE.ConeGeometry(radius * 1.22, isHall ? 2.4 : 1.9, 40, 1, true),
-      roofMat, x, y + height + (isHall ? 1.1 : 0.82), z);
+    const roof = addMesh(new THREE.ConeGeometry(radius * (isHall ? 1.28 : 1.22), isHall ? 2.8 : 1.9, 40, 1, true),
+      roofMat, x, y + height + (isHall ? 1.35 : 0.82), z);
     roof.name = isHall ? 'town-hall-roof-shell' : 'hut-roof-shell';
     // One level foundation slab runs beneath the wall ring and slightly
     // beyond it. This overlaps the wall base so no daylight gap is visible.
@@ -259,186 +260,281 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // Door frame: two upright jambs and a substantial lintel make the
     // entrance read as a built opening rather than a hole in the wall.
     const jambLeft = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
-      x + dx * (radius - 0.02) - Math.cos(doorAngle) * 0.76, y + 1.0,
-      z + dz * (radius - 0.02) + Math.sin(doorAngle) * 0.76);
+      x + dx * (radius - 0.02) - Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.0,
+      z + dz * (radius - 0.02) + Math.sin(doorAngle) * (doorWidth * 0.5 + 0.01));
     jambLeft.rotation.y = doorAngle;
     const jambRight = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
-      x + dx * (radius - 0.02) + Math.cos(doorAngle) * 0.76, y + 1.0,
-      z + dz * (radius - 0.02) - Math.sin(doorAngle) * 0.76);
+      x + dx * (radius - 0.02) + Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.0,
+      z + dz * (radius - 0.02) - Math.sin(doorAngle) * (doorWidth * 0.5 + 0.01));
     jambRight.rotation.y = doorAngle;
-    const threshold = addMesh(new THREE.BoxGeometry(1.5, 0.12, 0.38), materials.wood,
+    const threshold = addMesh(new THREE.BoxGeometry(doorWidth, 0.12, 0.38), materials.wood,
       x + dx * (radius - 0.08), interiorFloorY - 0.042, z + dz * (radius - 0.08));
     threshold.rotation.y = doorAngle;
     // Hinge the door at its left edge (as viewed from outside), not its center.
     const doorPivot = new THREE.Group();
     doorPivot.position.set(
-      x + dx * (radius + 0.035) - Math.cos(doorAngle) * 0.75,
+      x + dx * (radius + 0.035) - Math.cos(doorAngle) * (doorWidth * 0.5),
       y + 0.9,
-      z + dz * (radius + 0.035) + Math.sin(doorAngle) * 0.75
+      z + dz * (radius + 0.035) + Math.sin(doorAngle) * (doorWidth * 0.5)
     );
     doorPivot.rotation.y = doorAngle;
     root.add(doorPivot);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.86, 0.16), materials.door);
-    door.position.x = 0.73;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.06, 1.86, 0.16), materials.door);
+    door.position.x = (doorWidth - 0.06) * 0.5;
     door.castShadow = true;
     door.receiveShadow = true;
     doorPivot.add(door);
     // Small lintel makes the entrance legible at gameplay distance.
-    const lintel = addMesh(new THREE.BoxGeometry(1.62, 0.16, 0.3), materials.wood,
+    const lintel = addMesh(new THREE.BoxGeometry(doorWidth + 0.12, 0.16, 0.3), materials.wood,
       x + dx * (radius + 0.05), y + 1.96, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
 
-    // Interior furnishings are placed in a local doorway-facing coordinate
-    // frame so every hut has a readable, furnished room when entered.
-    const interior = new THREE.Group();
-    interior.position.set(x, interiorFloorY + 0.025, z);
-    interior.rotation.y = doorAngle;
-    root.add(interior);
-    const insideBox = (name, geometry, material, px, py, pz) => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = name;
-      mesh.position.set(px, py, pz);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      interior.add(mesh);
-      return mesh;
-    };
-    const timber = materials.wood;
-    const linen = new THREE.MeshStandardMaterial({ color: isHall ? 0x8f7852 : 0x9b8064, roughness: 1 });
-    const pale = new THREE.MeshStandardMaterial({ color: 0xc5b99b, roughness: 1 });
-    const darkStone = new THREE.MeshStandardMaterial({ color: 0x514d45, roughness: 1 });
-    // Bed / sleeping pallet against the rear-left wall.
-    insideBox('interior-bed-frame', new THREE.BoxGeometry(1.25, 0.2, 1.75), timber, -radius * 0.34, 0.17, -radius * 0.34);
-    insideBox('interior-bed-mattress', new THREE.BoxGeometry(1.12, 0.16, 1.58), linen, -radius * 0.34, 0.34, -radius * 0.34);
-    insideBox('interior-bed-pillow', new THREE.BoxGeometry(0.72, 0.13, 0.38), pale, -radius * 0.34, 0.47, -radius * 0.82);
-    // Work table and stools near the opposite wall.
-    insideBox('interior-table-top', new THREE.BoxGeometry(1.25, 0.13, 0.82), timber, radius * 0.34, 0.82, -radius * 0.12);
-    for (const [sx, sz] of [[-0.48,-0.27],[0.48,-0.27],[-0.48,0.27],[0.48,0.27]]) {
-      insideBox('interior-table-leg', new THREE.BoxGeometry(0.12, 0.78, 0.12), timber,
-        radius * 0.34 + sx, 0.39, -radius * 0.12 + sz);
-    }
-    insideBox('interior-stool-seat', new THREE.BoxGeometry(0.48, 0.14, 0.48), timber, radius * 0.28, 0.48, radius * 0.52);
-    insideBox('interior-stool-leg-a', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.12, 0.225, radius * 0.38);
-    insideBox('interior-stool-leg-b', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.44, 0.225, radius * 0.38);
-    // Storage chest and wall shelf.
-    insideBox('interior-storage-chest', new THREE.BoxGeometry(0.86, 0.62, 0.62), timber, -radius * 0.55, 0.34, radius * 0.18);
-    insideBox('interior-chest-lid', new THREE.BoxGeometry(0.9, 0.12, 0.66), pale, -radius * 0.55, 0.7, radius * 0.18);
-    insideBox('interior-wall-shelf', new THREE.BoxGeometry(1.1, 0.12, 0.3), timber, radius * 0.25, 1.72, -radius * 0.72);
-    for (let i = 0; i < 3; i++) {
-      insideBox('interior-shelf-pot', new THREE.CylinderGeometry(0.11, 0.14, 0.24, 7), pale,
-        radius * 0.02 + i * 0.32, 1.9, -radius * 0.72);
-    }
-    // Stone hearth and a dark fire bed; no active flame/light is spawned.
-    insideBox('interior-hearth', new THREE.CylinderGeometry(0.58, 0.68, 0.22, 8), darkStone,
-      0, 0.12, -radius * 0.72);
-    insideBox('interior-fire-bed', new THREE.CylinderGeometry(0.32, 0.32, 0.06, 8),
-      new THREE.MeshStandardMaterial({ color: 0x282522, roughness: 1 }), 0, 0.25, -radius * 0.72);
-    // Exposed roof rafters add visible structure from inside the room.
-    for (let beam = -1; beam <= 1; beam++) {
-      const rafter = insideBox('interior-roof-rafter',
-        new THREE.BoxGeometry(0.12, height * 0.72, 0.14), timber,
-        beam * radius * 0.48, height * 0.48, -radius * 0.12);
-      rafter.rotation.z = beam * 0.13;
+    if (!isHall) {
+      // Interior furnishings are placed in a local doorway-facing coordinate
+      // frame so every hut has a readable, furnished room when entered.
+      const interior = new THREE.Group();
+      interior.position.set(x, interiorFloorY + 0.025, z);
+      interior.rotation.y = doorAngle;
+      root.add(interior);
+      const insideBox = (name, geometry, material, px, py, pz) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = name;
+        mesh.position.set(px, py, pz);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        interior.add(mesh);
+        return mesh;
+      };
+      const timber = materials.wood;
+      const linen = new THREE.MeshStandardMaterial({ color: isHall ? 0x8f7852 : 0x9b8064, roughness: 1 });
+      const pale = new THREE.MeshStandardMaterial({ color: 0xc5b99b, roughness: 1 });
+      const darkStone = new THREE.MeshStandardMaterial({ color: 0x514d45, roughness: 1 });
+      // Bed / sleeping pallet against the rear-left wall.
+      insideBox('interior-bed-frame', new THREE.BoxGeometry(1.25, 0.2, 1.75), timber, -radius * 0.34, 0.17, -radius * 0.34);
+      insideBox('interior-bed-mattress', new THREE.BoxGeometry(1.12, 0.16, 1.58), linen, -radius * 0.34, 0.34, -radius * 0.34);
+      insideBox('interior-bed-pillow', new THREE.BoxGeometry(0.72, 0.13, 0.38), pale, -radius * 0.34, 0.47, -radius * 0.82);
+      // Work table and stools near the opposite wall.
+      insideBox('interior-table-top', new THREE.BoxGeometry(1.25, 0.13, 0.82), timber, radius * 0.34, 0.82, -radius * 0.12);
+      for (const [sx, sz] of [[-0.48,-0.27],[0.48,-0.27],[-0.48,0.27],[0.48,0.27]]) {
+        insideBox('interior-table-leg', new THREE.BoxGeometry(0.12, 0.78, 0.12), timber,
+          radius * 0.34 + sx, 0.39, -radius * 0.12 + sz);
+      }
+      insideBox('interior-stool-seat', new THREE.BoxGeometry(0.48, 0.14, 0.48), timber, radius * 0.28, 0.48, radius * 0.52);
+      insideBox('interior-stool-leg-a', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.12, 0.225, radius * 0.38);
+      insideBox('interior-stool-leg-b', new THREE.BoxGeometry(0.09, 0.45, 0.09), timber, radius * 0.44, 0.225, radius * 0.38);
+      // Storage chest and wall shelf.
+      insideBox('interior-storage-chest', new THREE.BoxGeometry(0.86, 0.62, 0.62), timber, -radius * 0.55, 0.34, radius * 0.18);
+      insideBox('interior-chest-lid', new THREE.BoxGeometry(0.9, 0.12, 0.66), pale, -radius * 0.55, 0.7, radius * 0.18);
+      insideBox('interior-wall-shelf', new THREE.BoxGeometry(1.1, 0.12, 0.3), timber, radius * 0.25, 1.72, -radius * 0.72);
+      for (let i = 0; i < 3; i++) {
+        insideBox('interior-shelf-pot', new THREE.CylinderGeometry(0.11, 0.14, 0.24, 7), pale,
+          radius * 0.02 + i * 0.32, 1.9, -radius * 0.72);
+      }
+      // Stone hearth and a dark fire bed; no active flame/light is spawned.
+      insideBox('interior-hearth', new THREE.CylinderGeometry(0.58, 0.68, 0.22, 8), darkStone,
+        0, 0.12, -radius * 0.72);
+      insideBox('interior-fire-bed', new THREE.CylinderGeometry(0.32, 0.32, 0.06, 8),
+        new THREE.MeshStandardMaterial({ color: 0x282522, roughness: 1 }), 0, 0.25, -radius * 0.72);
+      // Exposed roof rafters add visible structure from inside the room.
+      for (let beam = -1; beam <= 1; beam++) {
+        const rafter = insideBox('interior-roof-rafter',
+          new THREE.BoxGeometry(0.12, height * 0.72, 0.14), timber,
+          beam * radius * 0.48, height * 0.48, -radius * 0.12);
+        rafter.rotation.z = beam * 0.13;
+      }
+  
+      // Fine construction details turn the placeholder props into recognizable
+      // furniture. Keep these pieces parented to the interior so the whole room
+      // remains aligned with the doorway and terrain-following floor.
+      const iron = new THREE.MeshStandardMaterial({ color: 0x34322e, metalness: 0.55, roughness: 0.72 });
+      const brass = new THREE.MeshStandardMaterial({ color: 0x927342, metalness: 0.58, roughness: 0.58 });
+      const blanket = new THREE.MeshStandardMaterial({ color: isHall ? 0x687b72 : 0x7d5140, roughness: 1 });
+      const grain = new THREE.MeshStandardMaterial({ color: 0x806044, roughness: 1 });
+      const pottery = new THREE.MeshStandardMaterial({ color: 0x9a6748, roughness: 0.9, flatShading: true });
+      const detailBox = (name, size, px, py, pz, material = timber, rotation = null) => {
+        const mesh = insideBox(name, new THREE.BoxGeometry(...size), material, px, py, pz);
+        if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        return mesh;
+      };
+      const detailCylinder = (name, radiusTop, radiusBottom, h, px, py, pz, material, segments = 8) =>
+        insideBox(name, new THREE.CylinderGeometry(radiusTop, radiusBottom, h, segments), material, px, py, pz);
+  
+      // Bed: raised corner posts, side rails, folded blanket and stitched edging.
+      const bedX = -radius * 0.34, bedZ = -radius * 0.34;
+      for (const sx of [-0.55, 0.55]) for (const sz of [-0.78, 0.78]) {
+        detailBox('bed-corner-post', [0.1, 0.48, 0.1], bedX + sx, 0.28, bedZ + sz);
+        detailBox('bed-post-cap', [0.16, 0.08, 0.16], bedX + sx, 0.55, bedZ + sz, pale);
+      }
+      for (const sx of [-0.58, 0.58]) detailBox('bed-side-rail', [0.09, 0.16, 1.52], bedX + sx, 0.22, bedZ, grain);
+      detailBox('bed-foot-rail', [1.12, 0.16, 0.09], bedX, 0.22, bedZ + 0.78, grain);
+      detailBox('bed-folded-blanket', [1.08, 0.075, 0.78], bedX, 0.455, bedZ + 0.25, blanket);
+      for (let stitch = -2; stitch <= 2; stitch++) {
+        detailBox('bed-blanket-stitch', [0.018, 0.012, 0.66], bedX + stitch * 0.2, 0.499, bedZ + 0.25, pale);
+      }
+  
+      // Table: individual plank seams, apron rails, pegged joints and a small
+      // handmade bowl with a visible rim.
+      const tableX = radius * 0.34, tableZ = -radius * 0.12;
+      for (let plank = -1; plank <= 1; plank++) {
+        detailBox('table-top-plank-seam', [1.19, 0.012, 0.012], tableX, 0.892, tableZ + plank * 0.22, grain);
+      }
+      for (const side of [-1, 1]) {
+        detailBox('table-apron-rail', [0.1, 0.18, 0.68], tableX + side * 0.52, 0.67, tableZ, grain);
+        detailBox('table-end-apron', [0.98, 0.18, 0.1], tableX, 0.67, tableZ + side * 0.32, grain);
+      }
+      detailCylinder('table-bowl', 0.2, 0.14, 0.13, tableX - 0.28, 0.96, tableZ, pottery, 9);
+      insideBox('table-bowl-rim', new THREE.TorusGeometry(0.17, 0.025, 6, 12), pottery,
+        tableX - 0.28, 1.03, tableZ).rotation.x = Math.PI / 2;
+  
+      // Stool gains four proper legs and a lower stretcher rather than floating
+      // on two supports.
+      const stoolX = radius * 0.28, stoolZ = radius * 0.52;
+      for (const sx of [-0.17, 0.17]) for (const sz of [-0.17, 0.17]) {
+        detailBox('stool-leg', [0.085, 0.43, 0.085], stoolX + sx, 0.22, stoolZ + sz, grain);
+      }
+      detailBox('stool-crossbar', [0.38, 0.07, 0.07], stoolX, 0.16, stoolZ, grain);
+  
+      // Chest: reinforced corners, dark iron straps, hinge plates and a front
+      // latch make the lid and opening edge easy to read.
+      const chestX = -radius * 0.55, chestZ = radius * 0.18;
+      for (const sx of [-0.4, 0.4]) {
+        detailBox('chest-front-iron-strap', [0.07, 0.55, 0.025], chestX + sx, 0.36, chestZ + 0.315, iron);
+        detailBox('chest-lid-iron-strap', [0.07, 0.025, 0.62], chestX + sx, 0.765, chestZ, iron);
+        detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ - 0.25, grain);
+        detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ + 0.25, grain);
+      }
+      detailBox('chest-lock-plate', [0.18, 0.2, 0.035], chestX, 0.43, chestZ + 0.34, iron);
+      detailBox('chest-lock-pin', [0.07, 0.08, 0.055], chestX, 0.42, chestZ + 0.37, brass);
+      for (const sx of [-0.28, 0.28]) {
+        detailBox('chest-hinge', [0.18, 0.06, 0.035], chestX + sx, 0.76, chestZ - 0.31, iron);
+      }
+  
+      // Shelf brackets, pottery necks and handles.
+      for (const sx of [-0.42, 0.42]) {
+        detailBox('shelf-bracket', [0.08, 0.34, 0.08], radius * 0.25 + sx, 1.55, -radius * 0.72, grain);
+        detailBox('shelf-bracket-diagonal', [0.07, 0.28, 0.07], radius * 0.25 + sx * 0.78, 1.59, -radius * 0.66, grain, [0, 0, -0.7]);
+      }
+      for (let i = 0; i < 3; i++) {
+        const px = radius * 0.02 + i * 0.32, pz = -radius * 0.72;
+        detailCylinder('pottery-neck', 0.09, 0.12, 0.12, px, 2.02, pz, pottery, 9);
+        insideBox('pottery-rim', new THREE.TorusGeometry(0.095, 0.018, 5, 10), pottery,
+          px, 2.085, pz).rotation.x = Math.PI / 2;
+        insideBox('pottery-handle', new THREE.TorusGeometry(0.075, 0.018, 5, 10), pottery,
+          px + 0.12, 1.94, pz).rotation.y = Math.PI / 2;
+      }
+  
+      // Hearth: individually modelled fire stones, crossed logs and ash bed.
+      for (let stoneIndex = 0; stoneIndex < 10; stoneIndex++) {
+        const a = (stoneIndex / 10) * Math.PI * 2;
+        const rock = insideBox('hearth-individual-stone',
+          new THREE.DodecahedronGeometry(0.18, 0), darkStone,
+          Math.cos(a) * 0.52, 0.2, -radius * 0.72 + Math.sin(a) * 0.52);
+        rock.scale.set(1.25, 0.72, 0.9);
+      }
+      detailBox('hearth-firewood', [0.62, 0.09, 0.1], -0.04, 0.29, -radius * 0.72, grain, [0, 0.18, 0]);
+      detailBox('hearth-firewood', [0.62, 0.09, 0.1], 0.04, 0.3, -radius * 0.72, grain, [0, -0.18, 0]);
+  
+    } else {
+      // Purpose-built town hall interior: a communal council chamber, not a
+      // scaled-up sleeping hut. Keep a clear central aisle from the entrance.
+      const interior = new THREE.Group();
+      interior.name = 'town-hall-interior';
+      interior.position.set(x, interiorFloorY + 0.025, z);
+      interior.rotation.y = doorAngle;
+      root.add(interior);
+      const hallBox = (name, size, px, py, pz, material = materials.wood, rotation = null) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+        mesh.name = name;
+        mesh.position.set(px, py, pz);
+        if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
+        mesh.castShadow = true; mesh.receiveShadow = true; interior.add(mesh); return mesh;
+      };
+      const hallCylinder = (name, rt, rb, h, px, py, pz, material, segments = 12) => {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segments), material);
+        mesh.name = name; mesh.position.set(px, py, pz); mesh.castShadow = true;
+        mesh.receiveShadow = true; interior.add(mesh); return mesh;
+      };
+      const timber = materials.wood;
+      const darkWood = new THREE.MeshStandardMaterial({ color: 0x463326, roughness: 0.95 });
+      const brass = new THREE.MeshStandardMaterial({ color: 0x9c7940, metalness: 0.5, roughness: 0.6 });
+      const linen = new THREE.MeshStandardMaterial({ color: 0x66796f, roughness: 1 });
+      const stone = new THREE.MeshStandardMaterial({ color: 0x5b574d, roughness: 1 });
+      const parchment = new THREE.MeshStandardMaterial({ color: 0xc8b58e, roughness: 1 });
+
+      // Raised speaking dais and a broad council table at the rear of the room.
+      hallBox('town-hall-speakers-dais', [3.25, 0.22, 1.55], 0, 0.11, -3.05, stone);
+      hallBox('town-hall-dais-front-trim', [3.28, 0.12, 0.12], 0, 0.2, -2.27, brass);
+      hallBox('town-hall-council-table-top', [2.65, 0.18, 1.05], 0, 0.98, -3.05, darkWood);
+      for (const px of [-1.12, 1.12]) for (const pz of [-0.38, 0.38]) {
+        hallBox('town-hall-council-table-leg', [0.16, 0.82, 0.16], px, 0.53, -3.05 + pz, timber);
+      }
+      hallBox('town-hall-ledger', [0.52, 0.055, 0.38], -0.52, 1.105, -3.02, parchment, [0, -0.18, 0]);
+      hallBox('town-hall-seal-plaque', [0.38, 0.12, 0.06], 0.58, 1.12, -2.5, brass);
+      // A lectern faces the entrance; its top is angled toward visitors.
+      hallBox('town-hall-lectern-pedestal', [0.34, 0.86, 0.34], 0, 0.54, -1.72, timber);
+      hallBox('town-hall-lectern-top', [0.72, 0.12, 0.52], 0, 1.02, -1.72, darkWood, [-0.22, 0, 0]);
+      hallBox('town-hall-lectern-book', [0.42, 0.045, 0.32], 0, 1.105, -1.72, parchment, [-0.22, 0, 0]);
+
+      // Two banks of benches leave a 1.8m-wide unobstructed entrance aisle.
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 2; row++) {
+          const bz = 0.45 - row * 1.35;
+          const bx = side * 2.45;
+          hallBox('town-hall-public-bench-seat', [1.55, 0.16, 0.48], bx, 0.52, bz, darkWood);
+          for (const lx of [-0.62, 0.62]) for (const lz of [-0.16, 0.16]) {
+            hallBox('town-hall-public-bench-leg', [0.12, 0.48, 0.12], bx + lx, 0.24, bz + lz, timber);
+          }
+          hallBox('town-hall-bench-back', [1.55, 0.55, 0.12], bx, 0.82, bz - side * 0.2, timber);
+        }
+      }
+      // Wall-mounted notice boards and storage cupboards.
+      for (const side of [-1, 1]) {
+        const board = hallBox('town-hall-notice-board', [1.35, 1.05, 0.12], side * 3.9, 1.95, -0.55, darkWood);
+        board.rotation.y = side * -0.18;
+        hallBox('town-hall-notice-parchment', [1.08, 0.78, 0.035], side * 3.9, 1.98, -0.475, parchment);
+        hallBox('town-hall-notice-crossbar', [1.12, 0.055, 0.045], side * 3.9, 2.0, -0.44, brass);
+        hallBox('town-hall-storage-cupboard', [0.72, 1.55, 0.72], side * 4.05, 0.8, 2.0, timber);
+        for (const yShelf of [0.45, 1.0, 1.45]) {
+          hallBox('town-hall-cupboard-shelf', [0.76, 0.08, 0.76], side * 4.05, yShelf, 2.0, darkWood);
+        }
+      }
+      // Four substantial timber posts carry the roof; radial braces and a
+      // central king post make the roof structure legible from inside.
+      for (const [px, pz] of [[-3.65,-2.0],[3.65,-2.0],[-3.65,2.0],[3.65,2.0]]) {
+        hallBox('town-hall-roof-support-post', [0.28, height - 0.25, 0.28], px, (height - 0.25) * 0.5, pz, darkWood);
+        hallBox('town-hall-post-capital', [0.48, 0.18, 0.48], px, height - 0.32, pz, brass);
+      }
+      hallBox('town-hall-central-king-post', [0.3, 1.45, 0.3], 0, height - 0.65, -0.15, darkWood);
+      for (let beam = 0; beam < 8; beam++) {
+        const angle = beam * Math.PI / 4;
+        const length = radius * 1.08;
+        const rafter = hallBox('town-hall-radial-roof-rafter', [0.16, 0.18, length],
+          Math.sin(angle) * length * 0.38, height - 0.28, Math.cos(angle) * length * 0.38, timber);
+        rafter.rotation.y = angle;
+        rafter.rotation.x = -0.28;
+      }
+      // Two enclosed stone braziers provide readable civic-room fixtures.
+      for (const side of [-1, 1]) {
+        hallCylinder('town-hall-brazier-foot', 0.38, 0.46, 0.22, side * 3.45, 0.11, 0.15, stone, 8);
+        hallCylinder('town-hall-brazier-column', 0.22, 0.28, 0.72, side * 3.45, 0.58, 0.15, darkWood, 8);
+        hallCylinder('town-hall-brazier-bowl', 0.48, 0.3, 0.22, side * 3.45, 1.05, 0.15, brass, 8);
+        hallCylinder('town-hall-brazier-ash', 0.28, 0.28, 0.05, side * 3.45, 1.19, 0.15, stone, 8);
+      }
+      // Decorative circular floor inlay anchors the chamber without blocking
+      // movement through the central aisle.
+      const inlay = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.68, 48), brass);
+      inlay.name = 'town-hall-floor-inlay'; inlay.rotation.x = -Math.PI / 2;
+      inlay.position.set(0, 0.035, 0.15); inlay.receiveShadow = true; interior.add(inlay);
     }
 
-    // Fine construction details turn the placeholder props into recognizable
-    // furniture. Keep these pieces parented to the interior so the whole room
-    // remains aligned with the doorway and terrain-following floor.
-    const iron = new THREE.MeshStandardMaterial({ color: 0x34322e, metalness: 0.55, roughness: 0.72 });
-    const brass = new THREE.MeshStandardMaterial({ color: 0x927342, metalness: 0.58, roughness: 0.58 });
-    const blanket = new THREE.MeshStandardMaterial({ color: isHall ? 0x687b72 : 0x7d5140, roughness: 1 });
-    const grain = new THREE.MeshStandardMaterial({ color: 0x806044, roughness: 1 });
-    const pottery = new THREE.MeshStandardMaterial({ color: 0x9a6748, roughness: 0.9, flatShading: true });
-    const detailBox = (name, size, px, py, pz, material = timber, rotation = null) => {
-      const mesh = insideBox(name, new THREE.BoxGeometry(...size), material, px, py, pz);
-      if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-      return mesh;
-    };
-    const detailCylinder = (name, radiusTop, radiusBottom, h, px, py, pz, material, segments = 8) =>
-      insideBox(name, new THREE.CylinderGeometry(radiusTop, radiusBottom, h, segments), material, px, py, pz);
-
-    // Bed: raised corner posts, side rails, folded blanket and stitched edging.
-    const bedX = -radius * 0.34, bedZ = -radius * 0.34;
-    for (const sx of [-0.55, 0.55]) for (const sz of [-0.78, 0.78]) {
-      detailBox('bed-corner-post', [0.1, 0.48, 0.1], bedX + sx, 0.28, bedZ + sz);
-      detailBox('bed-post-cap', [0.16, 0.08, 0.16], bedX + sx, 0.55, bedZ + sz, pale);
-    }
-    for (const sx of [-0.58, 0.58]) detailBox('bed-side-rail', [0.09, 0.16, 1.52], bedX + sx, 0.22, bedZ, grain);
-    detailBox('bed-foot-rail', [1.12, 0.16, 0.09], bedX, 0.22, bedZ + 0.78, grain);
-    detailBox('bed-folded-blanket', [1.08, 0.075, 0.78], bedX, 0.455, bedZ + 0.25, blanket);
-    for (let stitch = -2; stitch <= 2; stitch++) {
-      detailBox('bed-blanket-stitch', [0.018, 0.012, 0.66], bedX + stitch * 0.2, 0.499, bedZ + 0.25, pale);
-    }
-
-    // Table: individual plank seams, apron rails, pegged joints and a small
-    // handmade bowl with a visible rim.
-    const tableX = radius * 0.34, tableZ = -radius * 0.12;
-    for (let plank = -1; plank <= 1; plank++) {
-      detailBox('table-top-plank-seam', [1.19, 0.012, 0.012], tableX, 0.892, tableZ + plank * 0.22, grain);
-    }
-    for (const side of [-1, 1]) {
-      detailBox('table-apron-rail', [0.1, 0.18, 0.68], tableX + side * 0.52, 0.67, tableZ, grain);
-      detailBox('table-end-apron', [0.98, 0.18, 0.1], tableX, 0.67, tableZ + side * 0.32, grain);
-    }
-    detailCylinder('table-bowl', 0.2, 0.14, 0.13, tableX - 0.28, 0.96, tableZ, pottery, 9);
-    insideBox('table-bowl-rim', new THREE.TorusGeometry(0.17, 0.025, 6, 12), pottery,
-      tableX - 0.28, 1.03, tableZ).rotation.x = Math.PI / 2;
-
-    // Stool gains four proper legs and a lower stretcher rather than floating
-    // on two supports.
-    const stoolX = radius * 0.28, stoolZ = radius * 0.52;
-    for (const sx of [-0.17, 0.17]) for (const sz of [-0.17, 0.17]) {
-      detailBox('stool-leg', [0.085, 0.43, 0.085], stoolX + sx, 0.22, stoolZ + sz, grain);
-    }
-    detailBox('stool-crossbar', [0.38, 0.07, 0.07], stoolX, 0.16, stoolZ, grain);
-
-    // Chest: reinforced corners, dark iron straps, hinge plates and a front
-    // latch make the lid and opening edge easy to read.
-    const chestX = -radius * 0.55, chestZ = radius * 0.18;
-    for (const sx of [-0.4, 0.4]) {
-      detailBox('chest-front-iron-strap', [0.07, 0.55, 0.025], chestX + sx, 0.36, chestZ + 0.315, iron);
-      detailBox('chest-lid-iron-strap', [0.07, 0.025, 0.62], chestX + sx, 0.765, chestZ, iron);
-      detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ - 0.25, grain);
-      detailBox('chest-foot', [0.13, 0.12, 0.13], chestX + sx, 0.06, chestZ + 0.25, grain);
-    }
-    detailBox('chest-lock-plate', [0.18, 0.2, 0.035], chestX, 0.43, chestZ + 0.34, iron);
-    detailBox('chest-lock-pin', [0.07, 0.08, 0.055], chestX, 0.42, chestZ + 0.37, brass);
-    for (const sx of [-0.28, 0.28]) {
-      detailBox('chest-hinge', [0.18, 0.06, 0.035], chestX + sx, 0.76, chestZ - 0.31, iron);
-    }
-
-    // Shelf brackets, pottery necks and handles.
-    for (const sx of [-0.42, 0.42]) {
-      detailBox('shelf-bracket', [0.08, 0.34, 0.08], radius * 0.25 + sx, 1.55, -radius * 0.72, grain);
-      detailBox('shelf-bracket-diagonal', [0.07, 0.28, 0.07], radius * 0.25 + sx * 0.78, 1.59, -radius * 0.66, grain, [0, 0, -0.7]);
-    }
-    for (let i = 0; i < 3; i++) {
-      const px = radius * 0.02 + i * 0.32, pz = -radius * 0.72;
-      detailCylinder('pottery-neck', 0.09, 0.12, 0.12, px, 2.02, pz, pottery, 9);
-      insideBox('pottery-rim', new THREE.TorusGeometry(0.095, 0.018, 5, 10), pottery,
-        px, 2.085, pz).rotation.x = Math.PI / 2;
-      insideBox('pottery-handle', new THREE.TorusGeometry(0.075, 0.018, 5, 10), pottery,
-        px + 0.12, 1.94, pz).rotation.y = Math.PI / 2;
-    }
-
-    // Hearth: individually modelled fire stones, crossed logs and ash bed.
-    for (let stoneIndex = 0; stoneIndex < 10; stoneIndex++) {
-      const a = (stoneIndex / 10) * Math.PI * 2;
-      const rock = insideBox('hearth-individual-stone',
-        new THREE.DodecahedronGeometry(0.18, 0), darkStone,
-        Math.cos(a) * 0.52, 0.2, -radius * 0.72 + Math.sin(a) * 0.52);
-      rock.scale.set(1.25, 0.72, 0.9);
-    }
-    detailBox('hearth-firewood', [0.62, 0.09, 0.1], -0.04, 0.29, -radius * 0.72, grain, [0, 0.18, 0]);
-    detailBox('hearth-firewood', [0.62, 0.09, 0.1], 0.04, 0.3, -radius * 0.72, grain, [0, -0.18, 0]);
     return {
-      x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
+      x, z, radius, flatGroundY, padRadius, padId, doorAngle, doorWidth, doorMesh: door, wallMesh: wallShell, doorPivot, doorOpen: false,
       doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
     };
   }
 
   // Town hall is the largest communal roundhouse, opposite the spawn-facing side.
-  const hall = addRoundHouse(0, -17, 5.2, true, 'grass', Math.PI);
+  const hall = addRoundHouse(0, -17, 6.0, true, 'grass', Math.PI);
   const huts = [];
   const hutCount = 7;
   for (let i = 0; i < hutCount; i++) {
