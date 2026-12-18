@@ -19,7 +19,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   // chunk simulation unchanged while allowing the visual horizon to extend outward.
   scene.fog = new THREE.Fog(0x141923, 145, 1550);
 
-  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 1850);
+  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 9000);
 
   // The world is a continuously animated 3D scene. Rendering at 2x device
   // pixel ratio multiplies fragment work by up to 4x on high-DPI displays.
