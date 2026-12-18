@@ -15,13 +15,13 @@
             "swarm_cap": 0
         },
         "cloth": {
-            "enabled": false,
-            "mode": "none",
+            "enabled": true,
+            "mode": "physics",
             "preset": "hood",
-            "stiffness": 0.72,
-            "damping": 0.035,
-            "gravity": 1,
-            "movement_response": 1,
+            "stiffness": 0.88,
+            "damping": 0.08,
+            "gravity": 0.55,
+            "movement_response": 0.65,
             "pin_ratio": 0.72
         }
     },
