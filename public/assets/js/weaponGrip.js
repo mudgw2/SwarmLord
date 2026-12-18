@@ -44,21 +44,19 @@ export function attachWeaponAtGrip(handBone, weaponNode, options = {}) {
   socket.rotation.copy(euler(handRotation));
   handBone.add(socket);
 
-  // Preserve the catalog-authored pivot offset (for example iron_sword's
-  // pos field). The previous implementation zeroed this value, silently
-  // discarding item-specific fitting data on every weapon attachment.
-  const authoredOffset = weaponNode.position.clone();
-  // Keep the weapon's catalog-authored orientation (rot) and apply the grip
-  // correction on top. Replacing rotation here erased the catalog rotation,
-  // which left the sword aligned with its unheld model axis.
+  // A hand socket is the authority for weapon placement. Legacy catalog
+  // pos offsets were world-placement nudges and move the handle away from the
+  // palm, so do not carry them into a grip attachment. The grip_point is the
+  // actual handle contact point and must land at the socket origin.
+  // Preserve catalog rotation, then apply any per-item grip correction.
   const authoredRotation = weaponNode.quaternion.clone();
   const gripCorrection = new THREE.Quaternion().setFromEuler(euler(gripRotation));
   weaponNode.quaternion.copy(authoredRotation).multiply(gripCorrection);
   weaponNode.updateMatrix();
   const localGrip = vector3(gripPoint)
     .multiply(weaponNode.scale)
-    .applyEuler(weaponNode.rotation);
-  weaponNode.position.copy(authoredOffset).sub(localGrip);
+    .applyQuaternion(weaponNode.quaternion);
+  weaponNode.position.copy(localGrip).negate();
 
   socket.add(weaponNode);
   socket.updateMatrixWorld(true);
