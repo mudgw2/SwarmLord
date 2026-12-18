@@ -74,7 +74,7 @@ function createLathedGarment(points, coatMat, accentMat, segments = 24, addTrimR
   return group;
 }
 
-function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
+export function createProceduralGearFallback(slot, modelKey, coatHex, accentHex) {
   const key = String(modelKey || '').toLowerCase();
   const s = String(slot || '').toLowerCase();
   const { coatMat, coatDarkMat, accentMat, trimMat } = makeGearMaterials(coatHex, accentHex);
