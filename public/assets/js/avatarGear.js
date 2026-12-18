@@ -230,6 +230,9 @@ function resolveGearSpec(slot, itemId, charCfg) {
     ...normalizedObj,
     ...(catalogEntry || {}),
     ...normalizedCustom,
+    // The supplied hood is authored at near-human scale; normalize it to a
+    // wearable head-and-nape height while preserving its original proportions.
+    ...(isClothHood ? { centerBounds: true, targetHeight: 0.42 } : {}),
   };
 }
 
