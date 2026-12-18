@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
-import { createVillage } from './world/village.js?v=20261218-chicken-ground-scale-2';
+import { createVillage } from './world/village.js?v=20261218-sheep-glb-rig-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-distant-world-gap-fix-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-instanced-holder-transform-1';
 import { createHudAndMap } from './world/hud-map.js';

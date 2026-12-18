@@ -66,43 +66,110 @@ function addLegs(root, kind, xPositions, zPositions, legMaterial, hoofMaterial, 
   }
 }
 
+let sheepSourcePromise;
+function loadSheepSource() {
+  if (!sheepSourcePromise) {
+    sheepSourcePromise = new GLTFLoader()
+      .loadAsync(new URL('../../models/livestock/sheep.glb', import.meta.url).href)
+      .then(gltf => {
+        let mesh = null;
+        gltf.scene.traverse(node => { if (!mesh && node.isMesh) mesh = node; });
+        if (!mesh) throw new Error('sheep.glb contains no mesh');
+        return mesh;
+      })
+      .catch(error => { sheepSourcePromise = null; throw error; });
+  }
+  return sheepSourcePromise;
+}
+
+function rigSheepMesh(source) {
+  const geometry = source.geometry.clone();
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const pos = geometry.getAttribute('position');
+  const height = Math.max(0.001, max.y - min.y);
+  const depth = Math.max(0.001, max.z - min.z);
+  const rootBone = new THREE.Bone(); rootBone.name = 'SheepRoot';
+  const body = new THREE.Bone(); body.name = 'Body';
+  const head = new THREE.Bone(); head.name = 'Head';
+  head.position.set(0, min.y + height * 0.69, min.z + depth * 0.39);
+  const legPositions = [
+    [-0.29, min.y + height * 0.43, min.z + depth * 0.27],
+    [ 0.29, min.y + height * 0.43, min.z + depth * 0.27],
+    [-0.29, min.y + height * 0.43, min.z + depth * 0.75],
+    [ 0.29, min.y + height * 0.43, min.z + depth * 0.75],
+  ];
+  const legs = legPositions.map((position, i) => {
+    const bone = new THREE.Bone();
+    bone.name = ['Leg.FL', 'Leg.FR', 'Leg.BL', 'Leg.BR'][i];
+    bone.position.set(...position);
+    return bone;
+  });
+  rootBone.add(body); body.add(head, ...legs); rootBone.updateMatrixWorld(true);
+  const bones = [rootBone, body, head, ...legs];
+  const skinIndex = new Uint16Array(pos.count * 4);
+  const skinWeight = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const low = smooth01((min.y + height * 0.48 - y) / (height * 0.24));
+    const headW = smooth01((z - (min.z + depth * 0.66)) / (depth * 0.20))
+      * smooth01((y - (min.y + height * 0.48)) / (height * 0.22));
+    const weights = [0, Math.max(0.04, 1 - Math.max(low, headW)), headW * 0.92, 0, 0, 0, 0];
+    for (let leg = 0; leg < 4; leg++) {
+      const [lx, , lz] = legPositions[leg];
+      const dx = (x - lx) / 0.25, dz = (z - lz) / (depth * 0.17);
+      weights[3 + leg] = low * smooth01(1 - Math.sqrt(dx * dx + dz * dz)) * 0.94;
+    }
+    const total = weights.reduce((sum, value) => sum + value, 0) || 1;
+    const selected = weights.map((weight, index) => ({ weight: weight / total, index }))
+      .filter(value => value.weight > 0.001).sort((a, b) => b.weight - a.weight).slice(0, 4);
+    const selectedTotal = selected.reduce((sum, value) => sum + value.weight, 0) || 1;
+    selected.forEach((value, slot) => {
+      skinIndex[i * 4 + slot] = value.index;
+      skinWeight[i * 4 + slot] = value.weight / selectedTotal;
+    });
+  }
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
+  const skinned = new THREE.SkinnedMesh(geometry, source.material);
+  skinned.name = 'SheepSkinnedMesh'; skinned.castShadow = true; skinned.receiveShadow = true;
+  skinned.frustumCulled = false; skinned.add(rootBone);
+  skinned.bind(new THREE.Skeleton(bones));
+  return { skinned, head, legs, groundOffset: -min.y };
+}
+
 function createSheep() {
   const root = new THREE.Group();
-  const legs = [];
-
-  // The supplied reference is a tall, angular sheep: one clean white body,
-  // a sharply contrasting black head and long dark legs. Avoid the layered
-  // round "cotton ball" silhouette from the previous pass.
-  const body = addFaceted(root, materials.wool, [-.08, 1.02, 0], [.79, .62, .48]);
-  // Broad, slightly irregular planes break up the fleece without making
-  // separate bead-like tufts.
-  addFaceted(root, materials.woolLight, [-.18, 1.35, .02], [.48, .25, .43]);
-  addFaceted(root, materials.wool, [-.48, 1.12, .015], [.30, .48, .46]);
-  addFaceted(root, materials.woolLight, [.28, 1.13, 0], [.43, .47, .46]);
-
-  const head = new THREE.Group();
-  head.position.set(.52, 1.28, 0);
-  root.add(head);
-  addFaceted(head, materials.sheepFace, [.18, -.02, 0], [.32, .34, .27]);
-  addFaceted(head, materials.sheepFace, [.40, -.19, 0], [.25, .16, .20]);
-  for (const side of [-1, 1]) {
-    // Small ears project sideways from the dark head.
-    addFaceted(head, materials.sheepEar, [.03, .04, side * .29], [.20, .075, .13]);
-    addFaceted(head, materials.eye, [.29, .08, side * .235], [.035, .045, .025], eyeGeo);
-  }
-
-  // Four long, narrow charcoal legs, visible below the rectangular fleece.
-  for (const x of [-.48, .42]) {
-    for (const z of [-.29, .29]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, .78, z);
-      root.add(pivot);
-      addSegment(pivot, materials.sheepFace, [0, 0, 0], [.015, -.67, 0], .075, .052, 5);
-      addFaceted(pivot, materials.hoof, [.02, -.68, 0], [.09, .055, .085], eyeGeo);
-      legs.push(pivot);
+  const visual = new THREE.Group();
+  visual.rotation.y = Math.PI / 2;
+  root.add(visual);
+  const model = {
+    root, legPivots: [], wingPivots: [], animatedBody: null, headPivot: null, ready: false,
+    updateAnimation(phase, moving) {
+      if (!model.ready) return;
+      const stride = moving ? 0.34 : 0.035;
+      for (let i = 0; i < rig.legs.length; i++) {
+        const pair = (i === 0 || i === 3) ? 0 : Math.PI;
+        rig.legs[i].rotation.x = Math.sin(phase + pair) * stride;
+      }
+      rig.head.rotation.x = Math.sin(phase * (moving ? 1.7 : 0.65)) * (moving ? 0.10 : 0.035);
+      rig.head.rotation.y = Math.sin(phase * 0.55) * 0.045;
     }
-  }
-  return { root, legPivots: legs, wingPivots: [], animatedBody: body, headPivot: head };
+  };
+  let rig = null;
+  model.readyPromise = loadSheepSource().then(source => {
+    if (!root.parent) return model;
+    rig = rigSheepMesh(source);
+    visual.position.y = rig.groundOffset + 0.025;
+    visual.add(rig.skinned);
+    model.headPivot = rig.head;
+    model.ready = true;
+    return model;
+  }).catch(error => {
+    console.error('[SwarmLord] Unable to load sheep.glb', error);
+    return model;
+  });
+  return model;
 }
 
 function createCow() {
