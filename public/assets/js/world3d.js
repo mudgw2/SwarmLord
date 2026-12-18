@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
 import { createVillage } from './world/village.js?v=20261218-npc-identity-separation-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-seeded-star-moons-2';
-import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-minion-spec-hero-1';
+import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-admin-model-authority-2';
 import { createHudAndMap } from './world/hud-map.js';
 import { initMinionManagement } from './world/minion-management.js?v=20261218-minion-spec-hero-1';
 
