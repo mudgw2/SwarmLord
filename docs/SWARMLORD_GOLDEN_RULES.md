@@ -77,6 +77,7 @@ After editing code:
 2. UI changes must not introduce duplicate controls, fake entities, unnecessary borders, or regressions to existing panels and interactions.
 3. Preserve the high-refresh-rate target; do not introduce an arbitrary 60 FPS cap.
 4. Optimizations must preserve visible correctness and gameplay behaviour. A faster but invisible, floating, clipped, or incorrectly counted entity is not a successful optimization.
+5. In-game UI must be borderless by default. Do not draw borders around panels, buttons, telemetry, maps, hotbars, or decorative UI; use smoked-glass surfaces, lighting, gradients, and depth instead. Borders are permitted only on form fields when they materially improve input clarity.
 
 ## 8. Regression Checklist
 
@@ -103,3 +104,4 @@ Add a dated entry whenever the user establishes a new non-negotiable project rul
 - 2026-12-18 — Established no-regression policy, responsibility-based MVC/module boundaries, ground-seated object placement, no terrain holes, and structural camera collision as project-wide invariants.
 - 2026-12-18 — Established mandatory physical separation for NPCs and animals: no body overlap/merging/clipping, with obstacle collision enforced by movement resolution.
 - 2026-12-18 — Established that Hero/Soldier promotion changes roster status only; creature species, appearance, model source, and stats must remain unchanged.
+- 2026-12-18 — Established a borderless in-game UI standard: decorative panel/control borders are prohibited; form-field borders are optional and only used for input clarity.

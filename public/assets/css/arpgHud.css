@@ -89,3 +89,72 @@
 .sl-minion-dot.health-red{background:#e53935;box-shadow:0 0 5px #e5393588}
 .sl-minion-dot.health-dead{background:#080808;box-shadow:0 0 0 1px #555}
 .sl-minion-dot.is-dismissed{opacity:.35}
+
+/* Forged-metal actionbar: cold silver sheen with fine gold inlay. */
+.sl-actionbar {
+  position:relative; gap:7px; padding:11px 13px; margin-bottom:12px;
+  background:linear-gradient(180deg,rgba(213,220,226,.2),transparent 20%),
+    linear-gradient(145deg,rgba(67,72,77,.94),rgba(17,19,22,.98) 42%,rgba(7,9,12,.98));
+  border:0!important;
+  box-shadow:0 13px 34px rgba(0,0,0,.72),0 0 22px rgba(177,146,83,.12),
+    inset 0 1px rgba(240,244,248,.24),inset 0 -3px 8px rgba(0,0,0,.86);
+  clip-path:polygon(3% 0,97% 0,100% 14%,100% 86%,97% 100%,3% 100%,0 86%,0 14%);
+}
+.sl-actionbar::before {
+  content:"";position:absolute;inset:3px 5%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(196,164,101,.12) 18%,transparent 42%,rgba(196,164,101,.1) 78%,transparent);
+}
+.sl-action-slot {
+  position:relative;width:49px;height:49px;border:0!important;color:#dce2e8!important;
+  background:linear-gradient(180deg,rgba(224,231,237,.2),transparent 34%),
+    linear-gradient(145deg,#545b62,#252a30 48%,#101317)!important;
+  box-shadow:inset 0 1px rgba(245,248,251,.32),inset 0 -3px 6px rgba(0,0,0,.88),
+    0 5px 10px rgba(0,0,0,.58),0 0 0 1px rgba(185,151,87,.2)!important;
+  text-shadow:0 2px 4px #000;transition:transform .12s ease,filter .12s ease,box-shadow .12s ease;
+}
+.sl-action-slot::after {
+  content:"";position:absolute;left:18%;right:18%;bottom:2px;height:2px;
+  background:linear-gradient(90deg,transparent,#c6a45f,rgba(224,211,177,.9),#c6a45f,transparent);
+  opacity:.72;pointer-events:none;
+}
+.sl-action-slot small {color:#e4cf9e;text-shadow:0 1px 3px #000}
+.sl-action-slot:hover {
+  border:0!important;filter:brightness(1.22);transform:translateY(-2px);
+  box-shadow:inset 0 1px rgba(255,255,255,.42),inset 0 -3px 6px rgba(0,0,0,.8),
+    0 8px 16px rgba(0,0,0,.68),0 0 13px rgba(198,164,95,.22)!important;
+}
+.sl-action-slot:active {transform:translateY(1px);filter:brightness(.94)}
+.sl-xp-wrap {
+  border:0!important;height:4px;background:linear-gradient(180deg,rgba(210,216,222,.22),rgba(3,5,8,.92));
+  box-shadow:0 0 12px rgba(0,0,0,.85),0 0 9px rgba(190,157,91,.12);
+}
+.sl-xp-fill {background:linear-gradient(90deg,#7d6b9d,#b7a7c9 45%,#c5a45e 100%);box-shadow:0 0 8px rgba(197,164,94,.42)}
+.sl-arpg-name {color:#d8dce0;text-shadow:0 1px 4px #000,0 0 12px rgba(194,158,91,.22)}
+.sl-time-toggle {
+  border:0!important;
+  background:linear-gradient(180deg,rgba(221,227,233,.16),transparent 40%),
+    linear-gradient(145deg,rgba(62,67,72,.94),rgba(9,12,16,.96))!important;
+  box-shadow:0 7px 20px rgba(0,0,0,.56),inset 0 1px rgba(239,243,247,.22),0 0 13px rgba(190,157,91,.12)!important;
+}
+.sl-time-toggle:hover {border:0!important;filter:brightness(1.2)}
+.sl-arpg-panel {
+  border:0!important;background:linear-gradient(145deg,rgba(48,51,54,.94),rgba(7,10,14,.97))!important;
+  box-shadow:0 18px 46px rgba(0,0,0,.74),inset 0 1px rgba(239,243,247,.1)!important;
+}
+.sl-arpg-panel h3,.sl-stat-row {border:0!important}
+.sl-arpg-panel h3 {color:#dfc78f;text-shadow:0 2px 6px #000}
+.sl-stat-row {background:linear-gradient(90deg,rgba(190,157,91,.07),transparent)}
+.sl-minion-dock,.sl-minion-head,.sl-minion-row,.sl-minion-detail,.sl-minion-tools,
+.sl-minion-count,.sl-minion-status,.sl-minion-avatar,.sl-minion-actions button,.sl-minion-detail button {
+  border:0!important;
+}
+.sl-minion-detail input,.sl-minion-detail select {border:1px solid rgba(190,174,135,.2)!important}
+@media(max-width:700px){.sl-actionbar{gap:3px;padding:7px}.sl-action-slot{width:34px;height:38px}}
+
+/* Final border policy: no framed controls or panels in the game HUD.
+   Preserve the orb silhouettes, fills and dimensions; remove their drawn strokes. */
+.sl-orb { border:0!important; }
+.sl-orb::after { border:0!important; box-shadow:inset 0 0 20px rgba(0,0,0,.62); }
+.sl-action-slot { box-shadow:inset 0 1px rgba(245,248,251,.32),inset 0 -3px 6px rgba(0,0,0,.88),0 5px 10px rgba(0,0,0,.58)!important; }
+.sl-action-slot:hover { box-shadow:inset 0 1px rgba(255,255,255,.42),inset 0 -3px 6px rgba(0,0,0,.8),0 8px 16px rgba(0,0,0,.68),0 0 13px rgba(198,164,95,.22)!important; }
+.sl-minion-dot.health-dead { box-shadow:none!important; }

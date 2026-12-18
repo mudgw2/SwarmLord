@@ -110,7 +110,7 @@ $initialCount = max(0, min(5000, count(
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
-  <link href="assets/css/arpgHud.css?v=20261217-minion-roster-visuals-1" rel="stylesheet">
+  <link href="assets/css/arpgHud.css?v=20261218-metallic-hotbar-telemetry-2" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
@@ -149,21 +149,6 @@ $initialCount = max(0, min(5000, count(
       width: 100%;
       height: 100%;
       cursor: crosshair;
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-    }
-
-    .world-fps-badge {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      z-index: 20;
-      padding: 4px 10px;
-      background: rgba(15, 23, 42, 0.85);
-      color: #34d399;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.85rem;
       border: 0 !important;
       border-radius: 0 !important;
       box-shadow: none !important;
@@ -425,13 +410,117 @@ $initialCount = max(0, min(5000, count(
       .world-topbar-controls { width: 100%; margin-left: 0; justify-content: flex-start; }
       .world-viewport-wrap { height: calc(100vh - 104px) !important; }
     }
+
+
+    /* Borderless game chrome: use smoked glass, light and depth instead of boxes. */
+    .world-topbar {
+      border: 0 !important;
+      box-shadow: 0 10px 30px rgba(0,0,0,.34), inset 0 -1px rgba(198,164,95,.12) !important;
+      background: linear-gradient(105deg,rgba(7,10,15,.96),rgba(24,27,32,.9) 55%,rgba(9,12,17,.96)) !important;
+    }
+    .world-brand img {
+      width: 166px !important; height: 54px !important;
+      object-fit: cover !important; object-position: center !important;
+      filter: drop-shadow(0 3px 12px rgba(0,0,0,.65));
+    }
+    .world-topbar .btn,.world-topbar .input-group-text,.world-topbar .badge {
+      border: 0 !important; box-shadow: none !important;
+      background: linear-gradient(180deg,rgba(174,184,195,.16),rgba(20,24,30,.62)) !important;
+      color: #d7dde4 !important; text-shadow: 0 1px 3px #000;
+    }
+    .world-topbar .btn-warning {
+      background: linear-gradient(180deg,#d8c18e,#9d824d) !important;
+      color: #17140f !important; text-shadow: none;
+    }
+    .world-topbar .btn:hover { filter: brightness(1.2); color: #f3dca7 !important; }
+    .world-topbar .form-control {
+      border: 1px solid rgba(190,174,135,.25) !important;
+      box-shadow: inset 0 2px 7px rgba(0,0,0,.65) !important;
+      background: rgba(4,7,11,.86) !important;
+    }
+    .world-map-window,.world-pause-menu,.world-overlay-hud .card,
+    .world-overlay-hud .card-header,.world-overlay-hud .card-body,
+    .world-pause-header,.world-pause-actions button,.world-pause-actions a,
+    .world-pause-section,.world-character-summary,.world-map-titlebar,
+    .world-map-content,.world-pause-footer,.world-overlay-hud,.alert {
+      border: 0 !important; outline: 0 !important;
+    }
+    .world-map-window,.world-pause-menu {
+      background: linear-gradient(145deg,rgba(28,31,36,.96),rgba(5,8,12,.97)) !important;
+      box-shadow: 0 24px 90px rgba(0,0,0,.76), inset 0 1px rgba(224,231,238,.09) !important;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    }
+    .world-pause-header {
+      background: linear-gradient(105deg,rgba(183,194,205,.1),rgba(183,143,72,.1),transparent);
+      box-shadow: 0 8px 24px rgba(0,0,0,.22);
+    }
+    .world-pause-actions button,.world-pause-actions a {
+      background: linear-gradient(110deg,rgba(163,175,188,.13),rgba(16,20,26,.38)) !important;
+      box-shadow: inset 0 1px rgba(235,239,244,.06), 0 5px 16px rgba(0,0,0,.2) !important;
+    }
+    .world-pause-actions button:hover,.world-pause-actions a:hover {
+      background: linear-gradient(110deg,rgba(196,169,112,.25),rgba(20,22,26,.65)) !important;
+      color: #f0dba9 !important;
+    }
+    .world-pause-section,.world-character-summary {
+      background: rgba(4,7,11,.42) !important;
+      box-shadow: inset 0 1px rgba(235,239,244,.035);
+    }
+    .world-overlay-hud .card {
+      background: linear-gradient(145deg,rgba(8,12,18,.86),rgba(16,19,24,.78)) !important;
+      box-shadow: 0 14px 34px rgba(0,0,0,.34), inset 0 1px rgba(230,235,241,.06) !important;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .world-overlay-hud .card-header {
+      background: linear-gradient(90deg,rgba(189,199,209,.1),rgba(183,143,72,.1),transparent) !important;
+      color: #e0c78e !important;
+    }
+    .world-map-titlebar {
+      background: linear-gradient(90deg,rgba(183,194,205,.12),rgba(183,143,72,.1),transparent) !important;
+      box-shadow: 0 7px 20px rgba(0,0,0,.2);
+    }
+    .telemetry-performance {
+      color: #d7c18d; font: 700 11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+      letter-spacing: .035em; text-shadow: 0 1px 4px #000;
+    }
+    .world-pause-section input,.world-pause-section select,.world-pause-section textarea {
+      border: 1px solid rgba(190,174,135,.28) !important;
+      background: rgba(3,6,10,.84) !important;
+      box-shadow: inset 0 2px 7px rgba(0,0,0,.6) !important;
+    }
+    @media (max-width:760px) {
+      .world-brand img { width: 148px !important; height: 48px !important; }
+    }
+
+    /* Catch remaining Bootstrap button outlines in the in-world menus and map. */
+    #world-stage button,#world-stage .btn {
+      border:0 !important;
+      outline:0 !important;
+    }
+    #world-stage .card,#world-stage .card-header,#world-stage .card-body,
+    #world-stage .world-map-window,#world-stage .world-map-titlebar,
+    #world-stage .world-pause-menu,#world-stage .world-pause-section {
+      border:0 !important;
+    }
+    .world-topbar {
+      box-shadow:0 10px 30px rgba(0,0,0,.34) !important;
+    }
+    .world-pause-actions button,.world-pause-actions a {
+      box-shadow:0 5px 16px rgba(0,0,0,.2) !important;
+    }
+    .world-pause-section,.world-character-summary {
+      box-shadow:none !important;
+    }
+    .world-overlay-hud .card {
+      box-shadow:0 14px 34px rgba(0,0,0,.34) !important;
+    }
   </style>
 </head>
 <body>
   <div class="world-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
     <a class="world-brand" href="roster.php" aria-label="Swarmlord — character selection">
-      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true">
-      <span class="sl-brand-wordmark">SWARMLORD</span>
+      <img src="assets/images/logo.png" alt="Swarmlord" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
     </a>
     <div class="world-topbar-controls d-flex flex-wrap align-items-center gap-2">
       <div class="input-group input-group-sm" style="width: 185px;">
@@ -455,8 +544,6 @@ $initialCount = max(0, min(5000, count(
 
   <div class="world-viewport-wrap" id="world-stage">
     <canvas id="world-canvas"></canvas>
-
-    <div class="world-fps-badge" id="hud-fps">FPS: --</div>
 
     <section id="sl-arpg-hud" aria-label="Character combat HUD">
       <button class="sl-time-toggle" id="sl-time-toggle" type="button" title="Toggle day and night" aria-label="Toggle day and night"><span class="sl-time-icon" id="sl-time-icon">☀</span><span class="sl-time-phase" id="sl-time-phase">DAY</span></button>
@@ -597,6 +684,7 @@ $initialCount = max(0, min(5000, count(
       <div class="card mb-2">
         <div class="card-header py-2 fw-semibold small">Live Telemetry</div>
         <div class="card-body py-2 small hud-muted">
+          <div class="telemetry-performance mb-2" id="hud-fps">FPS: --</div>
           <div class="mb-1">Position: <strong class="text-warning" id="hud-pos">(0.0, 0.0)</strong></div>
           <div class="mb-1">Active Minions: <strong class="text-warning" id="hud-minions">0 / 0</strong></div>
           <div class="mb-1">Swarm Order: <strong class="text-success" id="hud-rally">Following Player</strong></div>
