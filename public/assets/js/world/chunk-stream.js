@@ -290,6 +290,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     sunColor: new THREE.Color(),
     hemiSkyColor: new THREE.Color(),
     hemiGroundColor: new THREE.Color(),
+    daylight: 1,
   };
   const skyStops = [
     [0, 0x07101e], [5, 0x17263a], [6, 0x9b6d68],
@@ -342,6 +343,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
 
     const solarElevation = Math.sin(((hour - 6) / 24) * Math.PI * 2);
     const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.12, 0.2);
+    worldClock.daylight = daylight;
     dirLight.color.copy(worldClock.sunColor);
     dirLight.intensity = 0.035 + daylight * 1.48;
     hemiLight.intensity = 0.16 + daylight * 0.82;
@@ -392,6 +394,11 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     ).normalize();
 
     celestialGroup.position.copy(focusPos);
+    stars.material.opacity = 0.82 * (1 - worldClock.daylight);
+    for (const planet of planets) {
+      planet.mesh.material.transparent = true;
+      planet.mesh.material.opacity = 0.22 + (1 - worldClock.daylight) * 0.78;
+    }
     sun.position.copy(sunDirection).multiplyScalar(radius);
     moon.position.copy(sunDirection).multiplyScalar(-radius * 0.96);
 
