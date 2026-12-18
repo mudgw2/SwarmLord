@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export const CHUNK_SIZE = 48;
-export const CHUNK_SEGMENTS = 16;
+export const CHUNK_SEGMENTS = 24;
 export const LOAD_RADIUS = 1;
 export const UNLOAD_RADIUS = 2;
 
@@ -13,7 +13,7 @@ export function chunkKey(cx, cz) {
 export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x141923);
-  scene.fog = new THREE.Fog(0x141923, 42, 105);
+  scene.fog = new THREE.Fog(0x141923, 180, 520);
 
   const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 260);
 
@@ -129,7 +129,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
     });
   }
 
-  const rockGeo = new THREE.DodecahedronGeometry(1.1, 0);
+  const rockGeo = new THREE.DodecahedronGeometry(1.1, 1);
+  const treeTrunkGeo = new THREE.CylinderGeometry(0.13, 0.22, 2.4, 5);
+  const treeCanopyGeo = new THREE.ConeGeometry(1.25, 3.8, 6);
+  const bushGeo = new THREE.IcosahedronGeometry(0.8, 1);
   const beaconGeo = new THREE.OctahedronGeometry(0.9, 0);
 
   const loadedChunks = new Map();
@@ -180,7 +183,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
 
     // Rocks share geometry and material within a chunk. One InstancedMesh
     // replaces up to ten individual draw calls while retaining seeded transforms.
-    const rockCount = 5 + Math.floor(rng() * 6);
+    const rockCount = Math.floor((7 + rng() * 11) * (biome.rocks || 0.6));
     const chunkOccluders = [];
     const rockInstances = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     rockInstances.name = `chunk-rocks-${key}`;
@@ -192,7 +195,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       const rx = originX + 4 + rng() * (CHUNK_SIZE - 8);
       const rz = originZ + 4 + rng() * (CHUNK_SIZE - 8);
       if (Math.hypot(rx, rz) < 4.5) continue;
-      const sy = 0.7 + rng() * 1.5;
+      const sy = 0.45 + Math.pow(rng(), 1.8) * 3.2;
       instanceTransform.position.set(rx, terrain.getGroundHeight(rx, rz) + 0.5 * sy, rz);
       instanceTransform.rotation.set(0, rng() * Math.PI * 2, 0);
       instanceTransform.scale.set(0.9 + rng() * 0.5, sy, 0.9 + rng() * 0.5);
@@ -206,6 +209,79 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       group.add(rockInstances);
       chunkOccluders.push(rockInstances);
       stealthOccluders.push(rockInstances);
+    }
+
+    // Seeded vegetation is biome-weighted and instanced to keep draw calls low.
+    const treeCount = Math.floor((2 + rng() * 10) * (biome.trees || 0));
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x594332, roughness: 1 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: biome.treeHex || 0x426b43, roughness: 0.95 });
+    if (treeCount > 0) {
+      const trunks = new THREE.InstancedMesh(treeTrunkGeo, trunkMat, treeCount);
+      const canopies = new THREE.InstancedMesh(treeCanopyGeo, canopyMat, treeCount);
+      trunks.name = `chunk-tree-trunks-${key}`;
+      canopies.name = `chunk-tree-canopies-${key}`;
+      let count = 0;
+      for (let i = 0; i < treeCount; i++) {
+        const tx = originX + 3 + rng() * (CHUNK_SIZE - 6);
+        const tz = originZ + 3 + rng() * (CHUNK_SIZE - 6);
+        if (Math.hypot(tx, tz) < 5) continue;
+        const ground = terrain.getGroundHeight(tx, tz);
+        if (terrain.getWaterLevelAt?.(tx, tz) !== null && terrain.getWaterLevelAt?.(tx, tz) !== undefined) continue;
+        const scale = 0.65 + rng() * 1.15;
+        instanceTransform.position.set(tx, ground + 1.2 * scale, tz);
+        instanceTransform.rotation.set(0, rng() * Math.PI * 2, 0);
+        instanceTransform.scale.set(scale, scale, scale);
+        instanceTransform.updateMatrix();
+        trunks.setMatrixAt(count, instanceTransform.matrix);
+        instanceTransform.position.y = ground + 3.0 * scale;
+        instanceTransform.scale.set(scale, scale, scale);
+        instanceTransform.updateMatrix();
+        canopies.setMatrixAt(count, instanceTransform.matrix);
+        count++;
+      }
+      trunks.count = count;
+      canopies.count = count;
+      trunks.castShadow = canopies.castShadow = true;
+      trunks.receiveShadow = canopies.receiveShadow = true;
+      group.add(trunks, canopies);
+    }
+
+    const bushCount = Math.floor((3 + rng() * 12) * (biome.bushes || 0));
+    if (bushCount > 0) {
+      const bushMat = new THREE.MeshStandardMaterial({ color: biome.bushHex || biome.treeHex || 0x607b45, roughness: 1 });
+      const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
+      bushes.name = `chunk-bushes-${key}`;
+      let count = 0;
+      for (let i = 0; i < bushCount; i++) {
+        const bx = originX + 2 + rng() * (CHUNK_SIZE - 4);
+        const bz = originZ + 2 + rng() * (CHUNK_SIZE - 4);
+        if (Math.hypot(bx, bz) < 4.5) continue;
+        const ground = terrain.getGroundHeight(bx, bz);
+        if (terrain.getWaterLevelAt?.(bx, bz) != null) continue;
+        const scale = 0.35 + rng() * 0.75;
+        instanceTransform.position.set(bx, ground + 0.45 * scale, bz);
+        instanceTransform.rotation.set(rng() * 0.3, rng() * Math.PI * 2, rng() * 0.3);
+        instanceTransform.scale.set(scale * 1.25, scale, scale);
+        instanceTransform.updateMatrix();
+        bushes.setMatrixAt(count++, instanceTransform.matrix);
+      }
+      bushes.count = count;
+      bushes.castShadow = true;
+      group.add(bushes);
+    }
+
+    // Small seed-placed lakes use a radial shoreline rather than square water tiles.
+    const waterBodies = terrain.getWaterBodiesInBounds?.(originX, originZ, originX + CHUNK_SIZE, originZ + CHUNK_SIZE) || [];
+    for (const body of waterBodies) {
+      const water = new THREE.Mesh(
+        new THREE.CircleGeometry(body.radius, 28),
+        new THREE.MeshStandardMaterial({ color: 0x397f9b, roughness: 0.18, metalness: 0.18, transparent: true, opacity: 0.82 })
+      );
+      water.name = `seeded-water-${key}`;
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(body.x, body.level, body.z);
+      water.receiveShadow = true;
+      group.add(water);
     }
 
     let beaconMat = null;
