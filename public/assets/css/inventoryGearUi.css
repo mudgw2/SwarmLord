@@ -695,3 +695,88 @@
     min-height: 260px !important;
   }
 }
+
+/* Borderless forged-silver / antique-gold inventory and gear treatment. */
+#sl-inv-gear-overlay .sl-inv-window {
+  border:0!important;
+  background:linear-gradient(145deg,rgba(35,38,42,.97),rgba(7,10,14,.98))!important;
+  box-shadow:0 26px 90px rgba(0,0,0,.78),0 0 28px rgba(183,148,83,.1)!important;
+}
+#sl-inv-gear-overlay .sl-inv-topbar {
+  border:0!important;
+  background:linear-gradient(100deg,rgba(191,201,210,.18),rgba(169,132,65,.14),rgba(11,14,18,.7))!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.24);
+}
+#sl-inv-gear-overlay .sl-panel,
+#sl-inv-gear-overlay .sl-panel-header,
+#sl-inv-gear-overlay .sl-equip-center,
+#sl-inv-gear-overlay .sl-equip-active-list,
+#sl-inv-gear-overlay .sl-equip-slot,
+#sl-inv-gear-overlay .sl-inv-cell,
+#sl-inv-gear-overlay .sl-tab,
+#sl-inv-gear-overlay .sl-inv-btn,
+#sl-inv-gear-overlay .sl-tooltip,
+#sl-inv-gear-overlay .sl-swatch {
+  border:0!important;
+  outline:0!important;
+}
+#sl-inv-gear-overlay .sl-panel {
+  background:linear-gradient(150deg,rgba(159,169,179,.075),rgba(7,10,14,.32))!important;
+}
+#sl-inv-gear-overlay .sl-panel-header {
+  color:#ddc58f!important;
+  background:linear-gradient(90deg,rgba(187,198,208,.1),rgba(174,135,68,.09),transparent)!important;
+}
+#sl-inv-gear-overlay .sl-equip-slot,
+#sl-inv-gear-overlay .sl-inv-cell,
+#sl-inv-gear-overlay .sl-tab {
+  background:linear-gradient(145deg,rgba(177,187,197,.09),rgba(5,8,12,.4))!important;
+  box-shadow:none!important;
+}
+#sl-inv-gear-overlay .sl-equip-slot.is-equipped {
+  background:linear-gradient(145deg,rgba(191,158,91,.22),rgba(28,24,17,.46))!important;
+  box-shadow:0 0 16px rgba(194,157,83,.12)!important;
+}
+#sl-inv-gear-overlay .sl-equip-slot.is-drag-over {
+  outline:0!important;
+  background:rgba(104,137,159,.24)!important;
+  box-shadow:0 0 18px rgba(153,190,211,.18)!important;
+}
+#sl-inv-gear-overlay .sl-equip-center {
+  background:radial-gradient(ellipse at center,rgba(177,191,203,.12),rgba(16,18,22,.18) 72%)!important;
+}
+#sl-inv-gear-overlay .sl-equip-active-list {
+  background:rgba(4,7,11,.34)!important;
+}
+#sl-inv-gear-overlay .sl-tab {
+  color:#c4cbd2!important;
+}
+#sl-inv-gear-overlay .sl-tab.is-active {
+  color:#f0dcae!important;
+  background:linear-gradient(110deg,rgba(181,151,91,.24),rgba(46,43,37,.58))!important;
+  box-shadow:0 0 14px rgba(194,157,83,.12)!important;
+}
+#sl-inv-gear-overlay .sl-inv-cell.has-item {
+  background:linear-gradient(145deg,rgba(179,189,199,.14),rgba(48,44,36,.42))!important;
+}
+#sl-inv-gear-overlay .sl-inv-cell.has-item:hover {
+  background:linear-gradient(145deg,rgba(199,177,128,.2),rgba(56,51,42,.55))!important;
+  box-shadow:0 0 16px rgba(194,157,83,.12)!important;
+}
+#sl-inv-gear-overlay .sl-inv-btn {
+  color:#dbe1e7!important;
+  background:linear-gradient(145deg,rgba(173,184,194,.18),rgba(13,17,22,.68))!important;
+  box-shadow:0 4px 12px rgba(0,0,0,.3)!important;
+}
+#sl-inv-gear-overlay .sl-inv-btn:hover {
+  color:#f0dba9!important;
+  background:linear-gradient(145deg,rgba(190,158,93,.25),rgba(19,20,21,.72))!important;
+}
+#sl-inv-gear-overlay .sl-tooltip {
+  background:linear-gradient(145deg,rgba(36,40,44,.98),rgba(5,8,12,.99))!important;
+  box-shadow:0 14px 38px rgba(0,0,0,.76)!important;
+}
+#sl-inv-gear-overlay .sl-stat-group-title,
+#sl-inv-gear-overlay .sl-stat-row {
+  border:0!important;
+}
