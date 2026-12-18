@@ -17,6 +17,10 @@ Multi-file PHP, JavaScript, HTML, CSS, and Bootstrap 5 project structured for se
 - `admin/index.php` — Admin backend for account status/role management, character stat editing, and audit logs.
 - `data/` — Auto-created writable JSON store (`accounts.json`, `characters.json`, `audit_log.json`).
 
+## Engineering Rules
+
+- **Required:** Read [docs/SWARMLORD_GOLDEN_RULES.md](docs/SWARMLORD_GOLDEN_RULES.md) before making code changes. It defines project-wide architecture, feature-preservation, terrain-placement, collision, and regression requirements.
+
 ## Self-Hosting Instructions
 1. Extract the zip onto a PHP-capable web server (PHP 8.0+ recommended, e.g., Apache, Nginx + PHP-FPM, or `php -S localhost:8000 -t public`).
 2. Ensure the `data/` directory (and parent folder) is writable by the web server user (`www-data`, etc.).
