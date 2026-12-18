@@ -375,6 +375,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
@@ -445,17 +446,6 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
               current = null;
             }
 
-            const coatMat = new THREE.MeshStandardMaterial({
-              color: new THREE.Color(item.coat_hex || '#3b5978'),
-              roughness: 0.45,
-              metalness: 0.25,
-            });
-            const accentMat = new THREE.MeshStandardMaterial({
-              color: new THREE.Color(item.accent_hex || '#38bdf8'),
-              roughness: 0.35,
-              metalness: 0.5,
-            });
-
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
             if (glbPath) {
@@ -464,7 +454,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 // catalog's public-relative URL into an admin-relative URL.
                 const resolvedPath = glbPath.startsWith('../public/')
                   ? glbPath
-                  : ('../public/' + glbPath.replace(/^\.\//, ''));
+                  : ('../public/' + glbPath.replace(/^Procedural model: ${item.model_key || slot}.\//, ''));
                 const gltf = await gltfLoader.loadAsync(resolvedPath);
                 if (requestId !== previewRequest) return;
                 const model = gltf.scene;
@@ -487,32 +477,14 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
               }
             }
 
-            const mesh = new THREE.Group();
-
-            if (slot === 'head') {
-              mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), coatMat));
-              const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.36), accentMat);
-              crest.position.set(0, 0.2, 0);
-              mesh.add(crest);
-            } else if (slot === 'torso') {
-              mesh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.55, 20), coatMat));
-              const trim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 20), accentMat);
-              mesh.add(trim);
-            } else if (slot === 'legs') {
-              for (const offsetX of [-0.11, 0.11]) {
-                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.52, 14), coatMat);
-                leg.position.set(offsetX, 0, 0);
-                mesh.add(leg);
-              }
-            } else {
-              const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 14), coatMat);
-              shaft.rotation.z = Math.PI / 4;
-              mesh.add(shaft);
-              const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), accentMat);
-              tip.position.set(0.32, 0.32, 0);
-              tip.rotation.z = -Math.PI / 4;
-              mesh.add(tip);
-            }
+            // Use the exact procedural model builder used by the live avatar.
+            // This keeps the admin preview honest while tuning each catalog item.
+            const mesh = createProceduralGearFallback(
+              slot,
+              String(item.model_key || ''),
+              item.coat_hex || '#3b5978',
+              item.accent_hex || '#38bdf8'
+            );
 
             current = mesh;
             group.add(current);
