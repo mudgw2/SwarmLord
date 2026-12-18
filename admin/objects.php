@@ -375,7 +375,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-reference-4';
+  import { createProceduralGearFallback } from '../public/assets/js/gearBuilder.js?v=cloth-hood-glb-1';
 
   const canvasId = 'admin-object-preview-canvas';
   const titleEl = document.getElementById('obj-preview-title');
@@ -448,14 +448,15 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
 
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
-            const isReferenceClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
-            if (glbPath && !isReferenceClothHood) {
+            const isClothHood = slot === 'head' && String(item.model_key || '').toLowerCase() === 'hood_cloth';
+            const effectiveGlbPath = isClothHood ? '../public/model_samples/hood.glb' : glbPath;
+            if (effectiveGlbPath) {
               try {
                 // Admin pages live one directory above /public, so convert the
                 // catalog's public-relative URL into an admin-relative URL.
-                const resolvedPath = glbPath.startsWith('../public/')
-                  ? glbPath
-                  : ('../public/' + glbPath.replace(/^\.\//, ''));
+                const resolvedPath = effectiveGlbPath.startsWith('../public/')
+                  ? effectiveGlbPath
+                  : ('../public/' + effectiveGlbPath.replace(/^\.\//, ''));
                 const gltf = await gltfLoader.loadAsync(resolvedPath);
                 if (requestId !== previewRequest) return;
                 const model = gltf.scene;
@@ -470,7 +471,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/');
                 });
                 current = model;
                 group.add(current);
-                if (sourceEl) sourceEl.textContent = `Loaded GLB: ${glbPath}`;
+                if (sourceEl) sourceEl.textContent = `Loaded GLB: ${isClothHood ? 'model_samples/hood.glb' : glbPath}`;
                 return;
               } catch (glbError) {
                 console.warn('[Swarmlord admin preview] GLB failed; showing procedural fallback.', glbPath, glbError);
