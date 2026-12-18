@@ -1,6 +1,6 @@
 // File: public/assets/js/world/swarm-sim.js
 import * as THREE from 'three';
-import { createAvatarInstance } from '../avatarFactory.js?v=20261217-furniture-fix-1';
+import { createAvatarInstance } from '../avatarFactory.js?v=20261217-furniture-fix-2';
 import { attachPlayerGear, updatePlayerGearSecondaryMotion } from '../avatarGear.js?v=20261217-clothmotion-2';
 import { createRallyAndCamera } from './rally-camera.js?v=20261217-furniture-fix-1';
 import { createTrainingDummy } from './combat.js';
@@ -219,7 +219,13 @@ export function createSwarmSimulation({
         // Keep the rig root at floor level. The previous +0.43m offset was
         // additive to the bed's own raised mattress and visibly lifted the
         // entire avatar above the sleeping surface.
-        playerAvatar.root.position.y = interaction.type === 'sleep' ? 0.04 : 0;
+        // These values are measured from the building's finished ground datum:
+        // mattress top = 0.505m; hut stool top = 0.575m; hall bench top = 0.625m.
+        // Keep the rig root at the furniture surface so authored sit/lie poses
+        // do not hover above or sink through the mesh.
+        playerAvatar.root.position.y = interaction.type === 'sleep'
+          ? Number(interaction.bedSurfaceY ?? 0.505)
+          : Number(interaction.seatHeight ?? 0.575);
         const loopingSleepIdle = interaction.type === 'sleep' && /(idle|loop|resting)/i.test(clip);
         playerAvatar.playAnimation(clip, {
           loop: loopingSleepIdle,
