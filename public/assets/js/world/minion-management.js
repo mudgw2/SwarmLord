@@ -134,7 +134,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     changed(); renderDetail(); renderList();
   }
   function promote(m) {
-    if (m.rank === 'soldier') m.rank = 'hero';
+    if (m.rank === 'soldier') { const parent = byId(m.commander_id); m.rank = 'hero'; if (parent?.rank === 'hero') m.commander_id = parent.commander_id || null; }
     else if (m.rank === 'hero') { m.rank = 'commander'; m.commander_id = null; }
     else { status.textContent = 'This minion is already the highest rank.'; return; }
     changed(); renderDetail(); renderList();
