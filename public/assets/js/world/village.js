@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createAvatarInstance } from '../avatarFactory.js';
 import { createWorldCombatant } from './combat.js';
-import { createLivestockModel } from './livestock-models.js?v=20261218-livestock-shape-fix-4';
+import { createLivestockModel } from './livestock-models.js?v=20261218-livestock-shape-fix-5';
 import { hashCoords, mulberry32 } from './seed-terrain.js';
 
 export function createVillage({ scene, terrain, glbUrl = './assets/models/core-humanoid.glb' }) {

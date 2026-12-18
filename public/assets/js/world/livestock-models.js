@@ -141,8 +141,13 @@ function createChicken() {
   const root = new THREE.Group();
   const legs = [];
   const wings = [];
+
+  // Keep the bird as one compact silhouette. The previous layered wing
+  // feathers projected beyond the body on both sides and read as a second,
+  // synchronized chicken at normal gameplay camera distances.
   const body = addFaceted(root, materials.chicken, [-.06,.59,0], [.48,.36,.34]);
-  const neck = addFaceted(root, materials.chicken, [.28,.80,0], [.18,.31,.19]);
+  addFaceted(root, materials.chicken, [.25,.78,0], [.16,.27,.16]);
+
   const head = new THREE.Group();
   head.position.set(.39,.98,0);
   root.add(head);
@@ -150,24 +155,34 @@ function createChicken() {
   addFaceted(head, materials.beak, [.25,-.02,0], [.13,.075,.10]);
   addFaceted(head, materials.comb, [.00,.24,0], [.09,.14,.11]);
   addFaceted(head, materials.comb, [.10,.22,0], [.075,.11,.09]);
-  for (const side of [-1,1]) addFaceted(head,materials.eye,[.10,.08,side*.17],[.025,.035,.022],eyeGeo);
+  for (const side of [-1,1]) {
+    addFaceted(head, materials.eye, [.10,.08,side*.17], [.025,.035,.022], eyeGeo);
+  }
+
+  // One shallow wing per flank, seated against the body rather than layered
+  // into multiple offset ellipsoids. The far wing stays mostly occluded.
   for (const side of [-1,1]) {
     const wing = new THREE.Group();
-    wing.position.set(-.10,.67,side*.29);
+    wing.position.set(-.08,.65,side*.255);
     root.add(wing);
-    addFaceted(wing,materials.chickenWing,[-.03,0,0],[.31,.20,.085]);
-    addFaceted(wing,materials.chickenWing,[-.19,-.06,side*.015],[.20,.11,.075]);
+    addFaceted(wing, materials.chickenWing, [-.015,0,0], [.255,.135,.052]);
     wings.push({pivot:wing,side});
   }
-  // Short, swept tail feathers.
-  for (let i=0;i<3;i++) {
-    const feather = addFaceted(root,materials.chickenWing,[-.49,.76,(i-1)*.12],[.24,.075,.065]);
-    feather.rotation.z=.34;
-  }
-  addLegs(root,'chicken',[-.13,.16],[ -.13,.13],materials.chickenLeg,materials.chickenLeg,legs);
-  return { root, legPivots: legs, wingPivots: wings, animatedBody: body, headPivot: head, neck };
-}
 
+  // A tight tail fan: distinct feather tips, but no broad second-body shape.
+  for (let i=0;i<3;i++) {
+    const feather = addFaceted(
+      root,
+      materials.chickenWing,
+      [-.455,.72,(i-1)*.055],
+      [.135,.055,.038]
+    );
+    feather.rotation.z=.30;
+  }
+
+  addLegs(root,'chicken',[-.13,.16],[-.13,.13],materials.chickenLeg,materials.chickenLeg,legs);
+  return { root, legPivots: legs, wingPivots: wings, animatedBody: body, headPivot: head };
+}
 export function createLivestockModel(kind) {
   if (kind === 'cow') return createCow();
   if (kind === 'chicken') return createChicken();
