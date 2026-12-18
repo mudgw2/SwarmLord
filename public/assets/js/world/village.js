@@ -130,9 +130,18 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   for (const plot of farmPlots) {
     // Farms are deliberately level terraces; the surrounding terrain eases
     // into the pad, while fences and crops all reference the same flat height.
-    conform({ type: 'rect', x: plot.x, z: plot.z, width: plot.w, depth: plot.d, feather: 2.2, id: `farm-plot-${plot.x}-${plot.z}` });
-    const y = terrain.getGroundHeight(plot.x, plot.z) + 0.035;
-    addMesh(new THREE.BoxGeometry(plot.w, 0.12, plot.d), materials.path, plot.x, y + 0.06, plot.z);
+    const terraceWidth = plot.w + 0.7;
+    const terraceDepth = plot.d + 0.7;
+    conform({
+      type: 'rect', x: plot.x, z: plot.z,
+      width: terraceWidth, depth: terraceDepth,
+      targetMode: 'max', feather: 2.8,
+      id: `farm-plot-${plot.x}-${plot.z}`
+    });
+    // Read the registered terrace height after deformation; every farm
+    // component is positioned from this exact shared datum.
+    const y = terrain.getGroundHeight(plot.x, plot.z) + 0.012;
+    addMesh(new THREE.BoxGeometry(plot.w, 0.08, plot.d), materials.path, plot.x, y + 0.04, plot.z);
     for (const side of [-1, 1]) {
       addMesh(new THREE.BoxGeometry(plot.w + 0.5, 0.35, 0.18), materials.wood, plot.x, y + 0.2, plot.z + side * (plot.d / 2));
       addMesh(new THREE.BoxGeometry(0.18, 0.35, plot.d), materials.wood, plot.x + side * (plot.w / 2), y + 0.2, plot.z);
