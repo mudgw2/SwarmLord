@@ -214,8 +214,8 @@
         "model_key": "staff_wood",
         "glb_url": "./assets/models/gear/robes.glb",
         "cloth": {
-            "enabled": true,
-            "mode": "physics",
+            "enabled": false,
+            "mode": "none",
             "preset": "robe",
             "stiffness": 0.72,
             "damping": 0.035,
