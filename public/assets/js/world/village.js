@@ -207,8 +207,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     groundTransition.material.side = THREE.DoubleSide;
     root.add(groundTransition);
 
-    const height = isHall ? 4.8 : 2.65;
-    const doorWidth = isHall ? 2.0 : 1.5;
+    const height = isHall ? 5.2 : 3.15;
+    const doorWidth = isHall ? 2.2 : 1.75;
     const wallMat = isHall ? materials.hall : materials.wall;
     // Leave a real doorway gap in the circular wall. The wall and roof are
     // open-ended shells, so the building has a visible, accessible interior.
@@ -323,9 +323,9 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // segment bridges the opening from the top of the door to the roof line.
 
     const doorwayHeader = addMesh(
-      new THREE.CylinderGeometry(radius, radius, Math.max(0.2, height - 2.0), 24, 1, true,
+      new THREE.CylinderGeometry(radius, radius, Math.max(0.2, height - 2.15), 24, 1, true,
         doorAngle - doorwayHalfAngle, doorwayHalfAngle * 2),
-      wallMat, x, flatGroundY + (height + 2.0) * 0.5, z
+      wallMat, x, flatGroundY + (height + 2.15) * 0.5, z
     );
     doorwayHeader.name = isHall ? 'town-hall-doorway-wall-header' : 'hut-doorway-wall-header';
     doorwayHeader.material = wallMat.clone();
@@ -333,8 +333,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
     // Door frame: two upright jambs and a substantial lintel make the
     // entrance read as a built opening rather than a hole in the wall.
-    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
-      x + dx * (radius - 0.02) - Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.0,
+    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, 2.15, 0.24), materials.wood,
+      x + dx * (radius - 0.02) - Math.cos(doorAngle) * (doorWidth * 0.5 + 0.01), y + 1.075,
       z + dz * (radius - 0.02) + Math.sin(doorAngle) * (doorWidth * 0.5 + 0.01));
     jambLeft.rotation.y = doorAngle;
     const jambRight = addMesh(new THREE.BoxGeometry(0.18, 2.0, 0.24), materials.wood,
@@ -348,12 +348,12 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const doorPivot = new THREE.Group();
     doorPivot.position.set(
       x + dx * (radius + 0.035) - Math.cos(doorAngle) * (doorWidth * 0.5),
-      y + 0.9,
+      y + 1.025,
       z + dz * (radius + 0.035) + Math.sin(doorAngle) * (doorWidth * 0.5)
     );
     doorPivot.rotation.y = doorAngle;
     root.add(doorPivot);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.06, 1.86, 0.16), materials.door);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.06, 2.05, 0.16), materials.door);
     door.position.x = (doorWidth - 0.06) * 0.5;
     door.castShadow = true;
     door.receiveShadow = true;
@@ -943,7 +943,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       .then(avatar => {
         if (disposed) { avatar.dispose?.(); return; }
         villager.avatar = avatar;
-        avatar.root.scale.setScalar(0.82);
+        avatar.root.scale.setScalar(1.0);
         villager.group.add(avatar.root);
       }).catch(error => console.warn('[Village] Villager avatar failed to load', error));
   });
