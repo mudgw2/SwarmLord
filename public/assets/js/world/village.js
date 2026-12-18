@@ -141,7 +141,23 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // Read the registered terrace height after deformation; every farm
     // component is positioned from this exact shared datum.
     const y = terrain.getGroundHeight(plot.x, plot.z) + 0.012;
-    addMesh(new THREE.BoxGeometry(plot.w, 0.08, plot.d), materials.path, plot.x, y + 0.04, plot.z);
+    // Render the farm soil as a dense terrain surface, not a raised box/slab.
+    // The conformity modifier makes every sample inside the plot share one height.
+    const soilGeometry = new THREE.PlaneGeometry(plot.w, plot.d, 40, 28);
+    soilGeometry.rotateX(-Math.PI / 2);
+    const soilPositions = soilGeometry.attributes.position;
+    for (let i = 0; i < soilPositions.count; i++) {
+      const worldX = soilPositions.getX(i) + plot.x;
+      const worldZ = soilPositions.getZ(i) + plot.z;
+      soilPositions.setX(i, worldX);
+      soilPositions.setZ(i, worldZ);
+      soilPositions.setY(i, terrain.getGroundHeight(worldX, worldZ) + 0.028);
+    }
+    soilGeometry.computeVertexNormals();
+    const soil = new THREE.Mesh(soilGeometry, materials.path);
+    soil.name = `farm-soil-${plot.x}-${plot.z}`;
+    soil.receiveShadow = true;
+    root.add(soil);
     for (const side of [-1, 1]) {
       addMesh(new THREE.BoxGeometry(plot.w + 0.5, 0.35, 0.18), materials.wood, plot.x, y + 0.2, plot.z + side * (plot.d / 2));
       addMesh(new THREE.BoxGeometry(0.18, 0.35, plot.d), materials.wood, plot.x + side * (plot.w / 2), y + 0.2, plot.z);
