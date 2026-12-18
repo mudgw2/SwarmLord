@@ -36,17 +36,13 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   // Repair legacy/missing metadata in memory without changing the visual catalog.
   records.forEach((m, i) => {
     m.id = String(m.id || `minion_${i + 1}`);
-    m.name = String(m.name || (i === 0 ? 'Swarm Commander' : `Soldier ${i}`));
-    if (!['soldier','hero','commander'].includes(m.rank)) m.rank = i === 0 ? 'commander' : 'soldier';
+    m.name = String(m.name || (i === 0 ? 'Hero 1' : `Soldier ${i}`));
+    // The player is supreme commander; the starter NPC defaults to Hero.
+    if (!['soldier','hero','commander'].includes(m.rank)) m.rank = i === 0 ? 'hero' : 'soldier';
     if (m.rank === 'commander') m.commander_id = null;
     if (m.commander_id && !byId(m.commander_id)) m.commander_id = null;
     m.dismissed = Boolean(m.dismissed);
   });
-  // Ensure the starter command node exists even when an old save had no rank metadata.
-  if (records.length && !records.some((m) => m.rank === 'commander')) {
-    records[0].rank = 'commander';
-    records[0].commander_id = null;
-  }
 
   function flattened() {
     const needle = query.trim().toLowerCase();
