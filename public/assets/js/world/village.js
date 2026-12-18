@@ -91,7 +91,10 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     const lintel = addMesh(new THREE.BoxGeometry(1.18, 0.18, 0.22), materials.wood,
       x + dx * (radius + 0.05), y + 1.84, z + dz * (radius + 0.05));
     lintel.rotation.y = doorAngle;
-    return { x, z, radius, doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2) };
+    return {
+      x, z, radius, doorAngle, doorMesh: door, doorOpen: false,
+      doorX: x + dx * (radius + 1.2), doorZ: z + dz * (radius + 1.2)
+    };
   }
 
   // Town hall is the largest communal roundhouse, opposite the spawn-facing side.
@@ -125,6 +128,51 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   for (const side of [-1, 1]) addMesh(new THREE.BoxGeometry(0.18, 2.1, 0.18), materials.wood, wellX + side * 0.9, wellY + 1.85, wellZ);
   addMesh(new THREE.BoxGeometry(2.2, 0.16, 0.16), materials.wood, wellX, wellY + 2.85, wellZ);
   addMesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), materials.wood, wellX, wellY + 2.3, wellZ);
+
+  // Solid-world collision: roundhouse walls are circular wall rings with
+  // an operable doorway; the well is a solid cylinder.
+  const buildings = [hall, ...huts];
+  const collision = {
+    resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42) {
+      const x = toX, z = toZ;
+      for (const building of buildings) {
+        const wallRadius = building.radius * 1.025;
+        const fromDistance = Math.hypot(fromX - building.x, fromZ - building.z);
+        const toDx = x - building.x, toDz = z - building.z;
+        const toDistance = Math.hypot(toDx, toDz);
+        const crossedWall = (fromDistance - wallRadius) * (toDistance - wallRadius) <= 0;
+        const touchingWall = Math.abs(toDistance - wallRadius) < actorRadius + 0.08;
+        if (!crossedWall && !touchingWall) continue;
+        const angle = Math.atan2(toDx, toDz);
+        const angularHalfWidth = Math.asin(Math.min(0.95, (0.62 + actorRadius) / wallRadius));
+        let angleDelta = angle - building.doorAngle;
+        while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+        while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+        const inDoorway = Math.abs(angleDelta) <= angularHalfWidth;
+        if (inDoorway && building.doorOpen) continue;
+        return { x: fromX, z: fromZ, blocked: true };
+      }
+      const wellRadius = 1.15 + actorRadius;
+      if (Math.hypot(x - wellX, z - wellZ) < wellRadius) {
+        const dx = fromX - wellX, dz = fromZ - wellZ;
+        if (Math.hypot(dx, dz) >= wellRadius) return { x: fromX, z: fromZ, blocked: true };
+        const len = Math.hypot(x - wellX, z - wellZ) || 1;
+        return { x: wellX + (x - wellX) / len * wellRadius, z: wellZ + (z - wellZ) / len * wellRadius, blocked: true };
+      }
+      return { x, z, blocked: false };
+    },
+    interact(x, z) {
+      let nearest = null, nearestDistance = 2.8;
+      for (const building of buildings) {
+        const distance = Math.hypot(x - building.doorX, z - building.doorZ);
+        if (distance < nearestDistance) { nearest = building; nearestDistance = distance; }
+      }
+      if (!nearest) return false;
+      nearest.doorOpen = !nearest.doorOpen;
+      nearest.doorMesh.rotation.y = nearest.doorAngle + (nearest.doorOpen ? -1.15 : 0);
+      return true;
+    },
+  };
 
   // Farmers each tend a small cluster of 3–6 separate plots. Plots are
   // simple ground-hugging crop beds: no raised terrace, fence frame, or slab.
@@ -433,5 +481,5 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     for (const animal of animals) animal.combatant?.dispose?.();
     scene.remove(root);
   }
-  return { root, update, dispose, villagers, animals, combatants };
+  return { root, update, dispose, villagers, animals, combatants, collision };
 }
