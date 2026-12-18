@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js';
 import { createVillage } from './world/village.js?v=20261217-furniture-fix-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
-import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-minion-count-set-fix-1';
+import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-minion-visible-count-fix-1';
 import { createHudAndMap } from './world/hud-map.js';
-import { initMinionManagement } from './world/minion-management.js?v=20261218-minion-count-set-fix-1';
+import { initMinionManagement } from './world/minion-management.js?v=20261218-minion-visible-count-fix-1';
 
 const cfg = window.SWARMLORD_WORLD_CONFIG;
 if (cfg) {
