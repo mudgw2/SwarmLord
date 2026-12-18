@@ -738,6 +738,11 @@ export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpe
   const sway = 0.012 + speed * 0.045;
   avatarRoot.traverse((obj) => {
     if (obj.userData?.vertexClothSimulations) stepVertexCloth(obj, deltaTime, timeSec, movementSpeed);
+    if (obj.userData?.clothConfig?.enabled && obj.userData.clothConfig.mode === 'secondary') {
+      const response = THREE.MathUtils.clamp(Number(obj.userData.clothConfig.movement_response ?? 1), 0, 3);
+      obj.rotation.x = Math.sin(timeSec * 2.6) * (0.008 + speed * 0.025) * response;
+      obj.rotation.z = Math.sin(timeSec * 1.9 + 0.6) * sway * response;
+    }
     if (obj.name === 'swarmlord_cloth_hood_drape') {
       obj.rotation.x = Math.sin(timeSec * 3.1) * (0.012 + speed * 0.028);
       obj.rotation.z = Math.sin(timeSec * 2.2 + 0.7) * sway;
