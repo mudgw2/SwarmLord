@@ -982,7 +982,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       }
       return fallbackY;
     },
-    resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42) {
+    resolvePosition(fromX, fromZ, toX, toZ, actorRadius = 0.42, allowOpenDoor = true) {
       const x = toX, z = toZ;
       for (const building of buildings) {
         const wallRadius = building.radius * 1.025;
@@ -998,7 +998,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
         while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
         const inDoorway = Math.abs(angleDelta) <= angularHalfWidth;
-        if (inDoorway && building.doorOpen) continue;
+        if (inDoorway && building.doorOpen && allowOpenDoor) continue;
         return { x: fromX, z: fromZ, blocked: true };
       }
       const wellRadius = 1.15 + actorRadius;
@@ -1204,7 +1204,18 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     // the regular minion's in-world scale.
     if (spec.kind === 'chicken') group.scale.setScalar(0.62);
 
-    const x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
+    let x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
+    // Keep livestock outside all building collision rings at spawn.
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const blocked = buildings.some(building =>
+        Math.hypot(x - building.x, z - building.z) < building.radius * 1.025 + 0.85
+      );
+      if (!blocked) break;
+      const angle = rng() * Math.PI * 2;
+      const distance = 19 + rng() * 5;
+      x = Math.cos(angle) * distance;
+      z = Math.sin(angle) * distance;
+    }
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
     const animal = {
@@ -1263,9 +1274,19 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   function chooseVillagerDestination(v, hour) {
     const routine = v.routine;
     const anchor = hour >= 6 && hour < 18 ? routine.day : routine.evening;
-    const x = anchor.doorX ?? anchor.x;
-    const z = anchor.doorZ ?? anchor.z;
-    return { x: x + (rng() - 0.5) * 2.0, z: z + (rng() - 0.5) * 2.0 };
+    // Building destinations must be a clear exterior waypoint, not a random
+    // point on the wall/inside the footprint. This is especially important
+    // for the communal hall, whose center was previously used as a day anchor.
+    if (anchor && Number.isFinite(anchor.radius) && Number.isFinite(anchor.doorAngle)) {
+      const outwardX = Math.sin(anchor.doorAngle);
+      const outwardZ = Math.cos(anchor.doorAngle);
+      const distance = anchor.radius + 2.0 + rng() * 0.45;
+      return {
+        x: anchor.x + outwardX * distance + (rng() - 0.5) * 0.45,
+        z: anchor.z + outwardZ * distance + (rng() - 0.5) * 0.45,
+      };
+    }
+    return { x: anchor.x + (rng() - 0.5) * 2.0, z: anchor.z + (rng() - 0.5) * 2.0 };
   }
 
   function getBedWorldPosition(building) {
@@ -1280,20 +1301,20 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     };
   }
 
-  function moveVillager(v, targetX, targetZ, dt) {
+  function moveVillager(v, targetX, targetZ, dt, allowOpenDoor = true) {
     const dx = targetX - v.x, dz = targetZ - v.z;
     const distance = Math.hypot(dx, dz);
     if (distance < 0.025) return 0;
     const step = Math.min(distance, v.speed * dt);
     const nextX = v.x + dx / distance * step;
     const nextZ = v.z + dz / distance * step;
-    const resolved = collision.resolvePosition(v.x, v.z, nextX, nextZ, 0.30);
+    const resolved = collision.resolvePosition(v.x, v.z, nextX, nextZ, 0.30, allowOpenDoor);
     let px = resolved.x, pz = resolved.z;
     if (resolved.blocked) {
       // Axis-separated sliding prevents a blocked diagonal from freezing an
       // NPC against a curved wall or the corner of a nearby structure.
-      const slideX = collision.resolvePosition(v.x, v.z, nextX, v.z, 0.30);
-      const slideZ = collision.resolvePosition(v.x, v.z, v.x, nextZ, 0.30);
+      const slideX = collision.resolvePosition(v.x, v.z, nextX, v.z, 0.30, allowOpenDoor);
+      const slideZ = collision.resolvePosition(v.x, v.z, v.x, nextZ, 0.30, allowOpenDoor);
       const mx = slideX && !slideX.blocked ? (slideX.x - v.x) ** 2 : 0;
       const mz = slideZ && !slideZ.blocked ? (slideZ.z - v.z) ** 2 : 0;
       if (mx >= mz && mx > 0) { px = slideX.x; pz = slideX.z; }
@@ -1395,10 +1416,19 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         const distance = Math.hypot(dx, dz);
         if (distance < 0.3) {
           animal.wait = 1 + rng() * 4;
-          animal.targetX = THREE.MathUtils.clamp(animal.x + (rng() - 0.5) * 9, -25, 25);
-          animal.targetZ = THREE.MathUtils.clamp(animal.z + (rng() - 0.5) * 9, -25, 25);
+          let targetX = animal.x, targetZ = animal.z;
+          for (let attempt = 0; attempt < 18; attempt++) {
+            const candidateX = THREE.MathUtils.clamp(animal.x + (rng() - 0.5) * 9, -25, 25);
+            const candidateZ = THREE.MathUtils.clamp(animal.z + (rng() - 0.5) * 9, -25, 25);
+            const blocked = buildings.some(building =>
+              Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 0.85
+            );
+            if (!blocked) { targetX = candidateX; targetZ = candidateZ; break; }
+          }
+          animal.targetX = targetX;
+          animal.targetZ = targetZ;
         } else {
-          const move = moveVillager(animal, animal.targetX, animal.targetZ, safeDt);
+          const move = moveVillager(animal, animal.targetX, animal.targetZ, safeDt, false);
           // Livestock models face local +X. Rotate that axis onto the actual
           // resolved travel vector so collision sliding does not make them
           // appear to strafe or walk through building walls.
