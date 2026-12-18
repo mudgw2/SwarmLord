@@ -109,11 +109,11 @@ if (cfg) {
   // Development diagnostic: show stable actor identity when the cursor is over an NPC/animal.
   const actorHoverTip = document.createElement('div');
   actorHoverTip.className = 'swarm-actor-hover-tip';
-  Object.assign(actorHoverTip.style, { position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: '120',
+  Object.assign(actorHoverTip.style, { position: 'fixed', display: 'none', pointerEvents: 'none', zIndex: '120',
     padding: '6px 9px', borderRadius: '5px', background: 'rgba(8,12,18,.92)', color: '#e5edf5',
     font: '12px/1.35 monospace', whiteSpace: 'nowrap', boxShadow: '0 3px 12px rgba(0,0,0,.45)',
     transform: 'translate(12px,12px)' });
-  stage.appendChild(actorHoverTip);
+  document.body.appendChild(actorHoverTip);
   const actorHoverRay = new THREE.Raycaster();
   const actorHoverNdc = new THREE.Vector2();
   function updateActorHover(event) {
@@ -134,9 +134,8 @@ if (cfg) {
     }
     if (!data) { actorHoverTip.style.display = 'none'; canvas.style.cursor = ''; return; }
     actorHoverTip.textContent = `${data.worldEntityId} · ${data.worldEntityLabel || data.worldEntityType}`;
-    const stageRect = stage.getBoundingClientRect();
-    actorHoverTip.style.left = `${event.clientX - stageRect.left}px`;
-    actorHoverTip.style.top = `${event.clientY - stageRect.top}px`;
+    actorHoverTip.style.left = `${event.clientX}px`;
+    actorHoverTip.style.top = `${event.clientY}px`;
     actorHoverTip.style.display = 'block';
     canvas.style.cursor = 'help';
   }
