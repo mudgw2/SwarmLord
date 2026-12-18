@@ -99,38 +99,55 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       flatShading: true
     });
 
+    // Rocks share geometry and material within a chunk. One InstancedMesh
+    // replaces up to ten individual draw calls while retaining seeded transforms.
     const rockCount = 5 + Math.floor(rng() * 6);
+    const rockInstances = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    rockInstances.name = `chunk-rocks-${key}`;
+    rockInstances.castShadow = true;
+    rockInstances.receiveShadow = true;
+    const instanceTransform = new THREE.Object3D();
+    let rockIndex = 0;
     for (let i = 0; i < rockCount; i++) {
       const rx = originX + 4 + rng() * (CHUNK_SIZE - 8);
       const rz = originZ + 4 + rng() * (CHUNK_SIZE - 8);
       if (Math.hypot(rx, rz) < 4.5) continue;
       const sy = 0.7 + rng() * 1.5;
-      const rock = new THREE.Mesh(rockGeo, rockMat);
-      rock.scale.set(0.9 + rng() * 0.5, sy, 0.9 + rng() * 0.5);
-      rock.position.set(rx, terrain.getGroundHeight(rx, rz) + 0.5 * sy, rz);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      group.add(rock);
+      instanceTransform.position.set(rx, terrain.getGroundHeight(rx, rz) + 0.5 * sy, rz);
+      instanceTransform.rotation.set(0, rng() * Math.PI * 2, 0);
+      instanceTransform.scale.set(0.9 + rng() * 0.5, sy, 0.9 + rng() * 0.5);
+      instanceTransform.updateMatrix();
+      rockInstances.setMatrixAt(rockIndex++, instanceTransform.matrix);
     }
+    rockInstances.count = rockIndex;
+    rockInstances.instanceMatrix.needsUpdate = true;
+    if (rockIndex > 0) group.add(rockInstances);
 
+    let beaconMat = null;
     if (cx !== 0 || cz !== 0) {
       const bx = originX + CHUNK_SIZE * 0.5 + (rng() - 0.5) * 14;
       const bz = originZ + CHUNK_SIZE * 0.5 + (rng() - 0.5) * 14;
       const tier = terrain.getDangerTier(bx, bz);
-      const beaconMat = new THREE.MeshStandardMaterial({
+      beaconMat = new THREE.MeshStandardMaterial({
         color: tier >= 3 ? 0xf87171 : 0x38bdf8,
         emissive: tier >= 3 ? 0x7f1d1d : 0x0c4a6e,
         roughness: 0.35,
         flatShading: true
       });
-      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-      beacon.position.set(bx, terrain.getGroundHeight(bx, bz) + 1.35, bz);
+      const beacon = new THREE.InstancedMesh(beaconGeo, beaconMat, 1);
+      beacon.name = `chunk-beacon-${key}`;
+      instanceTransform.position.set(bx, terrain.getGroundHeight(bx, bz) + 1.35, bz);
+      instanceTransform.rotation.set(0, 0, 0);
+      instanceTransform.scale.set(1, 1, 1);
+      instanceTransform.updateMatrix();
+      beacon.setMatrixAt(0, instanceTransform.matrix);
+      beacon.instanceMatrix.needsUpdate = true;
       beacon.castShadow = true;
       group.add(beacon);
     }
 
     scene.add(group);
-    loadedChunks.set(key, { group, groundMesh, biome });
+    loadedChunks.set(key, { group, groundMesh, rockMat, beaconMat, biome });
     groundMeshes.push(groundMesh);
     discoveredChunks.add(key);
   }
@@ -156,6 +173,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
         scene.remove(entry.group);
         entry.groundMesh.geometry.dispose();
         entry.groundMesh.material.dispose();
+        // These materials are chunk-owned; shared primitive geometries remain
+        // alive for other loaded chunks.
+        entry.rockMat?.dispose();
+        entry.beaconMat?.dispose();
         loadedChunks.delete(key);
         const idx = groundMeshes.indexOf(entry.groundMesh);
         if (idx !== -1) groundMeshes.splice(idx, 1);
