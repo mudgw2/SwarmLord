@@ -16,6 +16,8 @@ if (!stage || !canvas || !config) {
   let disposed = false;
   let previousFrame = 0;
   let travelTime = 0;
+  let previousTravelX = 0;
+  let previousTravelZ = 0;
   const cameraRaycaster = new THREE.Raycaster();
   const cameraDirection = new THREE.Vector3();
   const cameraTarget = new THREE.Vector3();
@@ -84,6 +86,7 @@ if (!stage || !canvas || !config) {
     glbUrl: './assets/models/core-humanoid.glb',
     enableInput: false,
     showTrainingDummy: false,
+    externalPlayerMotion: true,
   });
 
   const camera = world.camera;
@@ -92,24 +95,24 @@ if (!stage || !canvas || !config) {
   camera.far = 9000;
   camera.updateProjectionMatrix();
 
-  // The showcase party continuously travels a gentle loop through the nearby
-  // seeded landscape. The same simulation moves the minions in formation.
-  const travelRadius = 23;
-  const travelRate = 0.052;
+  // A gently meandering forward expedition crosses many streamed chunks
+  // rather than circling a tiny patch of terrain. The party follows the same
+  // route and the camera stays behind the travel direction.
+  const explorationSpeed = 3.1;
   function advanceShowcaseParty(dt) {
     travelTime += dt;
-    const phase = travelTime * travelRate;
-    const nextX = travelRadius * Math.sin(phase);
-    const nextZ = travelRadius * (1 - Math.cos(phase));
-    const previousX = swarm.playerGroup.position.x;
-    const previousZ = swarm.playerGroup.position.z;
-    const x = nextX;
-    const z = nextZ;
+    const x = 24 * Math.sin(travelTime * 0.052) + 8 * Math.sin(travelTime * 0.019);
+    const z = travelTime * explorationSpeed;
+    const dx = x - previousTravelX;
+    const dz = z - previousTravelZ;
+    const distance = Math.hypot(dx, dz);
+    const yaw = distance > 0.0001 ? Math.atan2(dx, dz) : swarm.playerGroup.rotation.y;
     const groundY = terrain.getGroundHeight(x, z);
     swarm.playerGroup.position.set(x, groundY, z);
-    const tangentX = Math.cos(phase);
-    const tangentZ = Math.sin(phase);
-    swarm.playerGroup.rotation.y = Math.atan2(tangentX, tangentZ);
+    swarm.playerGroup.rotation.y = yaw;
+    swarm.setShowcaseMotion(distance / Math.max(dt, 0.0001));
+    previousTravelX = x;
+    previousTravelZ = z;
     world.updateChunksAround(x, z);
   }
 

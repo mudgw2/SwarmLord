@@ -59,6 +59,7 @@ export function createSwarmSimulation({
   initialDisengagedTypes = [],
   enableInput = true,
   showTrainingDummy = true,
+  externalPlayerMotion = false,
 }) {
   characterConfig = characterConfig || {};
   if (!characterConfig.gear || typeof characterConfig.gear !== 'object') characterConfig.gear = {};
@@ -148,6 +149,7 @@ export function createSwarmSimulation({
   }
 
   let playerAvatar = null;
+  let showcaseMotion = null;
   let activePlayerFurnitureInteraction = null;
   let playerBuildToken = 0;
   let playerGearRefreshToken = 0;
@@ -1021,7 +1023,9 @@ export function createSwarmSimulation({
     stepCounter = typeof externalTick === 'number' ? externalTick : stepCounter + 1;
     elapsedTimeSec += safeDt;
 
-    const playerMove = rallyAndCamera.stepPlayerAndCamera(safeDt);
+    const playerMove = externalPlayerMotion
+      ? (showcaseMotion || { speed: 0, isGrounded: true, isJumping: false, isCrouching: false })
+      : rallyAndCamera.stepPlayerAndCamera(safeDt);
     if (playerAvatar) {
       playerAvatar.setStealthDimmed?.(playerMove.isCrouching);
       if (!activePlayerFurnitureInteraction) playerAvatar.setWorldTransform(0, 0, 0, 0);
@@ -1272,6 +1276,14 @@ export function createSwarmSimulation({
 
   return {
     playerGroup,
+    setShowcaseMotion(speed = 0) {
+      showcaseMotion = {
+        speed: Math.max(0, Number(speed) || 0),
+        isGrounded: true,
+        isJumping: false,
+        isCrouching: false,
+      };
+    },
     minions,
     squads,
     getActiveMinionCount: () => activeMinionCount,
