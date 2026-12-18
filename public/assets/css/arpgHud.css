@@ -51,7 +51,7 @@
 
 /* Swarm roster: low-obstruction, borderless and dot-first. */
 .sl-minion-dock{
-  background:rgba(5,9,14,.16)!important;
+  background:rgba(5,9,14,.36)!important;
   border:0!important;outline:0!important;box-shadow:none!important;
   backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
   width:min(270px,calc(100vw - 24px));max-height:calc(100% - 180px);
@@ -72,3 +72,20 @@
 .sl-minion-detail{border:0!important;background:rgba(5,9,14,.68)!important;box-shadow:none!important;backdrop-filter:blur(5px)}
 .sl-minion-detail input,.sl-minion-detail select{border:0!important;background:rgba(0,0,0,.35)!important}
 .sl-minion-status{border:0!important;background:transparent!important}
+
+/* Compact horizontal soldier pips and readable hero vitality. */
+.sl-minion-list{display:flex;flex-direction:column;gap:5px;padding:4px 6px}
+.sl-minion-soldier-tray{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:3px 2px}
+.sl-minion-soldier-tray .sl-minion-dot-row{display:inline-flex!important;width:12px!important;height:14px!important;min-height:14px!important;flex:0 0 12px;align-items:center;justify-content:center;padding:0!important}
+.sl-minion-soldier-tray .sl-minion-dot{width:8px;height:8px;flex-basis:8px}
+.sl-minion-list>.sl-minion-row:not(.sl-minion-dot-row){width:100%;height:auto!important;min-height:32px!important;padding:3px 8px!important}
+.sl-minion-row-main{display:flex;flex-direction:column;gap:2px}
+.sl-minion-row-meta{display:none}
+.sl-minion-health{height:3px;width:100%;max-width:112px;margin-top:1px;border-radius:2px;overflow:hidden;background:#271b19}
+.sl-minion-health i{border-radius:2px}
+.sl-minion-dot.health-full{background:#36d66b;box-shadow:0 0 5px #36d66b88}
+.sl-minion-dot.health-orange{background:#f28c28;box-shadow:0 0 5px #f28c2888}
+.sl-minion-dot.health-yellow{background:#f1d43b;box-shadow:0 0 5px #f1d43b88}
+.sl-minion-dot.health-red{background:#e53935;box-shadow:0 0 5px #e5393588}
+.sl-minion-dot.health-dead{background:#080808;box-shadow:0 0 0 1px #555}
+.sl-minion-dot.is-dismissed{opacity:.35}
