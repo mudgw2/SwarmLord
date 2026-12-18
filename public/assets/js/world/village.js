@@ -32,11 +32,13 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     return mesh;
   };
   const ground = (x, z) => terrain.getGroundHeight(x, z) + 0.035;
+  const conform = (spec) => terrain.addGroundConformity?.(spec);
   const center = new THREE.Vector3(0, ground(0, 0), 0);
 
   function addPath(points, width = 1.05) {
     // Flat, terrain-conforming path ribbon. Unlike a TubeGeometry this has
     // virtually no vertical profile and won't look like raised pipes.
+    conform({ type: 'path', points, width, feather: 1.15, id: `village-path-${Math.round(points[0][0] * 10)}-${Math.round(points[0][1] * 10)}-${Math.round(points[points.length - 1][0] * 10)}` });
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const segments = Math.max(16, points.length * 12);
     const positions = [];
@@ -68,6 +70,8 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
   }
 
   function addRoundHouse(x, z, radius, isHall = false, roofType = 'thatch', doorAngle = 0) {
+    const padRadius = radius * 1.12;
+    conform({ type: 'circle', x, z, radius: padRadius, feather: 1.8, id: isHall ? 'village-town-hall-pad' : `village-hut-pad-${huts.length + 1}` });
     const y = ground(x, z);
     const height = isHall ? 3.8 : 2.65;
     const wallMat = isHall ? materials.hall : materials.wall;
@@ -124,7 +128,10 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     { x: -23, z: 15, w: 9, d: 7 }, { x: 23, z: 15, w: 9, d: 7 },
   ];
   for (const plot of farmPlots) {
-    const y = ground(plot.x, plot.z);
+    // Farms are deliberately level terraces; the surrounding terrain eases
+    // into the pad, while fences and crops all reference the same flat height.
+    conform({ type: 'rect', x: plot.x, z: plot.z, width: plot.w, depth: plot.d, feather: 2.2, id: `farm-plot-${plot.x}-${plot.z}` });
+    const y = terrain.getGroundHeight(plot.x, plot.z) + 0.035;
     addMesh(new THREE.BoxGeometry(plot.w, 0.12, plot.d), materials.path, plot.x, y + 0.06, plot.z);
     for (const side of [-1, 1]) {
       addMesh(new THREE.BoxGeometry(plot.w + 0.5, 0.35, 0.18), materials.wood, plot.x, y + 0.2, plot.z + side * (plot.d / 2));
