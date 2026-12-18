@@ -287,13 +287,11 @@ if (function_exists('render_header')) {
         if (charObj) {
           if (nameEl) nameEl.textContent = charObj.name || 'Unnamed';
           if (metaEl) {
-            const minionName = charObj.starting_minion && charObj.starting_minion.name
-              ? charObj.starting_minion.name
-              : 'First Thrall';
+            const minionCount = Array.isArray(charObj.minion_roster) ? charObj.minion_roster.length : 0;
             metaEl.textContent =
               `${charObj.archetype || 'Broodbinder'} · Lv. ${charObj.level ?? 1} (${charObj.xp ?? 0} XP) · ` +
               `Morality: ${charObj.morality ?? 0} · Seed #${charObj.world_seed ?? 0} · ` +
-              `Minion: ${minionName} (${charObj.starting_minions ?? 1}/${charObj.swarm_cap ?? 24})`;
+              `Minions: ${minionCount} / ${charObj.swarm_cap ?? 24}`;
           }
           if (window.SwarmlordPreview && typeof window.SwarmlordPreview.setCharacter === 'function') {
             window.SwarmlordPreview.setCharacter(charObj);
