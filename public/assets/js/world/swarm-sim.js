@@ -655,6 +655,7 @@ export function createSwarmSimulation({
         speed: playerMove.speed,
         isGrounded: playerMove.isGrounded,
         isJumping: playerMove.isJumping,
+        isCrouching: playerMove.isCrouching,
       });
     }
 
