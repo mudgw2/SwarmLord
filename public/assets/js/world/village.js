@@ -218,9 +218,13 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       ? new THREE.MeshStandardMaterial({ color: 0xc98235, roughness: 1 })
       : dark;
 
+    const legPivots = [];
+    const wingPivots = [];
+    let animatedBody = null;
+
     if (spec.kind === 'sheep') {
       // Broad wool body, separate face, four short legs and visible wool locks.
-      addAnimalBox(group, coat, [1.02, 0.78, 0.72], [-0.02, 0.83, 0]);
+      animatedBody = addAnimalBox(group, coat, [1.02, 0.78, 0.72], [-0.02, 0.83, 0]);
       for (const [x, z] of [[-0.35,-0.27],[-0.35,0.27],[0.28,-0.29],[0.28,0.29]]) {
         addAnimalBox(group, lightCoat, [0.34, 0.34, 0.34], [x, 1.03, z]);
       }
@@ -231,12 +235,16 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         addAnimalBox(group, eyeMat, [0.045, 0.075, 0.055], [0.69, 1.02, side * 0.205]);
       }
       for (const x of [-0.36, 0.34]) for (const z of [-0.23, 0.23]) {
-        addAnimalBox(group, dark, [0.19, 0.48, 0.19], [x, 0.27, z]);
+        const leg = new THREE.Group();
+        leg.position.set(x, 0.5, z);
+        group.add(leg);
+        addAnimalBox(leg, dark, [0.19, 0.48, 0.19], [0, -0.23, 0]);
+        legPivots.push(leg);
       }
       addAnimalBox(group, coat, [0.22, 0.25, 0.22], [-0.62, 1.05, 0]);
     } else if (spec.kind === 'goat') {
       // Narrower body, long muzzle, upright ears and paired swept horns.
-      addAnimalBox(group, coat, [1.08, 0.72, 0.62], [-0.08, 0.78, 0]);
+      animatedBody = addAnimalBox(group, coat, [1.08, 0.72, 0.62], [-0.08, 0.78, 0]);
       addAnimalBox(group, lightCoat, [0.48, 0.57, 0.43], [0.55, 1.04, 0.02]);
       addAnimalBox(group, noseMat, [0.3, 0.25, 0.34], [0.86, 0.88, 0.02]);
       for (const side of [-1, 1]) {
@@ -250,17 +258,25 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
         group.add(horn);
       }
       for (const x of [-0.42, 0.32]) for (const z of [-0.2, 0.2]) {
-        addAnimalBox(group, dark, [0.16, 0.52, 0.16], [x, 0.27, z]);
+        const leg = new THREE.Group();
+        leg.position.set(x, 0.52, z);
+        group.add(leg);
+        addAnimalBox(leg, dark, [0.16, 0.52, 0.16], [0, -0.25, 0]);
+        legPivots.push(leg);
       }
       addAnimalBox(group, dark, [0.13, 0.28, 0.13], [-0.68, 0.91, 0]);
       addAnimalBox(group, lightCoat, [0.2, 0.2, 0.2], [0.02, 1.12, 0]);
     } else {
       // Chicken silhouette: compact body, wings, upright head, beak, comb,
       // tail feathers, eyes and two orange legs.
-      addAnimalBox(group, coat, [0.58, 0.52, 0.48], [-0.04, 0.49, 0]);
+      animatedBody = addAnimalBox(group, coat, [0.58, 0.52, 0.48], [-0.04, 0.49, 0]);
       addAnimalBox(group, lightCoat, [0.3, 0.34, 0.3], [0.35, 0.76, 0.02]);
       for (const side of [-1, 1]) {
-        addAnimalBox(group, coat, [0.34, 0.28, 0.12], [-0.08, 0.52, side * 0.28], [side * 0.12, 0, -0.12]);
+        const wing = new THREE.Group();
+        wing.position.set(-0.08, 0.52, side * 0.28);
+        group.add(wing);
+        addAnimalBox(wing, coat, [0.34, 0.28, 0.12], [0, 0, 0], [side * 0.12, 0, -0.12]);
+        wingPivots.push({ pivot: wing, side });
         addAnimalBox(group, eyeMat, [0.045, 0.065, 0.045], [0.47, 0.81, side * 0.14]);
       }
       addAnimalBox(group, noseMat, [0.22, 0.13, 0.16], [0.58, 0.7, 0.02]);
@@ -270,19 +286,32 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       for (const side of [-1, 1]) {
         addAnimalBox(group, coat, [0.22, 0.2, 0.18], [-0.42, 0.68, side * 0.12], [side * 0.18, 0, -0.3]);
         addAnimalBox(group, coat, [0.22, 0.18, 0.16], [-0.38, 0.6, side * 0.1], [side * 0.15, 0, -0.48]);
-        addAnimalBox(group, legMat, [0.075, 0.32, 0.075], [-0.12, 0.16, side * 0.13]);
-        addAnimalBox(group, legMat, [0.22, 0.07, 0.12], [-0.02, 0.035, side * 0.13]);
+        const leg = new THREE.Group();
+        leg.position.set(-0.12, 0.32, side * 0.13);
+        group.add(leg);
+        addAnimalBox(leg, legMat, [0.075, 0.32, 0.075], [0, -0.16, 0]);
+        addAnimalBox(leg, legMat, [0.22, 0.07, 0.12], [0.1, -0.285, 0]);
+        legPivots.push(leg);
       }
       for (let feather = 0; feather < 3; feather++) {
         addAnimalBox(group, lightCoat, [0.28, 0.12, 0.12], [-0.43 - feather * 0.035, 0.72 + feather * 0.09, (feather - 1) * 0.13], [0, 0, -0.35]);
       }
     }
 
+    // Chickens are deliberately much smaller than sheep/goats and close to
+    // the regular minion's in-world scale.
+    if (spec.kind === 'chicken') group.scale.setScalar(0.62);
+
     const x = (rng() - 0.5) * 22, z = (rng() - 0.5) * 22;
     group.position.set(x, terrain.getGroundHeight(x, z), z);
     root.add(group);
-    const animal = { group, x, z, targetX: x, targetZ: z, wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5), phase: rng() * 6 };
-    const eyeHeight = spec.kind === 'chicken' ? 0.88 : spec.kind === 'goat' ? 1.58 : 1.35;
+    const animal = {
+      group, x, z, targetX: x, targetZ: z,
+      wait: rng() * 3, speed: spec.speed * (0.75 + rng() * 0.5),
+      phase: rng() * 6, walkPhase: rng() * Math.PI * 2,
+      legPivots, wingPivots, animatedBody, isMoving: false
+    };
+    const eyeHeight = spec.kind === 'chicken' ? 1.15 : spec.kind === 'goat' ? 1.58 : 1.35;
     animal.combatant = createWorldCombatant(group, { eyeHeight, maxHp: spec.kind === 'chicken' ? 12 : 35, forward: 'x' });
     animal.combatant.kind = spec.kind;
     animal.combatant.label = spec.kind;
@@ -372,9 +401,27 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           animal.x += dx / distance * move; animal.z += dz / distance * move;
           animal.group.rotation.y = Math.atan2(dx, dz);
           animal.group.position.set(animal.x, terrain.getGroundHeight(animal.x, animal.z), animal.z);
+          animal.isMoving = move > 0.0005;
         }
+      } else {
+        animal.isMoving = false;
       }
-      animal.group.position.y = terrain.getGroundHeight(animal.x, animal.z) + Math.sin(performance.now() * 0.004 + animal.phase) * 0.025;
+
+      // Simple procedural gait: alternating leg swings, body bounce and
+      // gentle chicken wing motion. Idle animals settle instead of sliding.
+      const gaitSpeed = animal.isMoving ? animal.speed * 7.5 : 1.4;
+      animal.walkPhase += safeDt * gaitSpeed;
+      const stride = animal.isMoving ? 0.48 : 0.035;
+      for (let legIndex = 0; legIndex < animal.legPivots.length; legIndex++) {
+        const pairOffset = legIndex % 2 === 0 ? 0 : Math.PI;
+        animal.legPivots[legIndex].rotation.z = Math.sin(animal.walkPhase + pairOffset) * stride;
+      }
+      for (const wing of animal.wingPivots) {
+        wing.pivot.rotation.x = Math.sin(animal.walkPhase * 1.7) * (animal.isMoving ? 0.12 : 0.025) * wing.side;
+        wing.pivot.rotation.z = Math.sin(animal.walkPhase * 1.7) * (animal.isMoving ? 0.08 : 0.015);
+      }
+      const bob = animal.isMoving ? Math.abs(Math.sin(animal.walkPhase * 2)) * 0.035 : Math.sin(animal.walkPhase) * 0.008;
+      animal.group.position.y = terrain.getGroundHeight(animal.x, animal.z) + bob;
     }
   }
 
