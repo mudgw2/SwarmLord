@@ -187,7 +187,7 @@ function getCrowWingGeometries(role, rank) {
         else shape.lineTo(px, -pz);
       });
       shape.closePath();
-      const geometry = new THREE.ShapeGeometry(shape, 1);
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, steps: 1, curveSegments: 1 });
       geometry.rotateX(-Math.PI / 2);
       geometry.translate(0, y, 0);
       pushTransformedPart(bucket, geometry);
@@ -262,6 +262,17 @@ function getCrowWingGeometries(role, rank) {
         0.026
       );
     }
+
+    // A compact shoulder/scapular mass gives the wing a physical attachment
+    // to the torso at every grade; the coat material keeps it integrated.
+    pushTransformedPart(
+      coatParts,
+      new THREE.IcosahedronGeometry(0.078 + rank * 0.003, 1),
+      {
+        pos: [side * 0.105, 0.026, 0.045],
+        scale: [1.55, 0.48, 1.2],
+      }
+    );
 
     // Grade IV gains a subtle raised shoulder mantle; it remains the same
     // crow species and silhouette rather than becoming a different creature.
@@ -387,15 +398,19 @@ function getMergedMorphGeometries(type, subType, role, rank) {
       }
     );
 
-    pushTransformedPart(
-      accentParts,
-      new THREE.ConeGeometry(0.09 + rank * 0.012, 0.24 + rank * 0.03, 4),
-      {
-        pos: [0, 0.18, -0.27],
-        rot: [-Math.PI * 0.44, 0, 0],
-        scale: [1.25, 1, 0.35],
-      }
-    );
+    // Five individually tapered tail feathers replace the old single cone.
+    // Their slight fan keeps the crow silhouette readable from behind and above.
+    for (let i = -2; i <= 2; i += 1) {
+      pushTransformedPart(
+        coatParts,
+        new THREE.ConeGeometry(0.025 + rank * 0.003, 0.30 + rank * 0.025, 4),
+        {
+          pos: [i * 0.038, 0.18, -0.29],
+          rot: [-Math.PI / 2, 0, i * 0.11],
+          scale: [1, 1, 0.62],
+        }
+      );
+    }
 
     pushLegPairParts(accentParts, 0.01, 0.075, 0.08, 0.13, 0.016, 0.12);
 
