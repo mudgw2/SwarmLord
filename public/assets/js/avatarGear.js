@@ -379,15 +379,24 @@ function fitHeadwearToHead(node, headBone, searchRoot) {
     return;
   }
 
-  // The procedural hood spans approximately 0.426 x 0.44 x 0.46 units.
-  // Fit against the actual weighted skull vertices with a small cloth allowance.
-  const allowance = 1.10;
+  // SphereGeometry's partial hood shell has a true vertical extent of
+  // 0.205 * (1 - cos(0.66 PI)) ~= 0.301 units, not 0.44. The previous
+  // denominator compressed the crown vertically and let the skull protrude.
+  const allowance = 1.08;
+  const hoodRadius = 0.205;
+  const thetaLength = Math.PI * 0.66;
+  const shellHeight = hoodRadius * (1 - Math.cos(thetaLength));
+  const shellVerticalCenter = hoodRadius * (1 + Math.cos(thetaLength)) * 0.5;
   node.scale.set(
     (measured.size.x * allowance) / 0.426,
-    (measured.size.y * allowance) / 0.44,
-    (measured.size.z * allowance) / 0.46
+    (measured.size.y * allowance) / shellHeight,
+    (measured.size.z * allowance) / 0.41
   );
   node.position.copy(measured.center);
+  // Center the actual curved shell over the measured skull, then lift it a
+  // small amount so the crown rests above the head instead of intersecting it.
+  node.position.y -= shellVerticalCenter * node.scale.y;
+  node.position.y += measured.size.y * 0.035;
 }
 
 function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material, name) {
