@@ -409,9 +409,9 @@ export function createSwarmSimulation({
 
   function resolveSwarmSpec(index) {
     const starter = characterConfig?.starting_minion || {};
-    const baseEntry = catalogList.length > 0
-      ? catalogList[index % catalogList.length]
-      : starter;
+    const baseEntry = index === 0 || catalogList.length === 0
+      ? starter
+      : catalogList[(index - 1) % catalogList.length];
     const lv = Math.max(
       1,
       Number(baseEntry?.level ?? starter.level ?? characterConfig?.level ?? 1) || 1
