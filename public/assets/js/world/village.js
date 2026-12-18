@@ -511,6 +511,165 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
     addWallTorch(x, z, radius, doorAngle, flatGroundY, isHall);
 
     let furnitureRoot = null;
+    } else {
+      wallShell = addMesh(new THREE.CylinderGeometry(radius, radius, height + 0.12, 64, 1, true, wallStart, wallLength),
+        wallMat, x, flatGroundY + (height / 2) - 0.06, z);
+      wallShell.material = wallMat.clone();
+      wallShell.material.side = THREE.DoubleSide;
+    }
+    const roofMat = (roofType === 'grass' ? materials.grass : materials.thatch).clone();
+    roofMat.side = THREE.DoubleSide;
+    const roof = addMesh(new THREE.ConeGeometry(radius * (isHall ? 1.28 : 1.22), isHall ? 2.8 : 1.9, 40, 1, true),
+      roofMat, x, y + height + (isHall ? 1.35 : 0.82), z);
+    roof.name = isHall ? 'town-hall-roof-shell' : 'hut-roof-shell';
+    // One level foundation slab runs beneath the wall ring and slightly
+    // beyond it. This overlaps the wall base so no daylight gap is visible.
+    // Its centre is also the finished interior floor elevation.
+    // Use a deep foundation plinth rather than a thin floor disc. Its top
+    // remains at the finished interior-floor datum, while the extended sides
+    // run well below the terrain to conceal gaps on uneven ground.
+    const foundationDepth = 1.8;
+    const floorGeometry = new THREE.CylinderGeometry(radius * 1.105, radius * 1.105, foundationDepth, 64);
+    const floor = new THREE.Mesh(floorGeometry, materials.path);
+    floor.position.set(x, interiorFloorY - foundationDepth * 0.5, z);
+    floor.name = isHall ? 'town-hall-level-foundation-floor' : 'hut-level-foundation-floor';
+    floor.receiveShadow = true;
+    floor.material.side = THREE.DoubleSide;
+    root.add(floor);
+    // Add a dedicated, opaque room floor slightly above the foundation cap.
+    // This closes any residual gaps caused by coarse streamed terrain triangles;
+    // the landscape mesh is not relied upon to provide the building interior.
+    const interiorFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(radius * 1.045, 64),
+      materials.path.clone()
+    );
+    interiorFloor.name = isHall ? 'town-hall-interior-floor' : 'hut-interior-floor';
+    interiorFloor.rotation.x = -Math.PI / 2;
+    interiorFloor.position.set(x, interiorFloorY + 0.018, z);
+    interiorFloor.receiveShadow = true;
+    root.add(interiorFloor);
+
+    // Build actual stairs: level horizontal treads with vertical risers.
+    // The walkable terrain ramp follows the same run and deliberately has
+    // higher priority than the building pad only along this doorway corridor.
+    const stairMaterial = materials.stone.clone();
+    const stairCount = 3;
+    const stairWidth = doorWidth + 0.15;
+    const stairInnerDistance = radius - 0.28;
+    const stairOuterDistance = radius + 0.72;
+    const stairRun = stairOuterDistance - stairInnerDistance;
+    const stairDepth = stairRun / stairCount;
+    const stairOuterX = x + Math.sin(doorAngle) * stairOuterDistance;
+    const stairOuterZ = z + Math.cos(doorAngle) * stairOuterDistance;
+    const stairInnerX = x + Math.sin(doorAngle) * stairInnerDistance;
+    const stairInnerZ = z + Math.cos(doorAngle) * stairInnerDistance;
+    const stairStartY = terrain.getGroundHeight(stairOuterX, stairOuterZ);
+    const stairEndY = interiorFloorY;
+    stairCollisionZones.push({
+      x, z, doorAngle, width: stairWidth, outerDistance: stairOuterDistance,
+      innerDistance: stairInnerDistance, startY: stairStartY, endY: stairEndY,
+      stepCount: stairCount
+    });
+    terrain.addGroundConformity?.({
+      type: 'path',
+      points: [[stairOuterX, stairOuterZ], [stairInnerX, stairInnerZ]],
+      width: stairWidth + 0.12,
+      feather: 0.35,
+      targetHeightStart: stairStartY,
+      targetHeightEnd: stairEndY,
+      priority: 21,
+      id: `building-entry-ramp-${Math.round(x * 10)}-${Math.round(z * 10)}`
+    });
+    for (let step = 0; step < stairCount; step++) {
+      const lowerProgress = step / stairCount;
+      const upperProgress = (step + 1) / stairCount;
+      const treadProgress = (lowerProgress + upperProgress) * 0.5;
+      const lowerY = THREE.MathUtils.lerp(stairStartY, stairEndY, lowerProgress);
+      const upperY = THREE.MathUtils.lerp(stairStartY, stairEndY, upperProgress);
+      const treadY = upperY + 0.018;
+      const distance = stairOuterDistance - (step + 0.5) * stairDepth;
+      const stepX = x + Math.sin(doorAngle) * distance;
+      const stepZ = z + Math.cos(doorAngle) * distance;
+      const tread = addMesh(
+        new THREE.BoxGeometry(stairWidth, 0.10, stairDepth + 0.025),
+        stairMaterial,
+        stepX, treadY - 0.05, stepZ
+      );
+      tread.name = isHall ? `town-hall-entry-tread-${step + 1}` : `hut-entry-tread-${step + 1}`;
+      tread.rotation.y = doorAngle;
+      tread.receiveShadow = true;
+      {
+        const riserDistance = stairOuterDistance - step * stairDepth;
+        const riserX = x + Math.sin(doorAngle) * riserDistance;
+        const riserZ = z + Math.cos(doorAngle) * riserDistance;
+        const riserHeight = Math.max(0.08, upperY - lowerY);
+        const riser = addMesh(
+          new THREE.BoxGeometry(stairWidth, riserHeight, 0.12),
+          stairMaterial,
+          riserX, (upperY + lowerY) * 0.5, riserZ
+        );
+        riser.name = isHall ? `town-hall-entry-riser-${step}` : `hut-entry-riser-${step}`;
+        riser.rotation.y = doorAngle;
+        riser.castShadow = true;
+        riser.receiveShadow = true;
+      }
+    }
+
+    // Timber wall ring follows the same doorway opening.
+    addMesh(new THREE.CylinderGeometry(radius * 1.025, radius * 1.025, 0.18, 40, 1, true, wallStart, wallLength),
+      materials.wood, x, y + height * 0.76, z);
+    // Restore the missing wall above the doorway. The main cylindrical wall
+    // intentionally has a full-height entrance cut, so this curved header
+    // segment bridges the opening from the top of the door to the roof line.
+
+    const doorwayHeader = addMesh(
+      new THREE.CylinderGeometry(radius, radius, Math.max(0.2, height - 2.15), 24, 1, true,
+        doorAngle - doorwayHalfAngle, doorwayHalfAngle * 2),
+      wallMat, x, flatGroundY + (height + 2.15) * 0.5, z
+    );
+    doorwayHeader.name = isHall ? 'town-hall-doorway-wall-header' : 'hut-doorway-wall-header';
+    doorwayHeader.material = wallMat.clone();
+    doorwayHeader.material.side = THREE.DoubleSide;
+    const dx = Math.sin(doorAngle), dz = Math.cos(doorAngle);
+    // Door frame: two upright jambs and a substantial lintel make the
+    // entrance read as a built opening rather than a hole in the wall.
+    const frameDepth = 0.28;
+    const frameRadial = radius + 0.025;
+    const jambHeight = 2.15;
+    const jambCenterY = y + jambHeight * 0.5;
+    const jambOffset = doorWidth * 0.5 + 0.015;
+    const jambLeft = addMesh(new THREE.BoxGeometry(0.18, jambHeight, frameDepth), materials.wood,
+      x + dx * frameRadial - Math.cos(doorAngle) * jambOffset, jambCenterY,
+      z + dz * frameRadial + Math.sin(doorAngle) * jambOffset);
+    jambLeft.rotation.y = doorAngle;
+    const jambRight = addMesh(new THREE.BoxGeometry(0.18, jambHeight, frameDepth), materials.wood,
+      x + dx * frameRadial + Math.cos(doorAngle) * jambOffset, jambCenterY,
+      z + dz * frameRadial - Math.sin(doorAngle) * jambOffset);
+    jambRight.rotation.y = doorAngle;
+    const threshold = addMesh(new THREE.BoxGeometry(doorWidth, 0.12, 0.38), materials.wood,
+      x + dx * (radius - 0.08), interiorFloorY - 0.042, z + dz * (radius - 0.08));
+    threshold.rotation.y = doorAngle;
+    // Hinge the door at its left edge (as viewed from outside), not its center.
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(
+      x + dx * (radius + 0.035) - Math.cos(doorAngle) * (doorWidth * 0.5),
+      y + 1.025,
+      z + dz * (radius + 0.035) + Math.sin(doorAngle) * (doorWidth * 0.5)
+    );
+    doorPivot.rotation.y = doorAngle;
+    root.add(doorPivot);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.06, 2.05, 0.16), materials.door);
+    door.position.x = (doorWidth - 0.06) * 0.5;
+    door.castShadow = true;
+    door.receiveShadow = true;
+    doorPivot.add(door);
+    // Small lintel makes the entrance legible at gameplay distance.
+    const lintel = addMesh(new THREE.BoxGeometry(doorWidth + 0.22, 0.20, frameDepth), materials.wood,
+      x + dx * (frameRadial + 0.01), y + jambHeight + 0.035, z + dz * (frameRadial + 0.01));
+    lintel.rotation.y = doorAngle;
+    addWallTorch(x, z, radius, doorAngle, flatGroundY, isHall);
+
+    let furnitureRoot = null;
     if (!isHall) {
       // Interior furnishings are placed in a local doorway-facing coordinate
       // frame so every hut has a readable, furnished room when entered.
@@ -1137,18 +1296,19 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
           for (const side of [-1, 1]) for (let row = 0; row < 2; row++) {
             const bx = side * 2.45;
             const bz = 0.45 - row * 1.35;
-            const backOffset = -side * 0.2;
-            consider('sit', bx, bz + side * 0.08, bx, bz + side * 0.88,
-              side > 0 ? 0 : Math.PI,
-              { seatHeight: 0.60, furniture: 'town-hall-public-bench' });
+            // Seat on the centre of the actual bench plank. Face inward
+            // toward the council aisle rather than along the room's Z axis.
+            consider('sit', bx, bz, bx - side * 0.95, bz,
+              -side * Math.PI * 0.5,
+              { seatHeight: 0.625, furniture: 'town-hall-public-bench' });
           }
         } else {
-          const stoolX = building.radius * 0.28;
+          const stoolX = building.radius * 0.48;
           const stoolZ = building.radius * 0.52;
-          // Approach from the open side; place the avatar at the actual seat
-          // center rather than at the approach point in front of the stool.
-          consider('sit', stoolX, stoolZ, stoolX, stoolZ + 0.82,
-            Math.PI, { seatHeight: 0.55, furniture: 'interior-stool' });
+          // The stool is kept against the right-hand perimeter; approach it
+          // from the open central side and land on the centre of its seat.
+          consider('sit', stoolX, stoolZ, stoolX - 0.9, stoolZ,
+            -Math.PI * 0.5, { seatHeight: 0.575, furniture: 'interior-stool' });
           const bedX = -building.radius * 0.34;
           const bedZ = -building.radius * 0.34;
           consider('sleep', bedX, bedZ, bedX, bedZ + 1.05,
