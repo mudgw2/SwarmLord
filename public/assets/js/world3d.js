@@ -4,6 +4,7 @@ import { createVillage } from './world/village.js?v=20261217-furniture-fix-1';
 import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261217-furniture-fix-1';
 import { createHudAndMap } from './world/hud-map.js';
+import { initMinionManagement } from './world/minion-management.js?v=20261217-minion-management-1';
 
 const cfg = window.SWARMLORD_WORLD_CONFIG;
 if (cfg) {
@@ -153,6 +154,15 @@ if (cfg) {
   });
 
   window.swarmSim = swarm;
+  const minionManagement = initMinionManagement({
+    stage,
+    minions: swarm.minions,
+    characterId: cfg.id,
+    csrfToken: cfg._csrf || '',
+    onSelect: (minion) => swarm.selectMinion?.(minion?.id || null),
+    onDismissChange: () => {},
+  });
+  window.SWARMLORD_MINION_MANAGEMENT = minionManagement;
   // Explicit bridge used by Inventory & Gear. This avoids relying on legacy
   // globals or guessing which simulation alias is active.
   window.SWARMLORD_REFRESH_PLAYER_GEAR = (nextCharacterConfig) =>
