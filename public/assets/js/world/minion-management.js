@@ -15,7 +15,7 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
     <div class="sl-minion-count" data-count></div>
     <div class="sl-minion-list" data-list role="listbox" aria-label="Minion roster"></div>
     <section class="sl-minion-detail" data-detail></section>
-    <div class="sl-minion-status" data-status>Changes save automatically.</div>`;
+    <div class="sl-minion-status" data-status>Acquired minions save automatically. Development test spawns are temporary.</div>`;
   stage.appendChild(dock);
   const $ = (s) => dock.querySelector(s);
   const list = $('[data-list]');
@@ -194,13 +194,19 @@ export function initMinionManagement({ stage, minions, characterId, csrfToken, o
   }
   async function save() {
     if (!dirty || saving) return;
+    const persistentRecords = records.filter(m => !m.is_test_minion);
+    if (persistentRecords.length === 0) {
+      dirty = false;
+      status.textContent = 'Test spawns are temporary; nothing to save.';
+      return;
+    }
     saving = true;
     const savedRevision = rosterRevision;
-    status.textContent = 'Saving roster…';
+    status.textContent = 'Saving acquired minions…';
     try {
-      // Serialize a stable snapshot. Edits made while this request is in flight
-      // remain dirty and are sent by the next sequential save.
-      const payload = records.map(m => ({ id:m.id, name:m.name, rank:m.rank, commander_id:m.commander_id || null, dismissed:Boolean(m.dismissed), hp:Number(m.hp||0), max_hp:Number(m.maxHp||0), damage:Number(m.damage||0), speed:Number(m.speed||0) }));
+      // Temporary development spawns are deliberately excluded from persistence.
+      // Serialize a stable snapshot of acquired minions only.
+      const payload = persistentRecords.map(m => ({ id:m.id, name:m.name, rank:m.rank, commander_id:m.commander_id || null, dismissed:Boolean(m.dismissed), hp:Number(m.hp||0), max_hp:Number(m.maxHp||0), damage:Number(m.damage||0), speed:Number(m.speed||0) }));
       const res = await fetch('api/save_minion_roster.php', { method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken}, body:JSON.stringify({ character_id:characterId, minions:payload }) });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Roster save failed');
