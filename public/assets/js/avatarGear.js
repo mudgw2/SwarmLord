@@ -911,6 +911,158 @@ export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpe
   });
 }
 
+
+/**
+ * Convert a static full-body garment into a runtime SkinnedMesh using the
+ * avatar's existing skeleton. We transfer the four strongest skin influences
+ * from the nearest avatar-body vertex in model-local bind space.
+ */
+function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
+  if (!garmentRoot || !avatarModel) return false;
+  avatarModel.updateMatrixWorld(true);
+  garmentRoot.updateMatrixWorld(true);
+
+  const sourceMeshes = [];
+  avatarModel.traverse((obj) => {
+    if (obj.isSkinnedMesh && obj.skeleton &&
+        obj.geometry?.getAttribute('skinIndex') &&
+        obj.geometry?.getAttribute('skinWeight') &&
+        obj.geometry?.getAttribute('position')) sourceMeshes.push(obj);
+  });
+  if (!sourceMeshes.length) {
+    console.warn('[avatarGear] Cannot rig static garment: avatar has no weighted body mesh.');
+    return false;
+  }
+
+  // Pick the largest weighted mesh; it is normally the primary body surface.
+  sourceMeshes.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  const source = sourceMeshes[0];
+  const sourcePosition = source.geometry.getAttribute('position');
+  const sourceIndex = source.geometry.getAttribute('skinIndex');
+  const sourceWeight = source.geometry.getAttribute('skinWeight');
+  const cellSize = 0.075;
+  const grid = new Map();
+  const toModel = new THREE.Matrix4().copy(avatarModel.matrixWorld).invert();
+  const sourceToModel = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+
+  source.updateWorldMatrix(true, false);
+  sourceToModel.multiplyMatrices(toModel, source.matrixWorld);
+  const keyFor = (x, y, z) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)},${Math.floor(z / cellSize)}`;
+  for (let i = 0; i < sourcePosition.count; i += 1) {
+    p.fromBufferAttribute(sourcePosition, i).applyMatrix4(sourceToModel);
+    const key = keyFor(p.x, p.y, p.z);
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push(i);
+  }
+
+  const result = new THREE.Group();
+  result.name = 'swarmlord_gear_torso_skinned';
+  let converted = 0;
+  garmentRoot.traverse((garmentMesh) => {
+    if (!garmentMesh.isMesh || garmentMesh.isSkinnedMesh || !garmentMesh.geometry) return;
+    const geometry = garmentMesh.geometry.clone();
+    const garmentToModel = new THREE.Matrix4().multiplyMatrices(toModel, garmentMesh.matrixWorld);
+    geometry.applyMatrix4(garmentToModel);
+    const positions = geometry.getAttribute('position');
+    const indexArray = new Uint16Array(positions.count * 4);
+    const weightArray = new Float32Array(positions.count * 4);
+    const garmentPoint = new THREE.Vector3();
+    let weightedVertices = 0;
+
+    for (let i = 0; i < positions.count; i += 1) {
+      garmentPoint.fromBufferAttribute(positions, i);
+      const cx = Math.floor(garmentPoint.x / cellSize);
+      const cy = Math.floor(garmentPoint.y / cellSize);
+      const cz = Math.floor(garmentPoint.z / cellSize);
+      let nearest = -1;
+      let nearestDistance = Infinity;
+      // Expand the neighborhood if the closest body surface is farther away.
+      for (let radius = 1; radius <= 5 && nearest < 0; radius += 2) {
+        for (let x = -radius; x <= radius; x += 1) {
+          for (let y = -radius; y <= radius; y += 1) {
+            for (let z = -radius; z <= radius; z += 1) {
+              const candidates = grid.get(`${cx + x},${cy + y},${cz + z}`);
+              if (!candidates) continue;
+              for (const candidate of candidates) {
+                p.fromBufferAttribute(sourcePosition, candidate).applyMatrix4(sourceToModel);
+                const distance = p.distanceToSquared(garmentPoint);
+                if (distance < nearestDistance) {
+                  nearestDistance = distance;
+                  nearest = candidate;
+                }
+              }
+            }
+          }
+        }
+        if (nearest >= 0 && nearestDistance > 0.25) nearest = -1;
+      }
+      // If the garment vertex is outside the local search radius, use the
+      // closest sample in the expanding neighborhood rather than leave it unbound.
+      if (nearest < 0) {
+        for (const candidates of grid.values()) {
+          for (const candidate of candidates) {
+            p.fromBufferAttribute(sourcePosition, candidate).applyMatrix4(sourceToModel);
+            const distance = p.distanceToSquared(garmentPoint);
+            if (distance < nearestDistance) {
+              nearestDistance = distance;
+              nearest = candidate;
+            }
+          }
+        }
+      }
+      if (nearest < 0) continue;
+
+      const influences = [];
+      for (let lane = 0; lane < 4; lane += 1) {
+        const boneIndex = sourceIndex.getComponent(nearest, lane);
+        const weight = sourceWeight.getComponent(nearest, lane);
+        if (weight > 0 && boneIndex < source.skeleton.bones.length) influences.push({ boneIndex, weight });
+      }
+      influences.sort((a, b) => b.weight - a.weight);
+      const total = influences.reduce((sum, influence) => sum + influence.weight, 0);
+      if (total <= 0) continue;
+      for (let lane = 0; lane < Math.min(4, influences.length); lane += 1) {
+        indexArray[i * 4 + lane] = influences[lane].boneIndex;
+        weightArray[i * 4 + lane] = influences[lane].weight / total;
+      }
+      weightedVertices += 1;
+    }
+
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indexArray, 4));
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weightArray, 4));
+    const skinned = new THREE.SkinnedMesh(geometry, garmentMesh.material);
+    skinned.name = garmentMesh.name || 'swarmlord_robe_skinned_mesh';
+    skinned.castShadow = true;
+    skinned.receiveShadow = false;
+    skinned.frustumCulled = false;
+    result.add(skinned);
+    converted += weightedVertices;
+  });
+
+  if (!converted || !result.children.length) {
+    result.traverse((obj) => obj.geometry?.dispose?.());
+    console.warn('[avatarGear] Static garment skin-weight transfer produced no weighted vertices.');
+    return false;
+  }
+
+  avatarModel.add(result);
+  avatarModel.updateMatrixWorld(true);
+  result.traverse((obj) => {
+    if (!obj.isSkinnedMesh) return;
+    obj.bind(source.skeleton, avatarModel.matrixWorld);
+    obj.normalizeSkinWeights();
+  });
+  if (garmentRoot.parent) garmentRoot.parent.remove(garmentRoot);
+  console.info('[avatarGear] Static garment bound to avatar skeleton:', {
+    meshes: result.children.length,
+    weightedVertices: converted,
+    sourceMesh: source.name,
+    bones: source.skeleton.bones.length,
+  });
+  return true;
+}
+
 export async function attachPlayerGear(avatarInst, charCfg = {}) {
   if (!avatarInst?.root) return false;
   clearPreviousGear(avatarInst);
@@ -958,6 +1110,9 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
       if (!fitted) applyWearableClearance(node, target.slot);
     }
     node.name = `swarmlord_gear_${target.slot}`;
+    if (isFullBodyRobe && boneSearchRoot && bindStaticGarmentToAvatar(node, boneSearchRoot)) {
+      continue;
+    }
     if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
       // GLB weapons should provide grip_point in objects.json when their
