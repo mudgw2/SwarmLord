@@ -166,56 +166,121 @@ function pushHornPairParts(bucket, xPos, yPos, zPos, length, radius, flareOut = 
 }
 
 function getCrowWingGeometries(role, rank) {
-  const cacheKey = `crow_wings_v2|${role}|${rank}`;
-  if (mergedMorphCache.has(cacheKey)) {
-    return mergedMorphCache.get(cacheKey);
-  }
+  const cacheKey = `crow_wings_v3|${role}|${rank}`;
+  if (mergedMorphCache.has(cacheKey)) return mergedMorphCache.get(cacheKey);
 
-  const roleWidthMult = role === 'defense' ? 1.2 : role === 'support' ? 1.05 : 1.0;
-  const innerSpan = (0.16 + rank * 0.032) * roleWidthMult;
-  const outerSpan = (0.18 + rank * 0.048) * roleWidthMult;
-  const wingBucket = rank >= 3 ? 'accent' : 'coat';
+  const roleWidthMult = role === 'defense' ? 1.12 : role === 'support' ? 1.04 : 1;
+  const gradeSpan = 1 + (rank - 1) * 0.075;
 
   const buildSingleWing = (side) => {
     const coatParts = [];
     const accentParts = [];
-    const target = wingBucket === 'accent' ? accentParts : coatParts;
 
-    // Wing extends outward along +side * X from shoulder pivot (0, 0, 0)
-    pushTransformedPart(
-      target,
-      new THREE.BoxGeometry(innerSpan, 0.032 + rank * 0.005, 0.18 + rank * 0.015),
-      {
-        pos: [side * (innerSpan * 0.5), 0, 0.01],
-        rot: [0.05, -side * 0.12, 0],
-      }
-    );
+    // ShapeGeometry is authored in the X/Z plane and turned face-up. Each
+    // feather is a separate low-poly silhouette layered over the wing mantle.
+    const addWingShape = (bucket, points, y) => {
+      const shape = new THREE.Shape();
+      points.forEach(([x, z], index) => {
+        const px = side * x * gradeSpan * roleWidthMult;
+        const pz = z * gradeSpan;
+        if (index === 0) shape.moveTo(px, -pz);
+        else shape.lineTo(px, -pz);
+      });
+      shape.closePath();
+      const geometry = new THREE.ShapeGeometry(shape, 1);
+      geometry.rotateX(-Math.PI / 2);
+      geometry.translate(0, y, 0);
+      pushTransformedPart(bucket, geometry);
+    };
 
-    pushTransformedPart(
-      target,
-      new THREE.ConeGeometry(0.08 + rank * 0.012, outerSpan, 4),
-      {
-        pos: [
-          side * (innerSpan + outerSpan * 0.36),
-          0.015 + rank * 0.008,
-          -0.055 - rank * 0.012,
-        ],
-        rot: [0, -side * (Math.PI * 0.5 + 0.28), -side * (Math.PI * 0.5 - 0.1)],
-        scale: [1.25, 1, 0.35],
-      }
-    );
+    const addFeather = (bucket, baseX, baseZ, tipX, tipZ, width, y) => {
+      const dx = tipX - baseX;
+      const dz = tipZ - baseZ;
+      const length = Math.max(0.001, Math.hypot(dx, dz));
+      const px = (-dz / length) * width * 0.5;
+      const pz = (dx / length) * width * 0.5;
+      const points = [
+        [baseX - px * 0.48, baseZ - pz * 0.48],
+        [baseX + dx * 0.42 - px, baseZ + dz * 0.42 - pz],
+        [baseX + dx * 0.82 - px * 0.55, baseZ + dz * 0.82 - pz * 0.55],
+        [tipX, tipZ],
+        [baseX + dx * 0.82 + px * 0.55, baseZ + dz * 0.82 + pz * 0.55],
+        [baseX + dx * 0.42 + px, baseZ + dz * 0.42 + pz],
+        [baseX + px * 0.48, baseZ + pz * 0.48],
+      ];
+      addWingShape(bucket, points, y);
+    };
 
-    const mergedCoat = coatParts.length > 0 ? mergeGeometries(coatParts, false) : null;
-    const mergedAccent = accentParts.length > 0 ? mergeGeometries(accentParts, false) : null;
+    // Continuous wing mantle gives the feathers a believable shoulder-to-wrist
+    // silhouette instead of the old disconnected box-and-cone construction.
+    addWingShape(coatParts, [
+      [0.015, 0.105], [0.16, 0.16], [0.39, 0.17], [0.62, 0.10],
+      [0.79, -0.045], [0.84, -0.27], [0.73, -0.31],
+      [0.59, -0.25], [0.45, -0.19], [0.29, -0.13],
+      [0.14, -0.105], [0.025, -0.075],
+    ], 0.008);
+
+    // Long outer primaries form the recognizable fingered crow-wing edge.
+    for (let i = 0; i < 7; i += 1) {
+      const t = i / 6;
+      addFeather(
+        coatParts,
+        0.38 + t * 0.18,
+        0.035 - t * 0.12,
+        0.69 + t * 0.19,
+        -0.29 - t * 0.31,
+        0.105 - t * 0.018,
+        0.018 + (i % 2) * 0.001
+      );
+    }
+
+    // Shorter secondaries overlap the inner trailing edge and create visible
+    // feather layering without turning the silhouette into a rigid fan.
+    for (let i = 0; i < 7; i += 1) {
+      const t = i / 6;
+      addFeather(
+        coatParts,
+        0.09 + t * 0.31,
+        -0.035 - t * 0.045,
+        0.20 + t * 0.36,
+        -0.31 - t * 0.08,
+        0.105,
+        0.021 + (i % 2) * 0.001
+      );
+    }
+
+    // Compact covert feathers blend the shoulder into the flight feathers.
+    for (let i = 0; i < 4; i += 1) {
+      const t = i / 3;
+      addFeather(
+        coatParts,
+        0.035 + t * 0.19,
+        0.105 - t * 0.035,
+        0.15 + t * 0.22,
+        -0.075 - t * 0.035,
+        0.082,
+        0.026
+      );
+    }
+
+    // Grade IV gains a subtle raised shoulder mantle; it remains the same
+    // crow species and silhouette rather than becoming a different creature.
+    if (rank >= 4) {
+      pushTransformedPart(
+        accentParts,
+        new THREE.IcosahedronGeometry(0.075, 1),
+        { pos: [side * 0.105, 0.034, 0.045], scale: [1.65, 0.42, 1.1] }
+      );
+    }
+
+    const mergedCoat = coatParts.length ? mergeGeometries(coatParts, false) : null;
+    const mergedAccent = accentParts.length ? mergeGeometries(accentParts, false) : null;
     for (const part of coatParts) part.dispose();
     for (const part of accentParts) part.dispose();
     return { coatGeo: mergedCoat, accentGeo: mergedAccent };
   };
 
-  const result = {
-    left: buildSingleWing(-1),
-    right: buildSingleWing(1),
-  };
+  const result = { left: buildSingleWing(-1), right: buildSingleWing(1) };
   mergedMorphCache.set(cacheKey, result);
   return result;
 }
@@ -552,20 +617,21 @@ export function applyMinionFlightMotion(object3d, timeSec, speed = 0, options = 
   const glideOffset = Number(object3d.userData?.glideCycleOffset) || 0;
 
   const speedBoost = Math.min(1.5, Math.max(0, speed) * 0.12);
-  const baseFreq = (9.0 + speedBoost * 3.5) * rateScale;
+  const baseFreq = (7.2 + speedBoost * 3.0) * rateScale;
   const phase = timeSec * baseFreq + phaseOffset;
+  const glideEnv = 0.58 + 0.42 * Math.sin(timeSec * 1.35 + glideOffset);
+  const primaryWave = Math.sin(phase) + 0.12 * Math.sin(phase * 2);
+  const flapAmp = (0.48 + speedBoost * 0.13) * ampScale * glideEnv;
+  const recovery = Math.cos(phase);
 
-  const glideEnv = 0.65 + 0.35 * Math.sin(timeSec * 1.9 + glideOffset);
-  const primaryWave = Math.sin(phase) + 0.15 * Math.sin(phase * 2);
-  const flapAmp = (0.52 + speedBoost * 0.12) * ampScale * glideEnv;
-
-  for (let i = 0; i < wingPivots.length; i += 1) {
-    const w = wingPivots[i];
-    if (w?.pivot) {
-      const sideBias = w.side < 0 ? asymmetry : -asymmetry;
-      // Right wing (+X) lifts up with +Z rotation; left wing (-X) lifts up with -Z rotation
-      w.pivot.rotation.z = w.side * primaryWave * flapAmp + sideBias;
-    }
+  for (const wing of wingPivots) {
+    if (!wing?.pivot) continue;
+    const sideBias = wing.side < 0 ? asymmetry : -asymmetry;
+    // Z drives the powerful up/down stroke. X twists the trailing edge and Y
+    // sweeps the wing slightly back on recovery, avoiding a flat propeller flap.
+    wing.pivot.rotation.z = wing.side * primaryWave * flapAmp + sideBias;
+    wing.pivot.rotation.x = 0.08 + recovery * 0.12;
+    wing.pivot.rotation.y = wing.side * (0.045 + Math.max(0, recovery) * 0.075);
   }
 }
 
