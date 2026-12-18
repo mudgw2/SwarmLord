@@ -2,19 +2,25 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 
-let cachedTemplatePromise = null;
+const templatePromises = new Map();
 
 /**
  * Loads and caches the raw GLTF template once so every character/entity
  * clones from the exact same mesh, skeleton, material, and 178 animations.
  */
-export function loadHumanoidTemplate(url = './core-humanoid.glb') {
-  if (!cachedTemplatePromise) {
+export function loadHumanoidTemplate(url = './assets/models/core-humanoid.glb') {
+  const resolvedUrl = new URL(url, document.baseURI).href;
+  if (!templatePromises.has(resolvedUrl)) {
     const loader = new GLTFLoader();
-    cachedTemplatePromise = loader.loadAsync(url);
+    const promise = loader.loadAsync(resolvedUrl).catch((error) => {
+      templatePromises.delete(resolvedUrl);
+      throw error;
+    });
+    templatePromises.set(resolvedUrl, promise);
   }
-  return cachedTemplatePromise;
+  return templatePromises.get(resolvedUrl);
 }
+
 
 /**
  * Collects named bones/nodes into a lookup map (case-insensitive fallback).

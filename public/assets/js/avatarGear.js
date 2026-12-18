@@ -62,30 +62,35 @@ function findRigBone(root, candidateNames = []) {
   return found;
 }
 
-export function clearPreviousGear(avatarInst) {
-  if (!avatarInst) return;
-  const searchRoots = [avatarInst.root, avatarInst.model].filter(Boolean);
-  const toRemove = [];
+function disposeProceduralNode(node) {
+  const geometries = new Set();
+  const materials = new Set();
+  node.traverse((child) => {
+    if (!child.isMesh) return;
+    if (child.geometry) geometries.add(child.geometry);
+    for (const material of (Array.isArray(child.material) ? child.material : [child.material])) {
+      if (material) materials.add(material);
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+}
 
-  for (const searchRoot of searchRoots) {
-    if (typeof searchRoot.traverse !== 'function') continue;
+export function clearPreviousGear(avatarInst) {
+  if (!avatarInst?.root) return;
+  if (avatarInst._gearAttachToken) avatarInst._gearAttachToken.cancelled = true;
+  const removed = new Set();
+  for (const searchRoot of [avatarInst.root, avatarInst.model].filter(Boolean)) {
     searchRoot.traverse((obj) => {
-      if (
-        obj &&
-        typeof obj.name === 'string' &&
-        (obj.name.startsWith('swarmlord_gear_') ||
-          obj.name.startsWith('swarmlord_trouser_') ||
-          obj.name === 'swarmlord_equipped_gear')
-      ) {
-        toRemove.push(obj);
-      }
+      if (!obj || removed.has(obj) || typeof obj.name !== 'string') return;
+      if (obj.name === 'swarmlord_equipped_gear' ||
+          obj.name.startsWith('swarmlord_gear_') ||
+          obj.name.startsWith('swarmlord_trouser_')) removed.add(obj);
     });
   }
-
-  for (const obj of toRemove) {
-    if (obj.parent) {
-      obj.parent.remove(obj);
-    }
+  for (const obj of removed) {
+    if (obj.parent) obj.parent.remove(obj);
+    if (obj.userData?.swarmlordProcedural) disposeProceduralNode(obj);
   }
 }
 
@@ -156,6 +161,11 @@ function resolveGearSpec(slot, itemId, charCfg) {
           modelKey: objRecord.model_key || objRecord.modelKey || cleanId,
           coatHex: objRecord.coat_hex || objRecord.coatHex || null,
           accentHex: objRecord.accent_hex || objRecord.accentHex || null,
+          ...(Object.prototype.hasOwnProperty.call(objRecord, 'center_bounds') ? { centerBounds: Boolean(objRecord.center_bounds) } : {}),
+          ...(Object.prototype.hasOwnProperty.call(objRecord, 'target_height') ? { targetHeight: Number(objRecord.target_height) } : {}),
+          ...(Array.isArray(objRecord.pos) ? { pos: objRecord.pos } : {}),
+          ...(Array.isArray(objRecord.rot) ? { rot: objRecord.rot } : {}),
+          ...(Object.prototype.hasOwnProperty.call(objRecord, 'scale') ? { scale: Number(objRecord.scale) } : {}),
         }
       : {};
 
@@ -256,6 +266,7 @@ function createFallbackSlotMesh(slot, itemId, coatColor, accentColor) {
 
   const { coatMat, accentMat } = makeFallbackMaterials(coatColor, accentColor);
   const group = new THREE.Group();
+  group.userData.swarmlordProcedural = true;
 
   if (slot === 'head') {
     const crest = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.075, 0.14), accentMat);
@@ -306,6 +317,7 @@ function createBoneSpanSleeve(startBone, endBone, radiusTop, radiusBot, material
   const geo = new THREE.CylinderGeometry(radiusTop, radiusBot, length, 10, 1, false);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = name;
+  mesh.userData.swarmlordProcedural = true;
   mesh.castShadow = true;
   mesh.receiveShadow = false;
 
@@ -385,76 +397,45 @@ async function attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, c
   }
 }
 
-export async function attachPlayerGear(avatarInst, charCfg) {
-  if (!avatarInst || !avatarInst.root) return;
-
-  if (avatarInst._gearAttachToken) {
-    avatarInst._gearAttachToken.cancelled = true;
-  }
-
+export async function attachPlayerGear(avatarInst, charCfg = {}) {
+  if (!avatarInst?.root) return false;
   clearPreviousGear(avatarInst);
-
-  if (!charCfg?.gear) return;
-
   const tokenRef = { cancelled: false };
   avatarInst._gearAttachToken = tokenRef;
+  const gear = charCfg.gear && typeof charCfg.gear === 'object' ? charCfg.gear : {};
+  if (!Object.values(gear).some((id) => id && String(id).toLowerCase() !== 'none')) return true;
 
   const boneSearchRoot = avatarInst.model || avatarInst.root;
   const rigBones = avatarInst.bones || {};
   const coatColor = new THREE.Color(charCfg.coat_hex || '#3b5978');
   const accentColor = new THREE.Color(charCfg.accent_hex || '#38bdf8');
-
   const gearContainer = new THREE.Group();
   gearContainer.name = 'swarmlord_equipped_gear';
   avatarInst.root.add(gearContainer);
 
   await attachLegGear(boneSearchRoot, rigBones, coatColor, accentColor, charCfg, tokenRef);
-  if (tokenRef.cancelled) return;
+  if (tokenRef.cancelled) return false;
 
   const slotTargets = [
-    {
-      slot: 'head',
-      bone: rigBones.head || findRigBone(boneSearchRoot, ['head', 'Head', 'mixamorigHead']),
-      fallbackPos: [0, 1.62, 0],
-    },
-    {
-      slot: 'torso',
-      bone:
-        rigBones.spine_03 ||
-        rigBones.spine_02 ||
-        findRigBone(boneSearchRoot, ['spine_03', 'spine_02', 'chest', 'Spine2', 'mixamorigSpine2']),
-      fallbackPos: [0, 1.24, 0],
-    },
-    {
-      slot: 'weapon',
-      bone:
-        rigBones.hand_r ||
-        rigBones.lowerarm_r ||
-        findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand', 'lowerarm_r']),
-      fallbackPos: [0.36, 1.05, 0.14],
-    },
+    { slot: 'head', bone: rigBones.head || findRigBone(boneSearchRoot, ['head', 'Head', 'mixamorigHead']), fallbackPos: [0, 1.62, 0] },
+    { slot: 'torso', bone: rigBones.spine_03 || rigBones.spine_02 || findRigBone(boneSearchRoot, ['spine_03', 'spine_02', 'chest', 'Spine2', 'mixamorigSpine2']), fallbackPos: [0, 1.24, 0] },
+    { slot: 'weapon', bone: rigBones.hand_r || rigBones.lowerarm_r || findRigBone(boneSearchRoot, ['hand_r', 'hand_R', 'RightHand', 'mixamorigRightHand', 'lowerarm_r']), fallbackPos: [0.36, 1.05, 0.14] },
   ];
 
-  for (const spec of slotTargets) {
-    if (tokenRef.cancelled) return;
-    const gearSpec = resolveGearSpec(spec.slot, charCfg.gear[spec.slot], charCfg);
-    if (!gearSpec) continue;
-
-    let mesh = null;
-    if (gearSpec.glbUrl) {
-      mesh = await buildGlbGearNode(gearSpec, { castShadow: true, receiveShadow: false });
-    }
-    if (!mesh) {
-      mesh = createFallbackSlotMesh(spec.slot, gearSpec.itemId, coatColor, accentColor);
-    }
-    if (tokenRef.cancelled || !mesh) continue;
-
-    mesh.name = `swarmlord_gear_${spec.slot}`;
-    if (spec.bone) {
-      spec.bone.add(mesh);
-    } else {
-      mesh.position.set(...spec.fallbackPos);
-      gearContainer.add(mesh);
+  for (const target of slotTargets) {
+    if (tokenRef.cancelled) return false;
+    const spec = resolveGearSpec(target.slot, gear[target.slot], charCfg);
+    if (!spec) continue;
+    let node = spec.glbUrl ? await buildGlbGearNode(spec, { castShadow: true, receiveShadow: false }) : null;
+    if (tokenRef.cancelled) return false;
+    if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
+    if (!node) continue;
+    node.name = `swarmlord_gear_${target.slot}`;
+    if (target.bone) target.bone.add(node);
+    else {
+      node.position.set(...target.fallbackPos);
+      gearContainer.add(node);
     }
   }
+  return !tokenRef.cancelled;
 }

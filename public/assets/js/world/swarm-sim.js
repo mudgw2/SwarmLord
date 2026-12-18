@@ -86,6 +86,7 @@ export function createSwarmSimulation({
   let playerAvatar = null;
   let playerBuildToken = 0;
   let playerGearRefreshToken = 0;
+  const playerCreationToken = playerBuildToken;
 
   createAvatarInstance({
     glbUrl,
@@ -99,8 +100,7 @@ export function createSwarmSimulation({
     receiveShadow: true,
   })
     .then(async (inst) => {
-      const token = ++playerBuildToken;
-      if (token !== playerBuildToken) {
+      if (playerCreationToken !== playerBuildToken) {
         inst.dispose?.();
         return;
       }
@@ -762,6 +762,7 @@ export function createSwarmSimulation({
     dispose() {
       buildToken += 1;
       playerBuildToken += 1;
+      playerGearRefreshToken += 1;
       rallyAndCamera.dispose();
       squads.length = 0;
       if (playerAvatar && typeof playerAvatar.dispose === 'function') {
