@@ -914,8 +914,11 @@ export function updatePlayerGearSecondaryMotion(avatarInst, timeSec, movementSpe
 
 /**
  * Convert a static full-body garment into a runtime SkinnedMesh using the
- * avatar's existing skeleton. We transfer the four strongest skin influences
- * from the nearest avatar-body vertex in model-local bind space.
+ * avatar's existing skeleton. The garment MUST already be parented to its
+ * fitted attachment bone before this runs, so garmentMesh.matrixWorld includes
+ * the pelvis transform. Both garment vertices and source body vertices are
+ * then converted into the same avatar-model bind space before weight lookup.
+ * We transfer the four strongest skin influences from the nearest body vertex.
  */
 function bindStaticGarmentToAvatar(garmentRoot, avatarModel) {
   if (!garmentRoot || !avatarModel) return false;
@@ -1110,10 +1113,19 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
       if (!fitted) applyWearableClearance(node, target.slot);
     }
     node.name = `swarmlord_gear_${target.slot}`;
-    // Keep the authored robe mesh rigidly attached to the pelvis. Runtime
-    // skin-weight transfer is disabled: nearest-vertex weights distorted this
-    // static GLB because its bind-space coordinates do not match the avatar rig.
-    if (target.slot === 'weapon' && target.bone) {
+    // A full-body robe must be parented to its fitted pelvis-space transform
+    // BEFORE weight transfer. bindStaticGarmentToAvatar converts the garment's
+    // now-correct world transform into avatar-model bind space; calling it
+    // while the robe is still unparented treats pelvis-local coordinates as
+    // model-local coordinates and produces the old knee-level / wing distortion.
+    if (isFullBodyRobe && attachBone) {
+      attachBone.add(node);
+      node.updateMatrixWorld(true);
+      const rigged = bindStaticGarmentToAvatar(node, boneSearchRoot);
+      if (!rigged) {
+        console.warn('[avatarGear] Robe skinning failed; retaining fitted pelvis attachment.');
+      }
+    } else if (target.slot === 'weapon' && target.bone) {
       // Procedural weapons use the handle centre as their grip marker.
       // GLB weapons should provide grip_point in objects.json when their
       // authored origin is not already at the handle/palm contact point.
