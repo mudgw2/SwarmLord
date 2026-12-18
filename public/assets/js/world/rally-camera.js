@@ -14,6 +14,8 @@ export function createRallyAndCamera({
   rallyResetBtn,
   onRallyChange,
   onJumpStart = null,
+  onFurnitureInteraction = null,
+  onFurnitureWake = null,
   collisionWorld = null,
 }) {
   const rallyMarker = new THREE.Mesh(
@@ -61,6 +63,7 @@ export function createRallyAndCamera({
 
   const keys = new Set();
   let isCrouching = false;
+  let furnitureLocked = false;
 
   function triggerJump() {
     if (!isGrounded) return false;
@@ -82,8 +85,17 @@ export function createRallyAndCamera({
     }
     if (e.code === 'KeyE') {
       e.preventDefault();
-      collisionWorld?.interact?.(playerGroup.position.x, playerGroup.position.z);
+      if (furnitureLocked) return;
+      const interaction = collisionWorld?.interact?.(playerGroup.position.x, playerGroup.position.z);
+      if (interaction && typeof interaction === 'object' && typeof onFurnitureInteraction === 'function') {
+        const accepted = onFurnitureInteraction(interaction);
+        if (accepted !== false) furnitureLocked = true;
+      }
       return;
+    }
+    if (furnitureLocked && /^(KeyW|KeyA|KeyS|KeyD|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space)$/.test(e.code)) {
+      furnitureLocked = false;
+      if (typeof onFurnitureWake === 'function') onFurnitureWake();
     }
     if (e.code === 'Space') {
       e.preventDefault();
@@ -197,7 +209,7 @@ export function createRallyAndCamera({
       let nextX = playerGroup.position.x;
       let nextZ = playerGroup.position.z;
 
-      if (moveDir.lengthSq() > 0) {
+      if (moveDir.lengthSq() > 0 && !furnitureLocked) {
         moveDir.normalize();
         forwardVec.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)).normalize();
         rightVec.crossVectors(forwardVec, upVec).normalize();
@@ -220,7 +232,7 @@ export function createRallyAndCamera({
         playerGroup.rotation.y = Math.atan2(nx, nz);
       }
 
-      if (!isGrounded) {
+      if (!furnitureLocked && !isGrounded) {
         jumpVelY -= GRAVITY * safeDt;
         verticalOffsetY += jumpVelY * safeDt;
         if (verticalOffsetY <= 0) {
@@ -234,7 +246,7 @@ export function createRallyAndCamera({
       // Use the physical stair tread elevations while inside an entry stair
       // corridor; elsewhere movement follows the terrain surface normally.
       const groundY = collisionWorld?.getStairHeight?.(nextX, nextZ, terrainY, 0.42) ?? terrainY;
-      playerGroup.position.set(nextX, groundY + verticalOffsetY, nextZ);
+      if (!furnitureLocked) playerGroup.position.set(nextX, groundY + verticalOffsetY, nextZ);
 
       const insideStructure = Boolean(collisionWorld?.isInsideStructure?.(playerGroup.position.x, playerGroup.position.z));
       const targetCameraDistance = insideStructure ? Math.min(camDist, 3.6) : camDist;
@@ -270,7 +282,8 @@ export function createRallyAndCamera({
       camera.lookAt(lookTarget);
 
       return {
-        speed,
+        speed: furnitureLocked ? 0 : speed,
+        isFurnitureInteracting: furnitureLocked,
         isGrounded,
         isJumping: !isGrounded,
         isCrouching,
