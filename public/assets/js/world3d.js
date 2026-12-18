@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createTerrainModel } from './world/seed-terrain.js?v=20261218-ground-revision-1';
 import { createVillage } from './world/village.js?v=20261218-npc-identity-separation-1';
-import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-distant-world-lod-1';
+import { createWorldStage, CHUNK_SIZE } from './world/chunk-stream.js?v=20261218-distant-world-lod-fade-1';
 import { createSwarmSimulation } from './world/swarm-sim.js?v=20261218-instanced-holder-transform-1';
 import { createHudAndMap } from './world/hud-map.js';
 import { initMinionManagement } from './world/minion-management.js?v=20261218-minion-spec-hero-1';
@@ -397,6 +397,7 @@ if (cfg) {
       worldTimeHud.textContent = `World Time: ${clock.label} · ${phase}`;
     }
     hud.updateTelemetry(swarm.playerGroup.position, swarm.getActiveMinionCount());
+    worldStage.updateDistantTerrainFade(dt);
     worldStage.renderer.render(worldStage.scene, worldStage.camera);
     const t3 = performance.now();
 
