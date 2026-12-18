@@ -501,6 +501,9 @@ export function createSwarmSimulation({
     ...savedMinionRoster.filter((entry) => !Boolean(entry.dismissed)),
     ...savedMinionRoster.filter((entry) => Boolean(entry.dismissed)),
   ];
+  // Set is an explicit development population override. In that mode every
+  // rendered record is a fresh temporary test spawn, never a saved roster unit.
+  let developmentTestPopulation = false;
   const squads = [];
   let activeMinionCount = 0;
   let buildToken = 0;
@@ -539,7 +542,7 @@ export function createSwarmSimulation({
 
   function createMinionRecord(index) {
     const spec = resolveSwarmSpec(index);
-    const saved = simulationMinionRoster[index] || null;
+    const saved = developmentTestPopulation ? null : (simulationMinionRoster[index] || null);
     const isHero = saved?.rank === 'hero';
     const isFlying = isFlyingMinionSpec(spec);
     const seedVal = index * 13.7 + 3.14;
@@ -627,6 +630,7 @@ export function createSwarmSimulation({
     clearHolderChildren(rec.holder);
 
     if (
+      minions.length > 1 &&
       !isHero &&
       !rec.isFlying &&
       String(rec.spec?.source_mode || 'procedural').toLowerCase() !== 'glb' &&
@@ -704,7 +708,7 @@ export function createSwarmSimulation({
     rec.renderFallback = true;
   }
 
-  async function rebuildMinionsToCount(targetCount) {
+  async function rebuildMinionsToCount(targetCount, forceTestPopulation = developmentTestPopulation) {
     const token = ++buildToken;
     const requestedCount = Number(targetCount);
     // The count controls are an explicit development-only spawn tool.
@@ -717,6 +721,19 @@ export function createSwarmSimulation({
       0,
       Math.min(MAX_TEST_MINIONS, Number.isFinite(requestedCount) ? Math.floor(requestedCount) : 0)
     );
+    const populationModeChanged = developmentTestPopulation !== Boolean(forceTestPopulation);
+    developmentTestPopulation = Boolean(forceTestPopulation);
+
+    // Switching into development Set mode must replace acquired roster records,
+    // not merely resize the array and accidentally reuse a dismissed saved unit.
+    if (populationModeChanged) {
+      while (minions.length > 0) {
+        const removed = minions.pop();
+        if (removed?.glbAvatar && typeof removed.glbAvatar.dispose === 'function') removed.glbAvatar.dispose();
+        releaseMinionInstances(removed);
+        if (removed?.holder?.parent) removed.holder.parent.remove(removed.holder);
+      }
+    }
 
     while (minions.length > clamped) {
       const removed = minions.pop();
@@ -772,12 +789,12 @@ export function createSwarmSimulation({
 
   if (applyMinionCountBtn && minionCountInput) {
     applyMinionCountBtn.addEventListener('click', () => {
-      rebuildMinionsToCount(minionCountInput.value);
+      rebuildMinionsToCount(minionCountInput.value, true);
     });
     minionCountInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        rebuildMinionsToCount(minionCountInput.value);
+        rebuildMinionsToCount(minionCountInput.value, true);
       }
     });
   }
