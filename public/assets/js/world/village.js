@@ -1521,7 +1521,7 @@ export function createVillage({ scene, terrain, glbUrl = './assets/models/core-h
       const candidateX = (rng() - 0.5) * 54;
       const candidateZ = (rng() - 0.5) * 54;
       const blockedByBuilding = buildings.some(building =>
-        Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 1.85
+        Math.hypot(candidateX - building.x, candidateZ - building.z) < building.radius * 1.025 + 2.4
       );
       const blockedByActor = movingActors.some(actor =>
         Math.hypot(candidateX - actor.owner.x, candidateZ - actor.owner.z) < actorRadius + actor.radius + 0.08
