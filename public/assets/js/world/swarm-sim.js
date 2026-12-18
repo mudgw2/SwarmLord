@@ -357,7 +357,7 @@ export function createSwarmSimulation({
     }
   }
 
-  async function hydrateInstancedSoldier(rec) {
+  async function hydrateInstancedSoldier(rec, token) {
     releaseMinionInstances(rec);
     const spec = rec.spec || {};
     const templateKey = [
@@ -375,7 +375,7 @@ export function createSwarmSimulation({
     }
 
     const template = await templatePromise;
-    if (!template) return;
+    if (token !== buildToken || !rec.holder?.parent || !template) return;
     template.updateMatrixWorld(true);
     const parts = [];
     template.traverse((child) => {
@@ -610,7 +610,7 @@ export function createSwarmSimulation({
       String(rec.spec?.source_mode || 'procedural').toLowerCase() !== 'glb' &&
       !isMinionDisengaged(rec.spec)
     ) {
-      await hydrateInstancedSoldier(rec);
+      await hydrateInstancedSoldier(rec, token);
       return;
     }
 
