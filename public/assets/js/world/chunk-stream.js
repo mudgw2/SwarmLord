@@ -414,6 +414,10 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
       }
     }
 
+    // Re-check after chunk creation. The initial prune can run before any
+    // chunks exist, and later streamed chunks must also respect authored pads.
+    pruneNaturalObjects();
+
     if (changed && typeof onDiscoveryChange === 'function') {
       onDiscoveryChange();
     }
