@@ -345,13 +345,13 @@ export function createSwarmSimulation({
   function updateMinionInstances(rec, dirtyMeshes = null) {
     if (!Array.isArray(rec?.instancedParts)) return;
     instancePosition.set(rec.pos.x, rec.pos.y, rec.pos.z);
-    instanceQuaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rec.yaw || 0);
+    instanceQuaternion.setFromAxisAngle(instanceUpAxis, rec.yaw || 0);
     const visible = !rec.dismissed && rec.holder?.visible !== false;
     instanceScale.setScalar(visible ? (rec.scaleFactor || 1) : 0);
     instanceMatrix.compose(instancePosition, instanceQuaternion, instanceScale);
     for (const part of rec.instancedParts) {
-      const finalMatrix = instanceMatrix.clone().multiply(part.localMatrix);
-      part.mesh.setMatrixAt(part.index, finalMatrix);
+      instancePartMatrix.copy(instanceMatrix).multiply(part.localMatrix);
+      part.mesh.setMatrixAt(part.index, instancePartMatrix);
       if (dirtyMeshes) dirtyMeshes.add(part.mesh);
       else part.mesh.instanceMatrix.needsUpdate = true;
     }
@@ -467,8 +467,10 @@ export function createSwarmSimulation({
   const instancedBatches = new Map();
   const instancePosition = new THREE.Vector3();
   const instanceQuaternion = new THREE.Quaternion();
+  const instanceUpAxis = new THREE.Vector3(0, 1, 0);
   const instanceScale = new THREE.Vector3();
   const instanceMatrix = new THREE.Matrix4();
+  const instancePartMatrix = new THREE.Matrix4();
   const hiddenInstanceMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
   const minions = [];
