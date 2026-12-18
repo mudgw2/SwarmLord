@@ -105,7 +105,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
-  <link href="assets/css/arpgHud.css" rel="stylesheet">
+  <link href="assets/css/arpgHud.css?v=20261217-fire-night-1" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
@@ -332,6 +332,7 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
     <div class="world-fps-badge" id="hud-fps">FPS: --</div>
 
     <section id="sl-arpg-hud" aria-label="Character combat HUD">
+      <button class="sl-time-toggle" id="sl-time-toggle" type="button" title="Toggle day and night" aria-label="Toggle day and night"><span class="sl-time-icon" id="sl-time-icon">☀</span><span class="sl-time-phase" id="sl-time-phase">DAY</span></button>
       <div class="sl-arpg-bottom">
         <div class="sl-orb health" aria-label="Health">
           <div class="sl-orb-fill" id="sl-hp-fill"></div>
@@ -491,9 +492,9 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
       }
     }
   </script>
-  <script type="module" src="./assets/js/world3d.js?v=20261217-clothmotion-2"></script>
+  <script type="module" src="./assets/js/world3d.js?v=20261217-fire-night-1"></script>
   <script type="module">
-    import { initArpgHud } from './assets/js/arpgHud.js';
+    import { initArpgHud } from './assets/js/arpgHud.js?v=20261217-fire-night-1';
     const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});
     document.querySelectorAll('#sl-arpg-hud [data-action]').forEach((button) => {
       button.addEventListener('click', () => {
