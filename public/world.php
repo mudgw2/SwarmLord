@@ -498,11 +498,12 @@ $initialCount = max(1, min(5000, (int)($activeChar['swarm_cap'] ?? 20)));
     document.querySelectorAll('#sl-arpg-hud [data-action]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.action;
-        if (action === 'inventory') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
-        if (action === 'map') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true }));
+        if (action === 'inventory') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
+        if (action === 'map') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true }));
         if (action === 'character') document.getElementById('sl-character-toggle')?.click();
-        if (action === 'attack') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
-        if (action === 'jump') document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+        if (action === 'rally') document.getElementById('rally-reset-btn')?.click();
+        if (action === 'attack') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
+        if (action === 'jump') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
       });
     });
   </script>
