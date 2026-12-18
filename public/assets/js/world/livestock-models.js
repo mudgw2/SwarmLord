@@ -68,27 +68,39 @@ function addLegs(root, kind, xPositions, zPositions, legMaterial, hoofMaterial, 
 function createSheep() {
   const root = new THREE.Group();
   const legs = [];
-  const body = addFaceted(root, materials.wool, [-.05, .91, 0], [.78, .53, .47]);
-  // Layered, irregular wool facets create a single fluffy silhouette rather
-  // than the old row of obvious cubes.
-  const locks = [
-    [-.58,1.00,0,.23],[-.42,1.30,0,.22],[-.12,1.37,0,.23],[.18,1.34,0,.22],
-    [.42,1.18,0,.20],[-.47,.78,.34,.22],[-.15,.77,.40,.22],[.18,.79,.37,.22],
-    [-.47,.78,-.34,.22],[-.15,.77,-.40,.22],[.18,.79,-.37,.22],[.48,.91,.24,.18],
-    [.48,.91,-.24,.18],[-.62,.90,.23,.18],[-.62,.90,-.23,.18],
-  ];
-  for (const [x,y,z,r] of locks) addFaceted(root, materials.woolLight, [x,y,z], [r,r*.92,r*.9]);
+
+  // The supplied reference is a tall, angular sheep: one clean white body,
+  // a sharply contrasting black head and long dark legs. Avoid the layered
+  // round "cotton ball" silhouette from the previous pass.
+  const body = addFaceted(root, materials.wool, [-.08, 1.02, 0], [.79, .62, .48]);
+  // Broad, slightly irregular planes break up the fleece without making
+  // separate bead-like tufts.
+  addFaceted(root, materials.woolLight, [-.18, 1.35, .02], [.48, .25, .43]);
+  addFaceted(root, materials.wool, [-.48, 1.12, .015], [.30, .48, .46]);
+  addFaceted(root, materials.woolLight, [.28, 1.13, 0], [.43, .47, .46]);
+
   const head = new THREE.Group();
-  head.position.set(.49, 1.13, 0);
+  head.position.set(.52, 1.28, 0);
   root.add(head);
-  addFaceted(head, materials.sheepFace, [.13,0,0], [.29,.31,.24]);
-  addFaceted(head, materials.sheepFace, [.34,-.12,0], [.19,.14,.17]);
-  for (const side of [-1,1]) {
-    addFaceted(head, materials.sheepEar, [.03,.08,side*.25], [.16,.075,.12]);
-    addFaceted(head, materials.eye, [.23,.08,side*.205], [.035,.045,.025], eyeGeo);
+  addFaceted(head, materials.sheepFace, [.18, -.02, 0], [.32, .34, .27]);
+  addFaceted(head, materials.sheepFace, [.40, -.19, 0], [.25, .16, .20]);
+  for (const side of [-1, 1]) {
+    // Small ears project sideways from the dark head.
+    addFaceted(head, materials.sheepEar, [.03, .04, side * .29], [.20, .075, .13]);
+    addFaceted(head, materials.eye, [.29, .08, side * .235], [.035, .045, .025], eyeGeo);
   }
-  addFaceted(root, materials.wool, [-.77,1.04,0], [.13,.16,.13]);
-  addLegs(root,'sheep',[-.43,.38],[-.27,.27],materials.sheepFace,materials.hoof,legs);
+
+  // Four long, narrow charcoal legs, visible below the rectangular fleece.
+  for (const x of [-.48, .42]) {
+    for (const z of [-.29, .29]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, .78, z);
+      root.add(pivot);
+      addSegment(pivot, materials.sheepFace, [0, 0, 0], [.015, -.67, 0], .075, .052, 5);
+      addFaceted(pivot, materials.hoof, [.02, -.68, 0], [.09, .055, .085], eyeGeo);
+      legs.push(pivot);
+    }
+  }
   return { root, legPivots: legs, wingPivots: [], animatedBody: body, headPivot: head };
 }
 
