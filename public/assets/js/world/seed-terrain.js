@@ -186,6 +186,7 @@ export function createTerrainModel(worldSeed) {
         distance = Math.hypot(Math.max(0, dx), Math.max(0, dz)) + Math.min(0, Math.max(dx, dz));
       } else {
         let bestSq = Infinity;
+        let bestT = 0;
         for (let i = 0; i < modifier.points.length - 1; i++) {
           const a = modifier.points[i], b = modifier.points[i + 1];
           const vx = b[0] - a[0], vz = b[1] - a[1];
@@ -195,7 +196,10 @@ export function createTerrainModel(worldSeed) {
           const sq = (x - px) ** 2 + (z - pz) ** 2;
           if (sq < bestSq) {
             bestSq = sq;
-            target = getBaseHeight(px, pz);
+            bestT = t;
+            target = Number.isFinite(modifier.targetHeightStart) && Number.isFinite(modifier.targetHeightEnd)
+              ? THREE.MathUtils.lerp(modifier.targetHeightStart, modifier.targetHeightEnd, t)
+              : getBaseHeight(px, pz);
           }
         }
         distance = Math.sqrt(bestSq) - (modifier.width || 1) * 0.5;
