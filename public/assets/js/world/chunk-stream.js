@@ -50,6 +50,7 @@ export function createWorldStage({ stage, canvas, terrain, onDiscoveryChange }) 
   dirLight.shadow.camera.top = shadowExtent;
   dirLight.shadow.camera.bottom = -shadowExtent;
   scene.add(dirLight);
+  scene.add(dirLight.target);
 
   const rockGeo = new THREE.DodecahedronGeometry(1.1, 0);
   const beaconGeo = new THREE.OctahedronGeometry(0.9, 0);
