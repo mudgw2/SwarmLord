@@ -111,7 +111,7 @@ $initialCount = max(0, min(5000, count(
   <link href="assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
   <link href="assets/css/arpgHud.css?v=20261218-metallic-hotbar-telemetry-2" rel="stylesheet">
-  <link rel="stylesheet" href="./assets/css/world.css?v=20261219-css-extract-1">
+  <link rel="stylesheet" href="./assets/css/world.css?v=20261219-actor-hover-1">
 </head>
 <body>
   <div class="world-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
