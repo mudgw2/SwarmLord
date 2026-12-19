@@ -35,10 +35,10 @@ foreach($rows as $r) if((string)($r['id']??'')===$editId) $edit=$r;
 $f=$edit??['id'=>'','name'=>'','description'=>'','enabled'=>true,'models'=>['default'=>'','male'=>'','female'=>''],'modifiers'=>[]];
 render_header('Race Management','admin','../public/');
 ?>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><h1 class="h3 text-info mb-1">Race Management</h1><p class="text-secondary mb-0">Manage playable lineages, GLB model variants and racial stat modifiers.</p></div><a class="btn btn-outline-light btn-sm" href="index.php">Admin Home</a></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><h1 class="h3 text-info mb-1">Race Management</h1><p class="text-secondary mb-0">Manage playable lineages, GLB model variants and racial stat modifiers.</p></div><div class="d-flex gap-2"><a class="btn btn-info text-dark" href="races.php?new=1">＋ Add New Race</a><a class="btn btn-outline-light btn-sm" href="index.php">Admin Home</a></div></div>
 <?php if($notice):?><div class="alert alert-success"><?=h($notice)?></div><?php endif;?><?php if($error):?><div class="alert alert-danger"><?=h($error)?></div><?php endif;?>
 <div class="row g-4"><section class="col-xl-5"><div class="card bg-dark border-0"><div class="card-body">
-<h2 class="h5 mb-3"><?=$edit?'Edit Race':'Create Race'?></h2>
+<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 mb-0"><?=$edit?'Edit Race':'Create Race'?></h2><?php if($edit):?><a class="btn btn-sm btn-outline-info" href="races.php?new=1">＋ New Race</a><?php endif;?></div>
 <ul class="nav nav-tabs mb-3" id="raceEditorTabs" role="tablist">
 <li class="nav-item" role="presentation"><button class="nav-link active" id="race-details-tab" data-bs-toggle="tab" data-bs-target="#race-details-pane" type="button" role="tab" aria-controls="race-details-pane" aria-selected="true">Details</button></li>
 <li class="nav-item" role="presentation"><button class="nav-link" id="race-preview-tab" data-bs-toggle="tab" data-bs-target="#race-preview-pane" type="button" role="tab" aria-controls="race-preview-pane" aria-selected="false">Preview</button></li>
