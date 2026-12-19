@@ -1,7 +1,7 @@
 // File: public/assets/js/avatarFactory.js
 import * as THREE from 'three';
 import { loadHumanoidTemplate, buildNormalizedRig } from './rigNormalizer.js';
-import { createHumanoidRetargetProfile } from './rig-adapter.js';
+import { createHumanoidRetargetProfile } from './rig-adapter.js?v=20261219-universal-retarget-1';
 import { resolveJumpClipName, classifyWeapon, findAttackAnimation, getCombatAnimationCatalog } from './avatar-animation.js';
 
 const DEFAULT_APPEARANCE = {
