@@ -7,6 +7,7 @@ $baseDir = is_file(__DIR__ . '/../includes/characters.php')
 
 require_once $baseDir . '/includes/characters.php';
 require_once $baseDir . '/includes/layout.php';
+require_once $baseDir . '/includes/object_catalog.php';
 
 if (!function_exists('require_admin')) { function require_admin(): array { return require_login(); } }
 
@@ -299,6 +300,7 @@ $characters = array_values(array_filter(
     static fn($record): bool => is_array($record) && admin_is_player_character($record)
 ));
 $raceDefinitions = swarmlord_load_definitions('races');
+$inventoryCatalog = swarmlord_load_objects();
 $enabledRaces = array_values(array_filter($raceDefinitions, static fn($race) => is_array($race) && !empty($race['enabled'])));
 $logs = load_json_store(LOGS_FILE, static fn(): array => []);
 
@@ -453,10 +455,15 @@ render_header('Admin Backend', 'admin', $publicPrefix);
         <section class="character-editor__section"><h3>Equipped Gear</h3><div class="character-editor__grid">
           <label>Head<input class="form-control" name="gear[head]" id="edit-gear-head"></label><label>Torso<input class="form-control" name="gear[torso]" id="edit-gear-torso"></label><label>Legs<input class="form-control" name="gear[legs]" id="edit-gear-legs"></label><label>Weapon<input class="form-control" name="gear[weapon]" id="edit-gear-weapon"></label>
         </div></section>
-        <section class="character-editor__section"><h3>Advanced Data</h3><div class="character-editor__grid">
-          <label class="character-editor__wide">Inventory (JSON array)<textarea class="form-control font-monospace" name="inventory_json" id="edit-inventory" rows="4" spellcheck="false"></textarea></label>
-          <label class="character-editor__wide">Minion roster (JSON array)<textarea class="form-control font-monospace" name="minion_roster_json" id="edit-minion-roster" rows="6" spellcheck="false"></textarea></label>
-        </div></section>
+        <section class="character-editor__section"><h3>Inventory</h3>
+          <div class="character-editor__grid">
+            <label>Item to add<select class="form-select" id="inventory-item-select"><option value="">Choose an item…</option><?php foreach($inventoryCatalog as $catalogItem): ?><option value="<?= h((string)$catalogItem['id']) ?>"><?= h((string)$catalogItem['name']) ?> · <?= h((string)$catalogItem['slot']) ?></option><?php endforeach; ?></select></label>
+            <div class="d-flex align-items-end"><button type="button" class="btn btn-outline-info" id="inventory-add-item">Add to inventory</button></div>
+            <div class="character-editor__wide"><div class="small text-secondary mb-2">Items currently owned · click Remove to take an item out. Adding an item does not equip it.</div><div id="inventory-item-list" class="d-flex flex-wrap gap-2"></div></div>
+            <label class="character-editor__wide">Inventory data (JSON)<textarea class="form-control font-monospace" name="inventory_json" id="edit-inventory" rows="3" spellcheck="false"></textarea></label>
+            <label class="character-editor__wide">Minion roster (JSON array)<textarea class="form-control font-monospace" name="minion_roster_json" id="edit-minion-roster" rows="6" spellcheck="false"></textarea></label>
+          </div>
+        </section>
       </div>
       <footer class="character-editor__footer"><button type="button" class="btn btn-outline-light" id="character-editor-cancel">Cancel</button><button type="submit" class="btn btn-success">Save Character</button></footer>
     </form>
@@ -514,8 +521,17 @@ document.addEventListener('DOMContentLoaded',function(){
   put('edit-coat-hex',/^#[0-9a-f]{6}$/i.test(c.coat_hex||'')?c.coat_hex:'#3b5978');put('edit-accent-hex',/^#[0-9a-f]{6}$/i.test(c.accent_hex||'')?c.accent_hex:'#38bdf8');
   put('edit-stat-hp',st.hp??100);put('edit-stat-max-hp',st.max_hp??100);put('edit-stat-attack',st.attack??12);put('edit-stat-defense',st.defense??8);put('edit-stat-minion-hp',st.minion_hp??26);put('edit-stat-minion-damage',st.minion_damage??7);
   put('edit-gear-head',g.head||'none');put('edit-gear-torso',g.torso||'tunic_cloth');put('edit-gear-legs',g.legs||'trousers_cloth');put('edit-gear-weapon',g.weapon||'staff_wood');
-  put('edit-inventory',JSON.stringify(Array.isArray(c.inventory)?c.inventory:[],null,2));put('edit-minion-roster',JSON.stringify(Array.isArray(c.minion_roster)?c.minion_roster:[],null,2));modal.showModal();
+  put('edit-inventory',JSON.stringify(Array.isArray(c.inventory)?c.inventory:[],null,2));renderInventoryItems();put('edit-minion-roster',JSON.stringify(Array.isArray(c.minion_roster)?c.minion_roster:[],null,2));modal.showModal();
  }
+ const inventorySelect=get('inventory-item-select'),inventoryList=get('inventory-item-list'),inventoryField=get('edit-inventory');
+ const catalogItems=<?= json_encode(array_map(static fn($item)=>['id'=>(string)$item['id'],'name'=>(string)$item['name'],'slot'=>(string)$item['slot']],$inventoryCatalog),JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT) ?>;
+ function readInventory(){try{const v=JSON.parse(inventoryField.value||'[]');return Array.isArray(v)?v:[];}catch(_){return [];}}
+ function writeInventory(items){inventoryField.value=JSON.stringify(items,null,2);renderInventoryItems();}
+ function renderInventoryItems(){if(!inventoryList)return;const items=readInventory();inventoryList.replaceChildren();if(!items.length){const empty=document.createElement('span');empty.className='small text-secondary';empty.textContent='No items';inventoryList.append(empty);return;}
+  items.forEach((entry,index)=>{const id=typeof entry==='string'?entry:String(entry?.id||'');const meta=catalogItems.find(x=>x.id===id);const chip=document.createElement('span');chip.className='badge rounded-pill text-bg-secondary d-inline-flex align-items-center gap-2 py-2 px-3';const label=document.createElement('span');label.textContent=meta?meta.name:id||'Unknown item';const remove=document.createElement('button');remove.type='button';remove.className='btn-close btn-close-white';remove.setAttribute('aria-label','Remove '+label.textContent);remove.style.width='9px';remove.style.height='9px';remove.addEventListener('click',()=>{const next=readInventory();next.splice(index,1);writeInventory(next);});chip.append(label,remove);inventoryList.append(chip);});
+ }
+ get('inventory-add-item').addEventListener('click',()=>{const id=inventorySelect.value;if(!id)return;const items=readInventory();if(!items.some(x=>(typeof x==='string'?x:String(x?.id||''))===id))items.push(id);writeInventory(items);inventorySelect.value='';});
+ inventoryField.addEventListener('input',renderInventoryItems);
  document.querySelectorAll('.js-edit-character').forEach(btn=>btn.addEventListener('click',()=>{try{edit(JSON.parse(btn.dataset.character||'{}'));}catch(e){alert('Unable to load this character record.');console.error(e);}}));
  const close=()=>{if(modal.open)modal.close();};get('character-editor-x').addEventListener('click',close);get('character-editor-cancel').addEventListener('click',close);
  modal.addEventListener('click',e=>{if(e.target===modal)close();});
