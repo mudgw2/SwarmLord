@@ -412,3 +412,19 @@ html, body {
 
 .world-time-control { width: 185px; }
 .world-runtime-alert { z-index: 2000; }
+
+
+/* Development-only actor identity hover diagnostic. */
+.swarm-actor-hover-tip {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  padding: 6px 9px;
+  background: rgba(8, 12, 18, .92);
+  color: #e5edf5;
+  font: 12px/1.35 monospace;
+  white-space: nowrap;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .45);
+  transform: translate(12px, 12px);
+}
+.swarm-actor-hover-tip[hidden] { display: none; }
