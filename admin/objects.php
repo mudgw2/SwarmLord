@@ -41,6 +41,39 @@ if (!$hasIronSword) {
     }
 }
 
+// One-time definition-file backfill for the existing catalog. Existing hand-authored
+// definitions are never overwritten by this migration.
+$gearDefinitionDir = SWARMLORD_ROOT . '/data/gear';
+if (!is_dir($gearDefinitionDir)) {
+    @mkdir($gearDefinitionDir, 0775, true);
+}
+if (is_dir($gearDefinitionDir) && is_writable($gearDefinitionDir)) {
+    foreach ($objects as $catalogItem) {
+        $gearId = (string)($catalogItem['id'] ?? '');
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $gearId)) continue;
+        $gearFile = $gearDefinitionDir . '/' . $gearId . '.json';
+        if (is_file($gearFile)) continue;
+        $gearDefinition = [
+            'schema_version' => 1,
+            'id' => $gearId,
+            'name' => (string)($catalogItem['name'] ?? $gearId),
+            'slot' => (string)($catalogItem['slot'] ?? 'weapon'),
+            'model_key' => (string)($catalogItem['model_key'] ?? ''),
+            'design' => [
+                'description' => (string)($catalogItem['name'] ?? $gearId) . ', a grounded medieval fantasy equipment asset.',
+                'style' => 'grounded medieval fantasy',
+                'material' => (string)($catalogItem['coat_hex'] ?? '#64748b'),
+                'accent' => (string)($catalogItem['accent_hex'] ?? '#d4a84f'),
+                'detail_level' => 'high'
+            ],
+            'cloth' => $catalogItem['cloth'] ?? [],
+            'stats' => $catalogItem['stats'] ?? [],
+            'model' => ['format' => 'glb', 'path' => trim((string)($catalogItem['glb_url'] ?? '')) ?: null]
+        ];
+        write_json_atomic($gearFile, $gearDefinition);
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         swarmlord_require_csrf();
