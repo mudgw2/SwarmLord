@@ -52,21 +52,47 @@ function swarmlord_normalize_object(array $item): array
 {
     $slots = ['head','torso','legs','weapon'];
     $stats = is_array($item['stats'] ?? null) ? $item['stats'] : [];
+    $materialTypes = ['cloth','leather','metal','wood','bone','stone','hide','custom'];
+    $materialType = in_array(($item['material_type'] ?? ''), $materialTypes, true)
+        ? (string)$item['material_type'] : 'custom';
+    $materialDefaults = [
+        'cloth' => [0.88, 0.0], 'leather' => [0.78, 0.0], 'metal' => [0.32, 0.85],
+        'wood' => [0.82, 0.0], 'bone' => [0.58, 0.0], 'stone' => [0.92, 0.0],
+        'hide' => [0.9, 0.0], 'custom' => [0.65, 0.0],
+    ];
+    $materialProfile = trim((string)($item['material_profile'] ?? ''));
+    $materialProfile = substr($materialProfile, 0, 64);
+    $clothInput = is_array($item['cloth'] ?? null) ? $item['cloth'] : [];
+    $legacyMode = in_array(($clothInput['mode'] ?? 'none'), ['none','secondary','physics'], true)
+        ? (string)($clothInput['mode'] ?? 'none') : 'none';
+    $behaviours = ['static','secondary_motion','cloth_simulation'];
+    $behaviour = in_array(($item['behaviour'] ?? ''), $behaviours, true)
+        ? (string)$item['behaviour']
+        : (!empty($clothInput['enabled']) && $legacyMode === 'physics' ? 'cloth_simulation'
+            : (!empty($clothInput['enabled']) && $legacyMode === 'secondary' ? 'secondary_motion' : 'static'));
+    $clothMode = $behaviour === 'cloth_simulation' ? 'physics'
+        : ($behaviour === 'secondary_motion' ? 'secondary' : 'none');
+    $clothEnabled = $behaviour !== 'static';
     return [
         'id' => trim((string)($item['id'] ?? 'obj_' . bin2hex(random_bytes(4)))),
         'name' => trim((string)($item['name'] ?? 'Unnamed Object')),
         'slot' => in_array(($item['slot'] ?? ''), $slots, true) ? (string)$item['slot'] : 'weapon',
         'model_key' => trim((string)($item['model_key'] ?? '')),
         'glb_url' => swarmlord_clean_gear_glb_url((string)($item['glb_url'] ?? '')),
+        'material_type' => $materialType,
+        'material_profile' => $materialProfile,
+        'material_roughness' => max(0.0, min(1.0, (float)($item['material_roughness'] ?? $materialDefaults[$materialType][0]))),
+        'material_metalness' => max(0.0, min(1.0, (float)($item['material_metalness'] ?? $materialDefaults[$materialType][1]))),
+        'behaviour' => $behaviour,
         'cloth' => [
-            'enabled' => !empty(($item['cloth'] ?? [])['enabled']),
-            'mode' => in_array((($item['cloth'] ?? [])['mode'] ?? 'none'), ['none','secondary','physics'], true) ? (string)(($item['cloth'] ?? [])['mode'] ?? 'none') : 'none',
-            'preset' => in_array((($item['cloth'] ?? [])['preset'] ?? 'hood'), ['hood','cape','robe','tunic','custom'], true) ? (string)(($item['cloth'] ?? [])['preset'] ?? 'hood') : 'hood',
-            'stiffness' => max(0.05, min(1.0, (float)(($item['cloth'] ?? [])['stiffness'] ?? 0.72))),
-            'damping' => max(0.0, min(0.25, (float)(($item['cloth'] ?? [])['damping'] ?? 0.035))),
-            'gravity' => max(0.0, min(3.0, (float)(($item['cloth'] ?? [])['gravity'] ?? 1.0))),
-            'movement_response' => max(0.0, min(3.0, (float)(($item['cloth'] ?? [])['movement_response'] ?? 1.0))),
-            'pin_ratio' => max(0.35, min(0.98, (float)(($item['cloth'] ?? [])['pin_ratio'] ?? 0.72))),
+            'enabled' => $clothEnabled,
+            'mode' => $clothMode,
+            'preset' => in_array(($clothInput['preset'] ?? 'hood'), ['hood','cape','robe','tunic','custom'], true) ? (string)(($item['cloth'] ?? [])['preset'] ?? 'hood') : 'hood',
+            'stiffness' => max(0.05, min(1.0, (float)($clothInput['stiffness'] ?? 0.72))),
+            'damping' => max(0.0, min(0.25, (float)($clothInput['damping'] ?? 0.035))),
+            'gravity' => max(0.0, min(3.0, (float)($clothInput['gravity'] ?? 1.0))),
+            'movement_response' => max(0.0, min(3.0, (float)($clothInput['movement_response'] ?? 1.0))),
+            'pin_ratio' => max(0.35, min(0.98, (float)($clothInput['pin_ratio'] ?? 0.72))),
         ],
         'coat_hex' => preg_match('/^#[0-9a-f]{6}$/i', (string)($item['coat_hex'] ?? '')) ? $item['coat_hex'] : '#3b5978',
         'accent_hex' => preg_match('/^#[0-9a-f]{6}$/i', (string)($item['accent_hex'] ?? '')) ? $item['accent_hex'] : '#38bdf8',
