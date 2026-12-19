@@ -51,7 +51,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
             <a class="nav-link text-info <?= $activeNav === 'admin' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>../admin/index.php" target="_blank" rel="noopener">Admin Backend <span class="small opacity-75">(new tab)</span></a>
           </li>
           <li class="nav-item">
-            <a class="nav-link text-warning <?= $activeNav === 'api' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>../admin/api.php" target="_blank" rel="noopener">API Settings</a>
+            <a class="nav-link text-warning <?= $activeNav === 'api' ? 'active' : '' ?>" href="<?= h($basePrefix) ?><?= $basePrefix === '../public/' ? '../admin/api.php' : 'admin/api.php' ?>" target="_blank" rel="noopener">API Settings</a>
           </li>
         <?php endif; ?>
       </ul>
