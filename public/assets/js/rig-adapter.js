@@ -170,7 +170,10 @@ export function analyzeHumanoidRig(root) {
   inferSpatialRoles(bones, mapping);
   const required = ['hips', 'head', 'leftUpperArm', 'rightUpperArm', 'leftUpperLeg', 'rightUpperLeg'];
   const mappedRequired = required.filter(role => mapping[role]);
-  const score = mappedRequired.length / required.length;
+  const coverage = mappedRequired.length / required.length;
+  const confidence = mappedRequired.length
+    ? mappedRequired.reduce((sum, role) => sum + Number(mapping._confidence[role] || 0), 0) / required.length
+    : 0;
   const skinnedMeshes = [];
   root.traverse(object => { if (object.isSkinnedMesh) skinnedMeshes.push(object); });
   return {
@@ -179,8 +182,9 @@ export function analyzeHumanoidRig(root) {
     skinnedMeshCount: skinnedMeshes.length,
     requiredRoles: required,
     missingRequiredRoles: required.filter(role => !mapping[role]),
-    confidence: Number(score.toFixed(2)),
-    usableHumanoid: bones.length >= 8 && skinnedMeshes.length > 0 && score >= 0.67,
+    confidence: Number(confidence.toFixed(2)),
+    coverage: Number(coverage.toFixed(2)),
+    usableHumanoid: bones.length >= 8 && skinnedMeshes.length > 0 && coverage >= 0.67,
   };
 }
 
