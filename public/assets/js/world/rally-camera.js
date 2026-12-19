@@ -131,11 +131,23 @@ export function createRallyAndCamera({
   const cameraRayDirection = new THREE.Vector3();
   let smoothedCameraDistance = camDist;
 
-  // Use mouse events rather than pointerdown: browsers only emit pointerdown
-  // when the primary pointer transitions from no buttons to a pressed button.
-  // Separate mousedown events allow Mouse 1 to attack while Mouse 2 is held.
+  // A normal left-click on the ground is the original swarm movement command.
+  // Mouse 1 pressed while Mouse 2 is already held remains the combat attack input.
+  // Track rally clicks separately from right-button camera dragging so the two
+  // controls cannot cancel or reinterpret one another.
+  let rallyClick = null;
+
   function onMouseDown(e) {
-    if (e.button !== 2 && !(e.button === 0 && e.shiftKey)) return;
+    if (e.button === 0) {
+      rallyClick = {
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        eligible: (e.buttons & 2) === 0,
+      };
+      return;
+    }
+    if (e.button !== 2) return;
     isDragging = true;
     dragMoved = false;
     prevX = e.clientX;
@@ -143,6 +155,9 @@ export function createRallyAndCamera({
   }
 
   function onMouseMove(e) {
+    if (rallyClick && Math.hypot(e.clientX - rallyClick.x, e.clientY - rallyClick.y) > 5) {
+      rallyClick.moved = true;
+    }
     if (!isDragging || (e.buttons & 2) === 0) return;
     const dx = e.clientX - prevX;
     const dy = e.clientY - prevY;
@@ -158,10 +173,11 @@ export function createRallyAndCamera({
       isDragging = false;
       return;
     }
-    if (e.button !== 0 || !e.shiftKey || !isDragging) return;
-    const wasClick = !dragMoved;
-    isDragging = false;
-    if (!wasClick || !canvas || !Array.isArray(groundMeshes) || groundMeshes.length === 0) return;
+    if (e.button !== 0 || !rallyClick) return;
+    const click = rallyClick;
+    rallyClick = null;
+    if (!click.eligible || click.moved || !canvas ||
+        !Array.isArray(groundMeshes) || groundMeshes.length === 0) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
