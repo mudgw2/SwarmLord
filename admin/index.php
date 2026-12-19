@@ -405,7 +405,7 @@ render_header('Admin Backend', 'admin', $publicPrefix);
 <?= swarmlord_csrf_field() ?>
                       <input type="hidden" name="action" value="delete_character_admin" />
                       <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
-                      <button type="submit" class="btn btn-sm btn-outline-danger">Del</button>
+                      <button type="submit" class="btn btn-sm btn-danger admin-delete-icon" aria-label="Delete character" title="Delete character"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.5 5.5a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/><path d="M14 3a1 1 0 0 1-1 1h-.5v9.5A1.5 1.5 0 0 1 11 15H5a1.5 1.5 0 0 1-1.5-1.5V4H3a1 1 0 0 1-1-1V2h4.5a1.5 1.5 0 0 1 3 0H14v1ZM4.5 4v9.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V4h-7Z"/></svg></button>
                     </form>
                   </td>
               </tr>
@@ -465,6 +465,24 @@ document.addEventListener('DOMContentLoaded', function () {
       window.history.replaceState(null, '', targetSelector);
     }
   }
+
+  // Serialize all controls in each character row into its update form.
+  // This avoids browser inconsistencies with form-associated controls spread
+  // across separate table cells.
+  document.querySelectorAll('form[id^="admin-character-"]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      const row = form.closest('tr');
+      if (!row) return;
+      row.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (control) {
+        if (control.form === form || control.disabled) return;
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = control.name;
+        hidden.value = control.value;
+        form.appendChild(hidden);
+      });
+    });
+  });
 
   tabButtons.forEach(function (button) {
     button.addEventListener('click', function (event) {
