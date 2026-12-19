@@ -56,9 +56,7 @@ render_header('Race Management','admin','../public/');
 </div><button class="btn btn-info text-dark mt-3 w-100">Save Race</button>
 </div>
 <div class="tab-pane fade" id="race-preview-pane" role="tabpanel" aria-labelledby="race-preview-tab">
-<div class="d-flex justify-content-between align-items-center mb-2"><span class="small text-secondary" id="race-preview-status">Assign a model path to preview this race.</span><span class="badge bg-secondary">3D Preview</span></div>
 <div class="race-preview-stage"><canvas id="race-model-preview"></canvas></div>
-<div class="small text-secondary mt-2" id="race-preview-path">No model assigned.</div>
 </div>
 </div>
 </form></div></div></section>
@@ -66,7 +64,7 @@ render_header('Race Management','admin','../public/');
 <?php foreach($rows as $r):?><tr><td><strong><?=h((string)$r['name'])?></strong><div class="small text-secondary"><?=h((string)$r['id'])?></div></td><td class="small text-secondary"><?=h((string)($r['models']['default']??$r['models']['male']??''))?></td><td><span class="badge <?=$r['enabled']?'bg-success':'bg-secondary'?>"><?=$r['enabled']?'Enabled':'Disabled'?></span></td><td class="text-end"><a class="btn btn-sm btn-outline-info" href="?edit=<?=urlencode((string)$r['id'])?>">Edit</a><form method="post" class="d-inline"><?=swarmlord_csrf_field()?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=h((string)$r['id'])?>"><button class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this race definition?')">Delete</button></form></td></tr><?php endforeach;?>
 </tbody></table></div></div></div></section></div>
 <style>
-.race-preview-stage{height:360px;min-height:280px;background:radial-gradient(ellipse at center,#263449 0%,#101827 72%);border-radius:10px;overflow:hidden;position:relative}
+.race-preview-stage{height:480px;min-height:360px;background:#101318;overflow:hidden;position:relative}
 #race-model-preview{display:block;width:100%;height:100%;touch-action:none}
 #raceEditorTabs .nav-link{color:#aebdce;background:transparent;border-color:transparent}
 #raceEditorTabs .nav-link.active{color:#67e8f9;background:#172334;border-color:#334155 #334155 #172334}
@@ -76,10 +74,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const canvas=document.getElementById('race-model-preview');
-const statusEl=document.getElementById('race-preview-status');
-const pathEl=document.getElementById('race-preview-path');
 const loader=new GLTFLoader();
-let scene,camera,renderer,controls,model,request=0;
+let scene,camera,renderer,controls,model,mixer,clock=new THREE.Clock(),request=0;
 if(canvas){
  scene=new THREE.Scene(); scene.background=new THREE.Color(0x101827);
  camera=new THREE.PerspectiveCamera(38,1,.05,100); camera.position.set(0,1.1,3.2);
@@ -87,11 +83,10 @@ if(canvas){
  scene.add(new THREE.HemisphereLight(0xe2e8f0,0x263449,1.7));
  const key=new THREE.DirectionalLight(0xfff1d6,2.1); key.position.set(3,5,4); scene.add(key);
  const fill=new THREE.DirectionalLight(0x7dd3fc,.7); fill.position.set(-4,2,-3); scene.add(fill);
- scene.add(new THREE.GridHelper(4,20,0x475569,0x263449));
  controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.target.set(0,0.9,0);
  const resize=()=>{const r=canvas.getBoundingClientRect();const w=Math.max(1,r.width),h=Math.max(1,r.height);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);};
  new ResizeObserver(resize).observe(canvas); resize();
- const animate=()=>{requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}; animate();
+ const animate=()=>{requestAnimationFrame(animate);const dt=clock.getDelta();if(mixer)mixer.update(dt);controls.update();renderer.render(scene,camera);}; animate();
 }
 function selectedModelPath(){
  const fields=[...document.querySelectorAll('.race-model-path')];
@@ -103,19 +98,28 @@ function selectedModelPath(){
 async function refreshRacePreview(){
  const id=++request; const raw=selectedModelPath();
  if(model){scene.remove(model);model.traverse(n=>{if(n.isMesh){n.geometry?.dispose();const mats=Array.isArray(n.material)?n.material:[n.material];mats.forEach(m=>m?.dispose());}});model=null;}
- if(!raw){statusEl.textContent='No model assigned. Add a GLB path in Details.';pathEl.textContent='No model assigned.';return;}
+ if(!raw)return;
  const normalized=raw.replace(/^\.\//,'').replace(/^assets\/models\//,'');
  const url='../public/assets/models/'+normalized;
- statusEl.textContent='Loading model preview…';pathEl.textContent=raw;
  try{
   const gltf=await loader.loadAsync(url);if(id!==request)return;
   model=gltf.scene;
   const box=new THREE.Box3().setFromObject(model);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
-  model.position.sub(center);const largest=Math.max(size.x,size.y,size.z)||1;model.scale.setScalar(1.8/largest);
+  const largest=Math.max(size.x,size.y,size.z)||1;model.scale.setScalar(1.8/largest);
+  model.position.set(-center.x*model.scale.x,-box.min.y*model.scale.y,-center.z*model.scale.z);
   model.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
-  scene.add(model);camera.position.set(0,Math.max(.7,size.y*.45),Math.max(2.4,largest*2.4));controls.target.set(0,0,0);controls.update();
-  statusEl.textContent='Model loaded. Drag to rotate · scroll to zoom.';pathEl.textContent='Loaded: '+raw;
- }catch(err){if(id!==request)return;statusEl.textContent='Could not load this GLB. Check the path and file.';pathEl.textContent=url;console.error('[Race Preview] GLB load failed:',url,err);}
+  scene.add(model);
+  // Keep the GLB's authored rest pose. Automatically playing an arbitrary
+  // "idle" clip can put race previews into a crouch, lean, or transition pose.
+  // The preview is intentionally static so the model is shown in its neutral
+  // authored pose rather than an unpredictable animation frame.
+  mixer=null;
+  const scaledHeight=size.y*model.scale.y;
+  const previewDistance=Math.max(2.4,scaledHeight*1.65);
+  camera.position.set(0,Math.max(.85,scaledHeight*.52),previewDistance);
+  controls.target.set(0,scaledHeight*.5,0);
+  controls.update();
+ }catch(err){if(id!==request)return;console.error('[Race Preview] GLB load failed:',url,err);}
 }
 document.querySelectorAll('.race-model-path').forEach(el=>el.addEventListener('input',()=>{clearTimeout(window.racePreviewTimer);window.racePreviewTimer=setTimeout(refreshRacePreview,350);}));
 document.getElementById('race-preview-tab')?.addEventListener('shown.bs.tab',()=>{if(renderer){const r=canvas.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);}refreshRacePreview();});
