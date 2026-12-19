@@ -36,7 +36,7 @@ function require_login(): array
         if (!$user) {
             // "index.php" is correct from public routes, but from /admin/index.php
             // it resolves back to the protected admin page and creates a redirect loop.
-            $scriptDirectory = str_replace('\\\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '')));
+            $scriptDirectory = dirname((string)($_SERVER['SCRIPT_NAME'] ?? ''));
             $loginTarget = basename($scriptDirectory) === 'admin'
                 ? '../public/index.php'
                 : 'index.php';
