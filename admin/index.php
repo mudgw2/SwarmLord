@@ -353,14 +353,10 @@ render_header('Admin Backend', 'admin', $publicPrefix);
           <tbody>
             <?php foreach ($characters as $c): ?>
               <tr>
-                <form method="post">
-<?= swarmlord_csrf_field() ?>
-                  <input type="hidden" name="action" value="update_character_admin" />
-                  <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
                   <td class="fw-semibold"><?= h((string)($c['name'] ?? '')) ?></td>
                   <td><?= h((string)($c['archetype'] ?? '')) ?></td>
                   <td>
-                    <select name="race" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Race">
+                    <select name="race" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Race">
                       <?php
                         $currentRace = (string)($c['race'] ?? 'unbound');
                         $raceFound = false;
@@ -378,29 +374,33 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                     </select>
                   </td>
                   <td>
-                    <select name="gender" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Gender">
+                    <select name="gender" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Gender">
                       <option value="male" <?= strtolower((string)($c['gender'] ?? 'male')) === 'male' ? 'selected' : '' ?>>Male</option>
                       <option value="female" <?= strtolower((string)($c['gender'] ?? 'male')) === 'female' ? 'selected' : '' ?>>Female</option>
                     </select>
                   </td>
                   <td class="admin-col-level">
-                    <input type="number" name="level" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['level'] ?? 1) ?>" min="1" max="99" />
+                    <input type="number" name="level" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['level'] ?? 1) ?>" min="1" max="99" />
                   </td>
                   <td class="admin-col-xp">
-                    <input type="number" name="xp" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['xp'] ?? 0) ?>" min="0" />
+                    <input type="number" name="xp" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['xp'] ?? 0) ?>" min="0" />
                   </td>
                   <td class="admin-col-morality">
-                    <input type="number" name="morality" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['morality'] ?? 0) ?>" min="-100" max="100" />
+                    <input type="number" name="morality" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['morality'] ?? 0) ?>" min="-100" max="100" />
                   </td>
                   <td class="admin-col-swarm-cap">
-                    <input type="number" name="swarm_cap" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['swarm_cap'] ?? 20) ?>" min="5" max="100" />
+                    <input type="number" name="swarm_cap" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['swarm_cap'] ?? 20) ?>" min="5" max="100" />
                   </td>
                   <td class="admin-col-zone">
-                    <input type="text" name="zone" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= h((string)($c['zone'] ?? 'Ashen Hollow')) ?>" />
+                    <input type="text" name="zone" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= h((string)($c['zone'] ?? 'Ashen Hollow')) ?>" />
                   </td>
                   <td class="text-end text-nowrap">
-                    <button type="submit" class="btn btn-sm btn-success">Update</button>
-                </form>
+                    <form method="post" id="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="d-inline">
+                      <?= swarmlord_csrf_field() ?>
+                      <input type="hidden" name="action" value="update_character_admin">
+                      <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>">
+                      <button type="submit" class="btn btn-sm btn-success">Update</button>
+                    </form>
                     <form method="post" class="d-inline" onsubmit="return confirm('Delete character?');">
 <?= swarmlord_csrf_field() ?>
                       <input type="hidden" name="action" value="delete_character_admin" />
