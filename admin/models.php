@@ -131,11 +131,12 @@ body{background:#0b1018;color:#e8edf5}.panel{background:#121b28;border:1px solid
 <div class="report mt-2" id="report-<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars(json_encode($model['inspection'] ?? ['message'=>'Not inspected yet.'],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),ENT_QUOTES,'UTF-8') ?></div>
 <?php if (!empty($model['rejection_log'])): ?><div class="small fail mt-1">Diagnostic log: <?= htmlspecialchars((string)$model['rejection_log'],ENT_QUOTES,'UTF-8') ?></div><?php endif; ?></div>
 <?php endforeach; endif; ?>
-</section><p class="muted small mt-3">Approval confirms structural/runtime checks only. Animation retargeting between different skeletons is not inferred; the saved profile retains this model's own bone map and native clips.</p>
+</section><p class="muted small mt-3">Local inspection now attempts semantic humanoid mapping and retargets SwarmLord gameplay clips onto the selected rig. Server approval still runs its own structural checks; use the local compatibility result to review the actual translation attempt.</p>
 </main>
 <script>window.SW_MODEL_CSRF=<?= json_encode($csrf) ?>;window.SW_MODELS=<?= json_encode(array_map(static fn($m)=>['asset_url'=>$m['asset_url']??''], $registry), JSON_UNESCAPED_SLASHES) ?>;</script>
 <script type="module">
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createHumanoidRetargetProfile} from '../public/assets/js/rig-adapter.js';
 const loader=new GLTFLoader();let csrf=window.SW_MODEL_CSRF;
 async function inspectSelectedFileLocally(){
  const input=document.querySelector('#upload-form input[type=file]'),file=input?.files?.[0],wrap=document.getElementById('local-inspection-wrap'),out=document.getElementById('local-inspection-report'),button=document.getElementById('inspect-local-btn');
@@ -154,6 +155,13 @@ async function inspectSelectedFileLocally(){
   const bones=[],skinned=[],meshes=[],materials=new Set(),nodes=[];
   gltf.scene.traverse(o=>{if(o.name)nodes.push(o.name);if(o.isBone)bones.push({name:o.name,parent:o.parent?.name||null});if(o.isSkinnedMesh)skinned.push({name:o.name,boneCount:o.skeleton?.bones?.length||0});if(o.isMesh){meshes.push(o.name||'(unnamed mesh)');for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m)materials.add(m.name||'(unnamed material)');}});
   const clips=(gltf.animations||[]).map(c=>({name:c.name||'(unnamed)',duration:+c.duration.toFixed(3),trackCount:c.tracks.length,tracks:c.tracks.map(t=>t.name)}));
+  // Run the same semantic rig analysis and animation retargeter used by the
+  // gameplay avatar factory. This is a real translation attempt, not a
+  // comparison against matching bone names.
+  const sourceGltf=await loader.loadAsync(new URL('../public/assets/models/core-humanoid.glb',location.href).href);
+  const adaptation=createHumanoidRetargetProfile(sourceGltf.scene,gltf.scene,sourceGltf.animations||[]);
+  const retargetSummary={status:adaptation.status,confidence:adaptation.target.confidence,sourceBoneCount:adaptation.source.boneCount,targetBoneCount:adaptation.target.boneCount,sourceSkinnedMeshes:adaptation.source.skinnedMeshCount,targetSkinnedMeshes:adaptation.target.skinnedMeshCount,roleMap:adaptation.roleMap,missingRequiredRoles:adaptation.target.missingRequiredRoles,generatedAnimationCount:adaptation.clips.length,generatedAnimations:adaptation.clips.map(c=>({name:c.name,duration:+c.duration.toFixed(3),trackCount:c.tracks.length})),failedAnimations:adaptation.failures};
+
   const clean=s=>String(s||'').replace(/^.*[|.]/,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
   const canonical={hips:['hips','pelvis','root'],spine:['spine','spine1','spine2','chest'],neck:['neck'],head:['head'],leftUpperArm:['leftarm','upperarml','leftupperarm'],rightUpperArm:['rightarm','upperarmr','rightupperarm'],leftLowerArm:['leftforearm','lowerarml','leftlowerarm'],rightLowerArm:['rightforearm','lowerarmr','rightlowerarm'],leftHand:['lefthand','handl'],rightHand:['righthand','handr'],leftUpperLeg:['leftupleg','thighl','leftthigh'],rightUpperLeg:['rightupleg','thighr','rightthigh'],leftLowerLeg:['leftleg','calfl','leftcalf'],rightLowerLeg:['rightleg','calfr','rightcalf'],leftFoot:['leftfoot','footl'],rightFoot:['rightfoot','footr']};
   const boneMap={};for(const [slot,aliases] of Object.entries(canonical)){const found=bones.find(b=>aliases.includes(clean(b.name)))||bones.find(b=>aliases.some(a=>clean(b.name).includes(a)));if(found)boneMap[slot]=found.name;}
@@ -164,9 +172,10 @@ async function inspectSelectedFileLocally(){
    {check:'Mesh geometry',passed:meshes.length>0,detail:meshes.length+' mesh objects.'},
    {check:'Skinned mesh',passed:skinned.length>0,detail:skinned.length+' skinned meshes.'},
    {check:'Skeleton',passed:bones.length>0,detail:bones.length+' bones.'},
-   {check:'Humanoid mapping (basic name heuristic)',passed:missing.length===0,detail:missing.length?'Missing: '+missing.join(', '):'Required core slots mapped.'}
+   {check:'Automatic humanoid role inference',passed:adaptation.target.usableHumanoid,detail:adaptation.target.missingRequiredRoles.length?'Missing required roles: '+adaptation.target.missingRequiredRoles.join(', '):'Required semantic roles inferred.'},
+   {check:'SwarmLord animation retargeting',passed:adaptation.clips.length>0,detail:adaptation.clips.length+' gameplay clips translated; '+adaptation.failures.length+' failed.'}
   ];
-  const result={file:{name:file.name,sizeBytes:file.size,sha256:'Not calculated in this browser report'},header,validGlb:true,parseSuccess:true,summary:{meshes:meshes.length,materials:materials.size,skinnedMeshes:skinned.length,bones:bones.length,animations:clips.length},checks,warnings:[...(!skinned.length?['This may be a static prop or an unskinned character.']:[]),...(clips.length===0?['No embedded animation clips.']:[]),...(missing.length?['Humanoid mapping is incomplete; this does not mean the GLB is corrupt.']:[])],boneMap,bones,skinnedMeshes:skinned,meshNames:meshes,materialNames:[...materials],animations:clips};
+  const result={file:{name:file.name,sizeBytes:file.size,sha256:'Not calculated in this browser report'},header,validGlb:true,parseSuccess:true,compatibility:adaptation.status,summary:{meshes:meshes.length,materials:materials.size,skinnedMeshes:skinned.length,bones:bones.length,embeddedAnimations:clips.length,retargetedGameplayAnimations:adaptation.clips.length},checks,warnings:[...(!skinned.length?['This may be a static prop or an unskinned character.']:[]),...(clips.length===0?['No embedded animations; SwarmLord gameplay clips will be used if retargeting succeeds.']:[]),...(adaptation.target.missingRequiredRoles.length?['Some anatomical roles could not be inferred automatically.']:[]),...(adaptation.failures.length?['Some gameplay animations could not be translated.']:[])],automaticRigAdapter:retargetSummary,boneMap,bones,skinnedMeshes:skinned,meshNames:meshes,materialNames:[...materials],nativeAnimations:clips};
   out.textContent=JSON.stringify(result,null,2);
  }catch(error){out.textContent=JSON.stringify({file:file.name,validGlb:false,inspectionError:error?.message||String(error),note:'A parser failure indicates invalid, unsupported, or externally dependent content; it does not by itself prove the model is unusable.'},null,2);}
  finally{button.disabled=false;button.textContent='Inspect Selected GLB Locally';}
