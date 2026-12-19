@@ -331,7 +331,7 @@ $initialCount = max(0, min(5000, count(
     });
   </script>
   <script type="module">
-    import { initInventoryGearUI } from './assets/js/inventoryGearUi.js?v=20261219-cloth-module-1';
+    import { initInventoryGearUI } from './assets/js/inventoryGearUi.js?v=20261219-preview-renderer-1';
 
     window.SWARMLORD_INVENTORY_UI = initInventoryGearUI({
       characterConfig: window.SWARMLORD_WORLD_CONFIG,
