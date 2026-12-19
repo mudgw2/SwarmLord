@@ -87,6 +87,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $registry[$id] = $record; model_json_write($registryFile, $registry);
         model_reply(['ok'=>true,'status'=>$record['status'],'failures'=>$failures]);
     }
+    if ($action === 'assign') {
+        $id = (string)($_POST['model_id'] ?? '');
+        $characterId = (string)($_POST['character_id'] ?? '');
+        if (!isset($registry[$id]) || ($registry[$id]['status'] ?? '') !== 'approved') {
+            model_reply(['ok'=>false,'error'=>'Approve the model before assigning it to a character.'], 409);
+        }
+        if ($characterId === '') model_reply(['ok'=>false,'error'=>'Choose a character to receive this model.'], 400);
+        $characters = read_json_store(SWARMLORD_CHARACTERS_FILE);
+        $found = false;
+        foreach ($characters as &$character) {
+            if (!is_array($character) || (string)($character['id'] ?? '') !== $characterId) continue;
+            $character['model_asset_url'] = (string)$registry[$id]['asset_url'];
+            $character['model_profile'] = $registry[$id]['profile'] ?? null;
+            $character['model_assigned_at'] = date('c');
+            $found = true;
+            break;
+        }
+        unset($character);
+        if (!$found) model_reply(['ok'=>false,'error'=>'Character not found.'], 404);
+        if (!write_json_atomic(SWARMLORD_CHARACTERS_FILE, $characters)) {
+            model_reply(['ok'=>false,'error'=>'Could not save the character model assignment.'], 500);
+        }
+        model_reply(['ok'=>true,'message'=>'Model assigned. The active world will load it on its next character sync.','character_id'=>$characterId,'asset_url'=>$registry[$id]['asset_url']]);
+    }
     if ($action === 'approve' || $action === 'reject') {
         $id = (string)($_POST['model_id'] ?? '');
         if (!isset($registry[$id])) model_reply(['ok'=>false,'error'=>'Model not found.'], 404);
@@ -107,6 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $registry = model_json_read($registryFile);
+$characters = read_json_store(SWARMLORD_CHARACTERS_FILE);
+$characters = array_values(array_filter($characters, static fn($character) => is_array($character) && !empty($character['id'])));
 $csrf = swarmlord_csrf_token();
 ?>
 <!doctype html>
@@ -127,7 +153,7 @@ body{background:#0b1018;color:#e8edf5}.panel{background:#121b28;border:1px solid
 <section class="panel p-3"><div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h5 mb-0">Model review queue</h2><span class="muted small"><?= count($registry) ?> registered</span></div>
 <?php if (!$registry): ?><p class="muted mb-0">No models uploaded yet.</p><?php else: foreach (array_reverse($registry,true) as $model): ?>
 <div class="model-row" data-model-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>"><div class="d-flex flex-wrap justify-content-between gap-2"><div><strong><?= htmlspecialchars((string)$model['name'],ENT_QUOTES,'UTF-8') ?></strong><div class="muted small"><?= htmlspecialchars((string)$model['original_filename'],ENT_QUOTES,'UTF-8') ?> · <?= number_format(((int)$model['size_bytes'])/1048576,2) ?> MB</div></div><span class="badge status-pill <?= ($model['status']??'')==='approved'?'bg-success':(($model['status']??'')==='rejected'?'bg-danger':'bg-warning text-dark') ?>"><?= htmlspecialchars(str_replace('_',' ',(string)($model['status']??'uploaded')),ENT_QUOTES,'UTF-8') ?></span></div>
-<div class="d-flex flex-wrap gap-2 mt-2"><button class="btn btn-sm btn-outline-info inspect-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Run inspection</button><?php if (($model['status']??'')==='ready_for_approval'): ?><button class="btn btn-sm btn-success approve-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Approve model</button><?php endif; ?><?php if (($model['status']??'')==='rejected'): ?><span class="small fail align-self-center">Rejected — see diagnostic report below.</span><?php endif; ?></div>
+<div class="d-flex flex-wrap gap-2 mt-2"><button class="btn btn-sm btn-outline-info inspect-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Run inspection</button><?php if (($model['status']??'')==='ready_for_approval'): ?><button class="btn btn-sm btn-success approve-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Approve model</button><?php endif; ?><?php if (($model['status']??'')==='approved'): ?><div class="d-flex flex-wrap gap-2 align-items-center"><select class="form-select form-select-sm assign-character-select" style="max-width:260px" aria-label="Choose character for model"><option value="">Assign to character…</option><?php foreach ($characters as $character): ?><option value="<?= htmlspecialchars((string)$character['id'],ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars((string)($character['name']??$character['id']),ENT_QUOTES,'UTF-8') ?></option><?php endforeach; ?></select><button class="btn btn-sm btn-outline-success assign-model-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Use for character</button></div><?php endif; ?><?php if (($model['status']??'')==='rejected'): ?><span class="small fail align-self-center">Rejected — see diagnostic report below.</span><?php endif; ?></div>
 <div class="report mt-2" id="report-<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars(json_encode($model['inspection'] ?? ['message'=>'Not inspected yet.'],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),ENT_QUOTES,'UTF-8') ?></div>
 <?php if (!empty($model['rejection_log'])): ?><div class="small fail mt-1">Diagnostic log: <?= htmlspecialchars((string)$model['rejection_log'],ENT_QUOTES,'UTF-8') ?></div><?php endif; ?></div>
 <?php endforeach; endif; ?>
@@ -234,5 +260,12 @@ async function inspect(row){
 document.querySelectorAll('.model-row').forEach(row=>row.querySelector('.inspect-btn').addEventListener('click',()=>inspect(row)));
 document.getElementById('upload-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const status=document.getElementById('upload-status'),button=e.submitter,wrap=document.getElementById('upload-response-wrap'),responseBox=document.getElementById('upload-response'),responseTitle=document.getElementById('upload-response-title'),meta=document.getElementById('upload-response-meta');button.disabled=true;status.textContent='Uploading…';wrap.hidden=false;responseTitle.textContent='Upload server response';responseBox.textContent='Waiting for server response…';meta.textContent='';try{await refreshCsrf();const fd=new FormData(form);fd.set('_csrf',csrf);fd.append('action','upload');const r=await fetch(location.href,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});const result=await readServerResponse(r);meta.textContent='HTTP '+result.status+' · '+result.contentType;responseBox.textContent=result.json?JSON.stringify(result.json,null,2):result.raw||'(The server returned an empty response body.)';if(!result.json)throw Error(responseError(result));if(!r.ok||!result.json.ok)throw Error(responseError(result));const j=result.json;window.SW_MODELS=window.SW_MODELS||{};window.SW_MODELS[j.model.id]=j.model;status.textContent='Uploaded. Starting inspection…';const row=document.createElement('div');row.className='model-row';row.dataset.modelId=j.model.id;row.innerHTML='<strong></strong><div class="report mt-2">Inspection queued…</div><button class="btn btn-sm btn-outline-info inspect-btn" type="button">Inspect</button>';row.querySelector('strong').textContent=j.model.name;document.querySelector('.panel .model-row')?.before(row)||document.querySelector('.panel .muted.mb-0')?.replaceWith(row);row.querySelector('button').addEventListener('click',()=>inspect(row));await inspect(row);}catch(err){status.textContent='Upload/inspection failed. Full response is shown below.';responseTitle.textContent='Upload error — complete server response';responseBox.textContent=err.message+'\\n\\n'+responseBox.textContent;}finally{button.disabled=false;}});
 document.querySelectorAll('.approve-btn').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Approve this model for future character assignment?'))return;button.disabled=true;try{await post({action:'approve',model_id:button.dataset.id});location.reload();}catch(e){alert(e.message);button.disabled=false;}}));
+document.querySelectorAll('.assign-model-btn').forEach(button=>button.addEventListener('click',async()=>{
+ const row=button.closest('.model-row'),characterId=row?.querySelector('.assign-character-select')?.value;
+ if(!characterId){alert('Choose a character first.');return;}
+ button.disabled=true;button.textContent='Assigning…';
+ try{const result=await post({action:'assign',model_id:button.dataset.id,character_id:characterId});button.textContent='Assigned';alert(result.message||'Model assigned.');}
+ catch(error){alert(error.message);button.disabled=false;button.textContent='Use for character';}
+}));
 </script>
 </body></html>
