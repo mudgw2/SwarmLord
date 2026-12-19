@@ -29,6 +29,16 @@ function swarmlord_save_gear_script(string $id, string $source): void {
     if (file_put_contents($tmp, $source, LOCK_EX) === false || !@rename($tmp, $path)) { @unlink($tmp); throw new RuntimeException('Could not save custom Blender script.'); }
     @chmod($path, 0600);
 }
+function swarmlord_valid_generated_glb(string $path): bool {
+    if (!is_file($path) || filesize($path) < 256) return false;
+    $handle = @fopen($path, 'rb');
+    if (!$handle) return false;
+    $header = fread($handle, 12);
+    fclose($handle);
+    if (strlen($header) !== 12 || substr($header, 0, 4) !== 'glTF') return false;
+    $meta = unpack('Vversion/Vlength', substr($header, 4, 8));
+    return is_array($meta) && (int)$meta['version'] === 2 && (int)$meta['length'] >= 256 && (int)$meta['length'] <= filesize($path);
+}
 
 
 // Idempotent catalog migration: register the bundled iron sword without replacing
@@ -231,7 +241,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $oldOut===false?putenv('SWARLORD_GEAR_OUTPUT'):putenv('SWARLORD_GEAR_OUTPUT='.$oldOut);
                 $oldDef===false?putenv('SWARLORD_GEAR_DEFINITION'):putenv('SWARLORD_GEAR_DEFINITION='.$oldDef);
                 $logText=is_file($log)?(string)file_get_contents($log):''; @unlink($log);
-                $customOk=$code===0&&is_file($tempOutput)&&filesize($tempOutput)>=256;
+                $customOk=$code===0&&swarmlord_valid_generated_glb($tempOutput);
                 if(!$customOk){$customError='Custom Blender script failed (exit '.$code.'); built-in generator fallback used. '.substr(trim($logText),-1200);@unlink($tempOutput);}
             }
             if(!$customOk){
@@ -242,13 +252,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $log=$gearDir.'/.'.$safeId.'.fallback.log';$cmd.=' > '.escapeshellarg($log).' 2>&1';
                 $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARLORD_ROOT);
                 $code=is_resource($proc)?proc_close($proc):-1;$logText=is_file($log)?(string)file_get_contents($log):'';@unlink($log);
-                if($code!==0||!is_file($fallback)||filesize($fallback)<256){@unlink($fallback);throw new RuntimeException(trim($customError.' Built-in fallback also failed (exit '.$code.'). '.substr(trim($logText),-1500)));}
+                if($code!==0||!swarmlord_valid_generated_glb($fallback)){@unlink($fallback);throw new RuntimeException(trim($customError.' Built-in fallback also failed (exit '.$code.'). '.substr(trim($logText),-1500)));}
                 if(!@rename($fallback,$tempOutput)){@unlink($fallback);throw new RuntimeException('Could not stage fallback GLB.');}
             }
             if(!@rename($tempOutput,$outputPath)){@unlink($tempOutput);throw new RuntimeException('Generated GLB could not replace the existing model.');}
             $objects[$targetIndex]['glb_url'] = './assets/models/gear/' . $safeId . '.glb';
             if (!swarmlord_save_objects($objects)) throw new RuntimeException('Model generated, but catalog update failed. GLB is at public/assets/models/gear/' . $safeId . '.glb');
-            $msg = 'Generated ' . $item['name'] . ' and saved ' . $safeId . '.glb.';
+            $msg = $customOk ? 'Generated ' . $item['name'] . ' using its custom Blender script and saved ' . $safeId . '.glb.' : 'Generated ' . $item['name'] . ' using the built-in generator and saved ' . $safeId . '.glb.' . ($customError !== '' ? ' Custom script failed; fallback was used.' : '');
             if (function_exists('append_audit_log')) append_audit_log($admin['username'] ?? 'admin', 'ADMIN_GENERATE_GEAR', $safeId);
         } elseif ($action === 'delete_object') {
             $delId = (string)($_POST['id'] ?? '');
