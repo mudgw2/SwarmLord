@@ -152,9 +152,62 @@ function register_account(string $username, string $password, string $email = ''
         return ['ok' => false, 'error' => 'Registration error logged.'];
     }
 }
+/**
+ * Render a branded 403 response instead of the browser's plain-text/white error page.
+ * This is intentionally self-contained so it works from nested admin routes.
+ */
+function swarmlord_render_access_denied(): never
+{
+    http_response_code(403);
+    header('Content-Type: text/html; charset=utf-8');
+    $homeUrl = '../public/index.php';
+    $logoutUrl = '../public/logout.php';
+    echo '<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Access Restricted — ' . htmlspecialchars(APP_NAME, ENT_QUOTES, 'UTF-8') . '</title>
+<style>
+:root{color-scheme:dark;--bg:#090b10;--panel:rgba(20,24,32,.94);--line:rgba(196,163,93,.24);--gold:#d4ad62;--muted:#a7adb8}
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0}
+body{display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#252333 0%,#11141c 42%,var(--bg) 78%);color:#f2f0eb;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.card{width:min(100%,560px);padding:clamp(28px,6vw,52px);text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 80px #0009, inset 0 1px #ffffff0a}
+.mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 24px;border:1px solid #d4ad6255;border-radius:50%;color:var(--gold);font-size:34px;background:#d4ad6210}
+.eyebrow{margin:0 0 8px;color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+h1{margin:0 0 12px;font-size:clamp(27px,5vw,36px);line-height:1.15}
+p{margin:0 auto;color:var(--muted);max-width:420px}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:30px}
+a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:650}
+.primary{background:var(--gold);color:#17140e}
+.secondary{border:1px solid #ffffff2b;color:#e9e7e2}
+a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.code{margin-top:28px;color:#737b89;font-size:12px;letter-spacing:.12em}
+</style>
+</head>
+<body>
+<main class="card" role="main">
+<div class="mark" aria-hidden="true">⌑</div>
+<p class="eyebrow">403 · Access restricted</p>
+<h1>You can’t access this area</h1>
+<p>Your account is signed in, but it doesn’t have permission to view this page. If you believe this is a mistake, sign in with an administrator account or contact the server administrator.</p>
+<div class="actions">
+<a class="primary" href="' . $homeUrl . '">Return to SwarmLord</a>
+<a class="secondary" href="' . $logoutUrl . '">Sign out</a>
+</div>
+<div class="code">SWARMLORD · AUTHORIZATION REQUIRED</div>
+</main>
+</body>
+</html>';
+    exit;
+}
+
 function require_admin_login(): array
 {
     $user = require_login();
-    if (($user['role'] ?? '') !== 'admin') { http_response_code(403); exit('Forbidden'); }
+    if (($user['role'] ?? '') !== 'admin') {
+        swarmlord_render_access_denied();
+    }
     return $user;
 }
