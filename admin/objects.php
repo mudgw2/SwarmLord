@@ -75,6 +75,11 @@ if (is_dir($gearDefinitionDir) && is_writable($gearDefinitionDir)) {
             'stats' => $catalogItem['stats'] ?? [],
             'model' => ['format' => 'glb', 'path' => trim((string)($catalogItem['glb_url'] ?? '')) ?: null]
         ];
+        $gearDefinition['material_type'] = (string)($catalogItem['material_type'] ?? 'custom');
+        $gearDefinition['material_profile'] = (string)($catalogItem['material_profile'] ?? '');
+        $gearDefinition['material_roughness'] = (float)($catalogItem['material_roughness'] ?? 0.65);
+        $gearDefinition['material_metalness'] = (float)($catalogItem['material_metalness'] ?? 0.0);
+        $gearDefinition['behaviour'] = (string)($catalogItem['behaviour'] ?? 'static');
         write_json_atomic($gearFile, $gearDefinition);
     }
 }
