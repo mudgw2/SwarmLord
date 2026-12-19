@@ -155,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-render_header('API Settings — Admin', 'admin', '../public/');
+render_header('API Settings — Admin', 'api', '../public/');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
   <div><h1 class="h3 mb-1">API Configuration</h1><div class="text-secondary small">Configure external AI services used by SwarmLord's administrative asset tools.</div></div>
