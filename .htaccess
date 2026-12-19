@@ -5,3 +5,11 @@ Options -Indexes
 <FilesMatch "(?i)^(\.htaccess|\.htpasswd)$">
     Require all denied
 </FilesMatch>
+
+# GLB model uploads: Apache mod_php limits.
+# Keep post_max_size larger than upload_max_filesize to allow multipart overhead.
+php_value upload_max_filesize 50M
+php_value post_max_size 64M
+php_value memory_limit 256M
+php_value max_execution_time 300
+php_value max_input_time 300
