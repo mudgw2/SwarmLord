@@ -69,7 +69,7 @@ function swarmlord_default_character_payload(string $archetype, int $morality, i
         'morality' => $morality,
         'coat_hex' => $defaultCoat,
         'accent_hex' => $defaultAccent,
-        'inventory' => ['robe_cloth'],
+        'inventory' => [],
         'gear' => [
             'head' => 'none',
             'torso' => 'tunic_cloth',
@@ -127,17 +127,15 @@ function swarmlord_hydrate_character(array $c): array
     $c['coat_hex'] = swarmlord_normalize_hex((string)($c['coat_hex'] ?? ''), $defaults['coat_hex']);
     $c['accent_hex'] = swarmlord_normalize_hex((string)($c['accent_hex'] ?? ''), $defaults['accent_hex']);
 
-    // Temporary test grant: every existing and newly-created character receives
-    // one robe_cloth item. Preserve any other inventory entries and avoid duplicates.
+    // Inventory contains only item IDs explicitly owned by this character.
+    // Never inject test gear here: item availability and definitions belong to
+    // the administrator-managed Objects & Gear catalog.
     $inventoryIds = [];
     foreach ($inventoryIn as $entry) {
         $itemId = is_string($entry) ? trim($entry) : (is_array($entry) ? trim((string)($entry['id'] ?? '')) : '');
         if ($itemId !== '' && !in_array($itemId, $inventoryIds, true)) {
             $inventoryIds[] = $itemId;
         }
-    }
-    if (!in_array('robe_cloth', $inventoryIds, true)) {
-        $inventoryIds[] = 'robe_cloth';
     }
     $c['inventory'] = $inventoryIds;
 
