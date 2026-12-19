@@ -75,9 +75,33 @@ function swarmlord_normalize_definition(string $kind, array $input, ?array $exis
         $models = is_array($input['models'] ?? null) ? $input['models'] : [];
         $row['models'] = [];
         foreach (['default','male','female'] as $sex) {
-            $path = trim((string)($models[$sex] ?? ''));
-            if ($path !== '' && (str_contains($path, '..') || preg_match('~^(https?:)?//~i', $path))) throw new InvalidArgumentException('Model paths must be local project-relative paths.');
-            $row['models'][$sex] = swarmlord_mb_substr($path,0,240);
+            $path = trim(str_replace('\\\\', '/', (string)($models[$sex] ?? '')));
+            if ($path === '') {
+                $row['models'][$sex] = '';
+                continue;
+            }
+
+            // Runtime GLBs live exclusively in public/assets/models/.
+            // Accept common ways of entering that location, then persist one
+            // canonical URL relative to the public game root.
+            $prefixes = ['public/assets/models/', '/public/assets/models/', 'assets/models/', '/assets/models/', './assets/models/'];
+            $relative = null;
+            foreach ($prefixes as $prefix) {
+                if (str_starts_with($path, $prefix)) {
+                    $relative = substr($path, strlen($prefix));
+                    break;
+                }
+            }
+            if ($relative === null && !str_contains($path, '/')) {
+                $relative = $path;
+            }
+            $segments = $relative === null ? [] : explode('/', $relative);
+            if ($relative === null || $relative === '' || count($segments) === 0
+                || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)
+                || !preg_match('/\\.glb$/i', $relative)) {
+                throw new InvalidArgumentException('Choose a .glb inside public/assets/models/ (for example: ./assets/models/Elf_Male.glb).');
+            }
+            $row['models'][$sex] = './assets/models/' . swarmlord_mb_substr($relative, 0, 200);
         }
         $m = is_array($input['modifiers'] ?? null) ? $input['modifiers'] : [];
         $row['modifiers'] = [];
