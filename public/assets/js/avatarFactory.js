@@ -1,6 +1,7 @@
 // File: public/assets/js/avatarFactory.js
 import * as THREE from 'three';
 import { loadHumanoidTemplate, buildNormalizedRig } from './rigNormalizer.js';
+import { resolveJumpClipName, classifyWeapon, findAttackAnimation, getCombatAnimationCatalog } from './avatar-animation.js';
 
 const DEFAULT_APPEARANCE = {
   archetype: 'Swarmlord',
@@ -12,32 +13,6 @@ const DEFAULT_APPEARANCE = {
   moveClip: 'Walk',
   jumpClip: null,
 };
-
-function resolveJumpClipName(animationsByName, preferredClip) {
-  if (preferredClip && animationsByName.has(preferredClip)) {
-    return preferredClip;
-  }
-  const candidates = [
-    'Jump_air',
-    'Jump_Air',
-    'Jump_Loop',
-    'Jump',
-    'Jump_Start',
-    'jump_air',
-    'jump',
-  ];
-  for (const name of candidates) {
-    if (animationsByName.has(name)) {
-      return name;
-    }
-  }
-  for (const key of animationsByName.keys()) {
-    if (String(key).toLowerCase().includes('jump')) {
-      return key;
-    }
-  }
-  return null;
-}
 
 export async function createAvatarInstance(options = {}) {
   const gltf = await loadHumanoidTemplate(options.glbUrl || './assets/models/core-humanoid.glb');
@@ -75,45 +50,14 @@ export async function createAvatarInstance(options = {}) {
   const attackPattern = /(attack|swing|slash|strike|melee|sword|axe|staff|club|punch|combat)/i;
   const locomotionPattern = /(idle|walk|run|sprint|jump|death|die|hurt|hit.?react|block|equip|unequip)/i;
 
-  function classifyWeapon(weaponId = '') {
-    const value = String(weaponId || '').toLowerCase();
-    if (/(staff|wand|spear|polearm)/.test(value)) return 'staff';
-    if (/(axe|hammer|mace|club)/.test(value)) return 'heavy';
-    if (/(bow|crossbow)/.test(value)) return 'ranged';
-    if (/(dagger|knife)/.test(value)) return 'dagger';
-    return 'sword';
+  function findWeaponAttack(weaponId = '') {
+    return findAttackAnimation(rig.animations, weaponId);
   }
 
-  function findAttackAnimation(weaponId = '') {
-    const category = classifyWeapon(weaponId);
-    const categoryPatterns = {
-      staff: /(staff|spear|polearm|thrust|cast|swing)/i,
-      heavy: /(axe|hammer|mace|club|heavy|overhead|smash)/i,
-      ranged: /(bow|crossbow|shoot|draw|release)/i,
-      dagger: /(dagger|knife|stab|thrust|quick)/i,
-      sword: /(sword|blade|slash|swing|1h|one.?hand)/i,
-    };
-    const candidates = rig.animations
-      .filter((clip) => attackPattern.test(clip.name) && !locomotionPattern.test(clip.name))
-      .map((clip) => {
-        const name = clip.name;
-        let score = 0;
-        if (categoryPatterns[category].test(name)) score += 12;
-        if (/(attack|swing|slash|strike|melee)/i.test(name)) score += 8;
-        if (/(combo|heavy|strong|power)/i.test(name)) score += 2;
-        if (clip.duration > 0 && clip.duration <= 2.2) score += 2;
-        if (clip.duration > 3.5) score -= 3;
-        return { name, duration: clip.duration, score };
-      })
-      .sort((a, b) => b.score - a.score || a.duration - b.duration || a.name.localeCompare(b.name));
-    return candidates[0] || null;
-  }
 
   if (typeof window !== 'undefined') {
     window.SWARMLORD_ANIMATION_CATALOG = animationNames.slice();
-    window.SWARMLORD_COMBAT_ANIMATIONS = rig.animations
-      .filter((clip) => attackPattern.test(clip.name) && !locomotionPattern.test(clip.name))
-      .map((clip) => ({ name: clip.name, duration: Number(clip.duration.toFixed(3)) }));
+    window.SWARMLORD_COMBAT_ANIMATIONS = getCombatAnimationCatalog(rig.animations);
   }
   console.info('[SwarmCombat] Humanoid animation scan:', {
     total: animationNames.length,
@@ -148,7 +92,7 @@ export async function createAvatarInstance(options = {}) {
   }
 
   function playAttackAnimation(weaponId = '') {
-    const selected = findAttackAnimation(weaponId);
+    const selected = findWeaponAttack(weaponId);
     if (!selected) {
       console.warn('[SwarmCombat] No suitable attack animation found in avatar GLB.', {
         weapon: weaponId,
@@ -329,7 +273,7 @@ export async function createAvatarInstance(options = {}) {
     playAnimation,
     playAttackAnimation,
     getAnimationNames: () => animationNames.slice(),
-    findAttackAnimation,
+    findAttackAnimation: findWeaponAttack,
     setStaticPose,
     triggerJumpAnimation,
     applyAppearance,
