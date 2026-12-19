@@ -16,6 +16,21 @@ $err = '';
 
 $objects = swarmlord_load_objects();
 
+function swarmlord_gear_script_path(string $id): string {
+    if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $id)) throw new RuntimeException('Invalid gear ID for Blender script.');
+    return SWARLORD_ROOT . '/data/gear/scripts/' . $id . '.py';
+}
+function swarmlord_save_gear_script(string $id, string $source): void {
+    if (strlen($source) > 200000) throw new RuntimeException('Blender script is too large (maximum 200 KB).');
+    $path = swarmlord_gear_script_path($id); $dir = dirname($path);
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Could not create private Blender script directory.');
+    if ($source === '') { if (is_file($path)) @unlink($path); return; }
+    $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp, $source, LOCK_EX) === false || !@rename($tmp, $path)) { @unlink($tmp); throw new RuntimeException('Could not save custom Blender script.'); }
+    @chmod($path, 0600);
+}
+
+
 // Idempotent catalog migration: register the bundled iron sword without replacing
 // or modifying any existing object records.
 $hasIronSword = false;
@@ -148,6 +163,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_dir($gearDir) && !mkdir($gearDir, 0775, true) && !is_dir($gearDir)) {
                 throw new RuntimeException('Object saved to catalog, but data/gear could not be created.');
             }
+            $customBlenderScript = array_key_exists('blender_script', $_POST) ? (string)$_POST['blender_script'] : (is_file(swarmlord_gear_script_path($item['id'])) ? (string)file_get_contents(swarmlord_gear_script_path($item['id'])) : '');
+            swarmlord_save_gear_script($item['id'], $customBlenderScript);
             $gearDefinition = [
                 'schema_version' => 1,
                 'id' => $item['id'],
@@ -189,52 +206,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($targetIndex === null) throw new RuntimeException('Save this object to the catalog before generating its model.');
             $item = swarmlord_normalize_object($objects[$targetIndex]);
-            // Existing generated assets may be regenerated in place with the current fitting-aware generator.
             if (!function_exists('proc_open')) throw new RuntimeException('PHP proc_open is disabled; Blender cannot be launched by the web server.');
-            $safeId = $item['id'];
-            $gearDir = SWARMLORD_ROOT . '/data/gear';
-            $modelDir = SWARMLORD_ROOT . '/public/assets/models/gear';
-            if (!is_dir($gearDir) && !mkdir($gearDir, 0775, true) && !is_dir($gearDir)) throw new RuntimeException('Could not create data/gear.');
-            if (!is_dir($modelDir) && !mkdir($modelDir, 0775, true) && !is_dir($modelDir)) throw new RuntimeException('Could not create public/assets/models/gear.');
-            $definition = [
-                'schema_version' => 1,
-                'id' => $safeId,
-                'name' => $item['name'],
-                'slot' => $item['slot'],
-                'model_key' => $item['model_key'],
-                'design' => [
-                    'description' => $item['name'] . ', a grounded medieval fantasy ' . $item['slot'] . ' equipment asset. Create a coherent, detailed, game-ready silhouette.',
-                    'style' => 'grounded medieval fantasy',
-                    'material' => $item['coat_hex'],
-                    'accent' => $item['accent_hex'],
-                    'detail_level' => 'high'
-                ],
-                'material_type' => $item['material_type'],
-                'material_profile' => $item['material_profile'],
-                'material_roughness' => $item['material_roughness'],
-                'material_metalness' => $item['material_metalness'],
-                'behaviour' => $item['behaviour'],
-                'cloth' => $item['cloth'],
-                'model' => ['format' => 'glb', 'path' => '/assets/models/gear/' . $safeId . '.glb']
-            ];
-            $definitionPath = $gearDir . '/' . $safeId . '.json';
-            if (!write_json_atomic($definitionPath, $definition)) throw new RuntimeException('Could not save gear definition JSON.');
-            $outputPath = $modelDir . '/' . $safeId . '.glb';
-            $blender = trim((string)(getenv('SWARMLORD_BLENDER_BIN') ?: 'blender'));
-            $script = SWARMLORD_ROOT . '/tools/blender/generate_gear.py';
-            if (!is_file($script)) throw new RuntimeException('Blender generator script is missing: tools/blender/generate_gear.py');
-            $command = escapeshellarg($blender) . ' --background --factory-startup --python ' . escapeshellarg($script)
-                . ' -- --definition ' . escapeshellarg($definitionPath) . ' --output ' . escapeshellarg($outputPath);
-            $logPath = $gearDir . '/.' . $safeId . '.generation.log';
-            $command .= ' > ' . escapeshellarg($logPath) . ' 2>&1';
-            $process = proc_open($command, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r']], $pipes, SWARMLORD_ROOT);
-            if (!is_resource($process)) throw new RuntimeException('Could not start Blender. Set SWARMLORD_BLENDER_BIN to the Blender executable path.');
-            $exitCode = proc_close($process);
-            $detail = is_file($logPath) ? (string)file_get_contents($logPath) : '';
-            @unlink($logPath);
-            if ($exitCode !== 0 || !is_file($outputPath) || filesize($outputPath) < 256) {
-                throw new RuntimeException('Blender generation failed (exit ' . $exitCode . '). ' . substr(trim($detail), -1800));
+            $safeId = $item['id']; $gearDir = SWARLORD_ROOT . '/data/gear'; $modelDir = SWARLORD_ROOT . '/public/assets/models/gear';
+            if (!is_dir($gearDir) && !mkdir($gearDir,0775,true) && !is_dir($gearDir)) throw new RuntimeException('Could not create data/gear.');
+            if (!is_dir($modelDir) && !mkdir($modelDir,0775,true) && !is_dir($modelDir)) throw new RuntimeException('Could not create public/assets/models/gear.');
+            $definition = ['schema_version'=>1,'id'=>$safeId,'name'=>$item['name'],'slot'=>$item['slot'],'model_key'=>$item['model_key'],
+                'design'=>['description'=>$item['name'].', a grounded medieval fantasy '.$item['slot'].' equipment asset.','style'=>'grounded medieval fantasy','material'=>$item['coat_hex'],'accent'=>$item['accent_hex'],'detail_level'=>'high'],
+                'material_type'=>$item['material_type'],'material_profile'=>$item['material_profile'],'material_roughness'=>$item['material_roughness'],'material_metalness'=>$item['material_metalness'],'behaviour'=>$item['behaviour'],'cloth'=>$item['cloth'],
+                'model'=>['format'=>'glb','path'=>'/assets/models/gear/'.$safeId.'.glb']];
+            $definitionPath=$gearDir.'/'.$safeId.'.json';
+            if(!write_json_atomic($definitionPath,$definition))throw new RuntimeException('Could not save gear definition JSON.');
+            $outputPath=$modelDir.'/'.$safeId.'.glb'; $tempOutput=$modelDir.'/.'.$safeId.'.'.bin2hex(random_bytes(5)).'.tmp.glb';
+            $blender=trim((string)(getenv('SWARMLORD_BLENDER_BIN')?:'blender'));
+            $customSource=array_key_exists('blender_script',$_POST)?(string)$_POST['blender_script']:(is_file(swarmlord_gear_script_path($safeId))?(string)file_get_contents(swarmlord_gear_script_path($safeId)):'');
+            swarmlord_save_gear_script($safeId,$customSource);
+            $customOk=false; $customError='';
+            if(trim($customSource)!==''){
+                $customPath=swarmlord_gear_script_path($safeId); $log=$gearDir.'/.'.$safeId.'.custom.log';
+                $oldOut=getenv('SWARLORD_GEAR_OUTPUT'); $oldDef=getenv('SWARLORD_GEAR_DEFINITION');
+                putenv('SWARLORD_GEAR_OUTPUT='.$tempOutput); putenv('SWARLORD_GEAR_DEFINITION='.$definitionPath);
+                $cmd=escapeshellarg($blender).' --background --factory-startup --python '.escapeshellarg($customPath).' > '.escapeshellarg($log).' 2>&1';
+                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARLORD_ROOT);
+                $code=is_resource($proc)?proc_close($proc):-1;
+                $oldOut===false?putenv('SWARLORD_GEAR_OUTPUT'):putenv('SWARLORD_GEAR_OUTPUT='.$oldOut);
+                $oldDef===false?putenv('SWARLORD_GEAR_DEFINITION'):putenv('SWARLORD_GEAR_DEFINITION='.$oldDef);
+                $logText=is_file($log)?(string)file_get_contents($log):''; @unlink($log);
+                $customOk=$code===0&&is_file($tempOutput)&&filesize($tempOutput)>=256;
+                if(!$customOk){$customError='Custom Blender script failed (exit '.$code.'); built-in generator fallback used. '.substr(trim($logText),-1200);@unlink($tempOutput);}
             }
+            if(!$customOk){
+                $fallback=$modelDir.'/.'.$safeId.'.'.bin2hex(random_bytes(5)).'.fallback.glb';
+                $builtIn=SWARLORD_ROOT.'/tools/blender/generate_gear.py';
+                if(!is_file($builtIn))throw new RuntimeException('Built-in Blender generator script is missing.');
+                $cmd=escapeshellarg($blender).' --background --factory-startup --python '.escapeshellarg($builtIn).' -- --definition '.escapeshellarg($definitionPath).' --output '.escapeshellarg($fallback);
+                $log=$gearDir.'/.'.$safeId.'.fallback.log';$cmd.=' > '.escapeshellarg($log).' 2>&1';
+                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARLORD_ROOT);
+                $code=is_resource($proc)?proc_close($proc):-1;$logText=is_file($log)?(string)file_get_contents($log):'';@unlink($log);
+                if($code!==0||!is_file($fallback)||filesize($fallback)<256){@unlink($fallback);throw new RuntimeException(trim($customError.' Built-in fallback also failed (exit '.$code.'). '.substr(trim($logText),-1500)));}
+                if(!@rename($fallback,$tempOutput)){@unlink($fallback);throw new RuntimeException('Could not stage fallback GLB.');}
+            }
+            if(!@rename($tempOutput,$outputPath)){@unlink($tempOutput);throw new RuntimeException('Generated GLB could not replace the existing model.');}
             $objects[$targetIndex]['glb_url'] = './assets/models/gear/' . $safeId . '.glb';
             if (!swarmlord_save_objects($objects)) throw new RuntimeException('Model generated, but catalog update failed. GLB is at public/assets/models/gear/' . $safeId . '.glb');
             $msg = 'Generated ' . $item['name'] . ' and saved ' . $safeId . '.glb.';
@@ -301,6 +312,9 @@ $formItem = $editItem ?? [
         'swarm_cap' => 0,
     ],
 ];
+
+$formBlenderScript = '';
+if ($editItem) { $p = swarmlord_gear_script_path((string)$editItem['id']); if (is_file($p)) $formBlenderScript = (string)file_get_contents($p); }
 
 $modelPresets = [
     'hood_cloth' => 'Head: Cloth Hood',
@@ -512,7 +526,18 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-sm w-100"><?= $editItem ? 'Save Changes' : 'Add Object' ?></button>
+          <div class="card bg-black bg-opacity-25 border-secondary mb-3">
+            <div class="card-header py-2 small fw-semibold">Custom Blender Python Script</div>
+            <div class="card-body py-2">
+              <textarea class="form-control font-monospace small" id="blender_script" name="blender_script" rows="16" maxlength="200000" spellcheck="false" placeholder="# Paste a Blender Python script here. Export your model to:&#10;# os.environ['SWARMLORD_GEAR_OUTPUT']"><?= htmlspecialchars($formBlenderScript, ENT_QUOTES, 'UTF-8') ?></textarea>
+              <div class="form-text">Regeneration runs this script first. Export a GLB to <code>os.environ['SWARMLORD_GEAR_OUTPUT']</code>. The object definition path is in <code>os.environ['SWARMLORD_GEAR_DEFINITION']</code>. If the script errors or fails to export a valid GLB, the built-in generator runs automatically. Saved privately per object.</div>
+              <div class="alert alert-warning small mt-2 mb-0">Blender scripts are executable Python and run with the web server account's permissions. Only use scripts you trust.</div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" name="action" value="save_object" class="btn btn-primary btn-sm flex-fill"><?= $editItem ? 'Save Changes' : 'Add Object' ?></button>
+            <?php if ($editItem): ?><button type="submit" name="action" value="generate_object" class="btn btn-success btn-sm flex-fill" onclick="return confirm('Run the custom Blender script first, then built-in fallback if it fails?');">Regenerate Object</button><?php endif; ?>
+          </div>
         </form>
       </div>
     </div>
@@ -552,12 +577,7 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
                 <td class="text-end">
                   <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
                   <?php if (in_array((string)($row['slot'] ?? ''), ['head','torso','legs','weapon'], true)): ?>
-                    <form method="post" class="d-inline" onsubmit="return confirm('Generate a 3D model for <?= htmlspecialchars((string)($row['name'] ?? $rowId), ENT_QUOTES, 'UTF-8') ?>? Blender will run on the server.');">
-                      <?= swarmlord_csrf_field() ?>
-                      <input type="hidden" name="action" value="generate_object">
-                      <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
-                      <button type="submit" class="btn btn-success btn-sm"><?= trim((string)($row['glb_url'] ?? '')) !== '' ? 'Regenerate 3D' : 'Generate 3D' ?></button>
-                    </form>
+                    <a class="btn btn-outline-success btn-sm" href="?edit=<?= urlencode($rowId) ?>#blender_script">Edit / Generate</a>
                   <?php endif; ?>
                   <form method="post" class="d-inline">
                     <?= swarmlord_csrf_field() ?>
