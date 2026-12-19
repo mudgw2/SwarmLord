@@ -189,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($targetIndex === null) throw new RuntimeException('Save this object to the catalog before generating its model.');
             $item = swarmlord_normalize_object($objects[$targetIndex]);
-            if (trim((string)$item['glb_url']) !== '') throw new RuntimeException('This object already has a GLB assigned.');
+            // Existing generated assets may be regenerated in place with the current fitting-aware generator.
             if (!function_exists('proc_open')) throw new RuntimeException('PHP proc_open is disabled; Blender cannot be launched by the web server.');
             $safeId = $item['id'];
             $gearDir = SWARMLORD_ROOT . '/data/gear';
@@ -551,12 +551,12 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
                 </td>
                 <td class="text-end">
                   <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
-                  <?php if (trim((string)($row['glb_url'] ?? '')) === ''): ?>
+                  <?php if (in_array((string)($row['slot'] ?? ''), ['head','torso','legs','weapon'], true)): ?>
                     <form method="post" class="d-inline" onsubmit="return confirm('Generate a 3D model for <?= htmlspecialchars((string)($row['name'] ?? $rowId), ENT_QUOTES, 'UTF-8') ?>? Blender will run on the server.');">
                       <?= swarmlord_csrf_field() ?>
                       <input type="hidden" name="action" value="generate_object">
                       <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
-                      <button type="submit" class="btn btn-success btn-sm">Generate 3D</button>
+                      <button type="submit" class="btn btn-success btn-sm"><?= trim((string)($row['glb_url'] ?? '')) !== '' ? 'Regenerate 3D' : 'Generate 3D' ?></button>
                     </form>
                   <?php endif; ?>
                   <form method="post" class="d-inline">
