@@ -197,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $gender = strtolower(trim((string)($_POST['gender'] ?? '')));
         $archetype = trim((string)($_POST['archetype'] ?? 'Broodbinder'));
         $allowedArchetypes = ['Broodbinder','Warden','Vermin Shepherd','Blight Weaver','Carrion Warden'];
-        $validRace = false;
+        $validRace = ($raceId !== '' && $raceId === (string)($_POST['current_race'] ?? ''));
         foreach (swarmlord_load_definitions('races') as $raceDefinition) {
             if (is_array($raceDefinition) && (string)($raceDefinition['id'] ?? '') === $raceId
                 && (!empty($raceDefinition['enabled']) || $raceId === (string)($_POST['current_race'] ?? ''))) {
@@ -463,7 +463,10 @@ document.addEventListener('DOMContentLoaded',function(){
  function edit(c){const st=c.stats||{},g=c.gear||{};
   get('character-editor-title').textContent='Edit '+(c.name||'Character');
   put('edit-char-id',c.id);put('edit-current-race',c.race||'unbound');put('edit-name',c.name);
-  put('edit-archetype',c.archetype||'Broodbinder');put('edit-race',c.race||'unbound');put('edit-gender',c.gender||'male');
+  put('edit-archetype',c.archetype||'Broodbinder');
+  const raceSelect=get('edit-race'),raceId=String(c.race||'unbound');
+  if(![...raceSelect.options].some(option=>option.value===raceId)){const legacyOption=document.createElement('option');legacyOption.value=raceId;legacyOption.textContent=raceId+' (legacy)';raceSelect.appendChild(legacyOption);}
+  put('edit-race',raceId);put('edit-gender',c.gender||'male');
   put('edit-level',c.level??1);put('edit-xp',c.xp??0);put('edit-morality',c.morality??0);put('edit-swarm-cap',c.swarm_cap??24);put('edit-world-seed',c.world_seed??0);
   put('edit-zone',c.zone||'Ashen Hollow');put('edit-pos-x',c.pos_x??0);put('edit-pos-y',c.pos_y??0);put('edit-pos-z',c.pos_z??0);
   put('edit-coat-hex',/^#[0-9a-f]{6}$/i.test(c.coat_hex||'')?c.coat_hex:'#3b5978');put('edit-accent-hex',/^#[0-9a-f]{6}$/i.test(c.accent_hex||'')?c.accent_hex:'#38bdf8');
