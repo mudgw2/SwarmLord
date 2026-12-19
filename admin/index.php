@@ -312,6 +312,7 @@ render_header('Admin Backend', 'admin', $publicPrefix);
     <div class="text-secondary small">Manage player accounts, roles, character progression/stats, minions, and world objects</div>
   </div>
   <div class="d-flex gap-2">
+    <a href="models.php" class="btn btn-sm btn-outline-success">3D Models</a>
     <a href="minions.php" class="btn btn-sm btn-outline-warning">Minions</a>
     <a href="objects.php" class="btn btn-sm btn-outline-info">Objects &amp; Gear</a>
     <a href="races.php" class="btn btn-sm btn-outline-info">Races</a>
