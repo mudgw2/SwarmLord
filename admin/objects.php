@@ -62,7 +62,8 @@ if (is_dir($gearDefinitionDir) && is_writable($gearDefinitionDir)) {
             'design' => [
                 'description' => (string)($catalogItem['name'] ?? $gearId) . ', a grounded medieval fantasy equipment asset.',
                 'style' => 'grounded medieval fantasy',
-                'material' => (string)($catalogItem['material_type'] ?? 'custom'),
+                'material' => (string)($catalogItem['coat_hex'] ?? '#64748b'),
+                'material_type' => (string)($catalogItem['material_type'] ?? 'custom'),
                 'material_profile' => (string)($catalogItem['material_profile'] ?? ''),
                 'material_roughness' => (float)($catalogItem['material_roughness'] ?? 0.65),
                 'material_metalness' => (float)($catalogItem['material_metalness'] ?? 0.0),
@@ -155,6 +156,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'accent' => $item['accent_hex'],
                     'detail_level' => 'high'
                 ],
+                'material_profile' => $item['material_profile'],
+                'material_roughness' => $item['material_roughness'],
+                'material_metalness' => $item['material_metalness'],
+                'behaviour' => $item['behaviour'],
                 'cloth' => $item['cloth'],
                 'stats' => $item['stats'],
                 'model' => ['format' => 'glb', 'path' => trim($item['glb_url']) !== '' ? $item['glb_url'] : null]
@@ -198,6 +203,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'accent' => $item['accent_hex'],
                     'detail_level' => 'high'
                 ],
+                'material_type' => $item['material_type'],
+                'material_profile' => $item['material_profile'],
+                'material_roughness' => $item['material_roughness'],
+                'material_metalness' => $item['material_metalness'],
+                'behaviour' => $item['behaviour'],
                 'cloth' => $item['cloth'],
                 'model' => ['format' => 'glb', 'path' => '/assets/models/gear/' . $safeId . '.glb']
             ];
@@ -712,6 +722,19 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
   }
 
   const form = document.getElementById('object-editor-form');
+  const materialType = document.getElementById('material_type');
+  const roughnessInput = document.getElementById('material_roughness');
+  const metalnessInput = document.getElementById('material_metalness');
+  const materialDefaults = { cloth:[0.88,0], leather:[0.78,0], metal:[0.32,0.85], wood:[0.82,0], bone:[0.58,0], stone:[0.92,0], hide:[0.9,0], custom:[0.65,0] };
+  let materialValuesTouched = false;
+  [roughnessInput, metalnessInput].forEach((input) => input?.addEventListener('input', () => { materialValuesTouched = true; }));
+  materialType?.addEventListener('change', () => {
+    if (materialValuesTouched) return;
+    const defaults = materialDefaults[materialType.value] || materialDefaults.custom;
+    if (roughnessInput) roughnessInput.value = defaults[0];
+    if (metalnessInput) metalnessInput.value = defaults[1];
+    syncUi(readFormItem());
+  });
   const readFormItem = () => {
     try {
       return {
@@ -720,6 +743,10 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
         slot: document.getElementById('obj_slot')?.value || 'weapon',
         model_key: document.getElementById('obj_model')?.value || '',
         glb_url: document.getElementById('obj_glb_url')?.value || '',
+        material_type: document.getElementById('material_type')?.value || 'custom',
+        material_roughness: Number(document.getElementById('material_roughness')?.value ?? 0.65),
+        material_metalness: Number(document.getElementById('material_metalness')?.value ?? 0),
+        behaviour: document.getElementById('behaviour')?.value || 'static',
         coat_hex: document.getElementById('obj_coat')?.value || '#3b5978',
         accent_hex: document.getElementById('obj_accent')?.value || '#38bdf8',
       };
@@ -731,6 +758,10 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
         slot: 'weapon',
         model_key: '',
         glb_url: '',
+        material_type: 'custom',
+        material_roughness: 0.65,
+        material_metalness: 0,
+        behaviour: 'static',
         coat_hex: '#3b5978',
         accent_hex: '#38bdf8',
       };
@@ -745,6 +776,11 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
         obj_slot: item.slot || 'weapon',
         obj_model: item.model_key || '',
         obj_glb_url: item.glb_url || '',
+        material_type: item.material_type || 'custom',
+        material_profile: item.material_profile || '',
+        material_roughness: item.material_roughness ?? 0.65,
+        material_metalness: item.material_metalness ?? 0,
+        behaviour: item.behaviour || 'static',
         obj_coat: item.coat_hex || '#3b5978',
         obj_accent: item.accent_hex || '#38bdf8',
       };
