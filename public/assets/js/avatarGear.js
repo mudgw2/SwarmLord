@@ -327,7 +327,9 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
   if (!anchorBone || !searchRoot) return null;
 
   const regionCandidates = {
-    head: ['head', 'neck'],
+    // Headwear must be measured against the cranium itself, not the neck. Including
+    // neck vertices makes helmets scale against an oversized head+neck envelope.
+    head: ['head'],
     torso: [
       'spine_01', 'spine_1', 'spine1', 'spine_02', 'spine_2', 'spine2',
       'spine_03', 'spine_3', 'spine3', 'chest', 'pelvis', 'hips',
@@ -469,12 +471,23 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
     return false;
   }
 
-  // Preserve the authored model proportions. Fitting all three axes
-  // independently distorted headwear and made large source assets unreliable.
-  const clearance = slot === 'head' ? 1.06 : (slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035));
-  // modelSize already includes the catalog scale applied by buildGlbGearNode();
-  // applying gearScaleMultiplier again here would double-scale configured wearables.
-  const fitScale = THREE.MathUtils.clamp((measured.size.y * clearance) / modelSize.y, 0.001, 10);
+  // The catalog's scale is an authored multiplier, but the avatar rig defines
+  // the physical envelope. Headwear is constrained by the actual cranium width,
+  // height AND depth so a tall/narrow GLB cannot become wider than the race head.
+  // Other wearable slots retain their established height-based uniform fitting.
+  let fitScale;
+  if (slot === 'head') {
+    const limits = [
+      modelSize.x > 0.0001 ? measured.size.x / modelSize.x : Infinity,
+      modelSize.y > 0.0001 ? measured.size.y / modelSize.y : Infinity,
+      modelSize.z > 0.0001 ? measured.size.z / modelSize.z : Infinity,
+    ];
+    fitScale = Math.min(...limits) * 1.035;
+  } else {
+    const clearance = slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035);
+    fitScale = (measured.size.y * clearance) / modelSize.y;
+  }
+  fitScale = THREE.MathUtils.clamp(fitScale, 0.001, 10);
   node.scale.multiplyScalar(fitScale);
   node.position.set(
     measured.center.x - modelCenter.x * fitScale + authoredOffset.x,
@@ -500,7 +513,8 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
 function applyWearableClearance(node, slot) {
   if (!node) return;
   const factors = {
-    head: [1.22, 1.16, 1.22],
+    // Never inflate a head item after it has failed automatic fitting.
+    // A conservative cranium-sized fit is preferable to oversized headwear.
     torso: [1.16, 1.10, 1.16],
     legs: [1.14, 1.10, 1.14],
   }[slot];
