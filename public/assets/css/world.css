@@ -409,3 +409,6 @@ html, body {
     .world-overlay-hud .card {
       box-shadow:0 14px 34px rgba(0,0,0,.34) !important;
     }
+
+.world-time-control { width: 185px; }
+.world-runtime-alert { z-index: 2000; }

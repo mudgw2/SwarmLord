@@ -120,7 +120,7 @@ $initialCount = max(0, min(5000, count(
       <span class="sl-brand-wordmark" hidden>SWARMLORD</span>
     </a>
     <div class="world-topbar-controls d-flex flex-wrap align-items-center gap-2">
-      <div class="input-group input-group-sm" style="width: 185px;">
+      <div class="input-group input-group-sm world-time-control">
         <span class="input-group-text bg-secondary text-light">Minions</span>
         <input
           type="number"
@@ -295,7 +295,7 @@ $initialCount = max(0, min(5000, count(
     </div>
 
     <?php if ($error !== ''): ?>
-      <div class="alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 2000;">
+      <div class="alert alert-danger position-fixed top-0 start-50 translate-middle-x mt-3 world-runtime-alert">
         <?= $escape($error) ?>
       </div>
     <?php endif; ?>

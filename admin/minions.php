@@ -125,7 +125,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   <link href="assets/css/admin-minions.css?v=20261219-css-extract-2" rel="stylesheet">
 </head>
 <body class="p-3 p-md-4">
-  <div class="container-fluid" style="max-width: 1320px;">
+  <div class="container-fluid admin-minions-container">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <div>
         <h1 class="h3 mb-0 text-warning">Minion Catalog & Procedural Morph</h1>
