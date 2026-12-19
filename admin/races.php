@@ -109,11 +109,21 @@ async function refreshRacePreview(){
   model.position.set(-center.x*model.scale.x,-box.min.y*model.scale.y,-center.z*model.scale.z);
   model.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
   scene.add(model);
-  // Keep the GLB's authored rest pose. Automatically playing an arbitrary
-  // "idle" clip can put race previews into a crouch, lean, or transition pose.
-  // The preview is intentionally static so the model is shown in its neutral
-  // authored pose rather than an unpredictable animation frame.
+  // Prefer the model's explicitly authored Rest_Pose clip. These GLBs
+  // contain many clips (including crouch, combat, and transition poses), so
+  // selecting the first animation or a loosely matched "idle" is unsafe.
+  // Freeze the neutral clip at its midpoint so the preview stays motionless.
+  const neutralClip=gltf.animations.find(clip=>/^rest[_ -]?pose$/i.test(clip.name))
+    || gltf.animations.find(clip=>/^idle[_ -]?a$/i.test(clip.name))
+    || gltf.animations.find(clip=>/^idle[_ -]?subtle$/i.test(clip.name));
   mixer=null;
+  if(neutralClip){
+   mixer=new THREE.AnimationMixer(model);
+   const neutralAction=mixer.clipAction(neutralClip);
+   neutralAction.reset().play();
+   mixer.setTime(Math.max(0,neutralClip.duration*0.5));
+   neutralAction.paused=true;
+  }
   const scaledHeight=size.y*model.scale.y;
   const previewDistance=Math.max(2.4,scaledHeight*1.65);
   camera.position.set(0,Math.max(.85,scaledHeight*.52),previewDistance);
