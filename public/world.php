@@ -309,8 +309,8 @@ $initialCount = max(0, min(5000, count(
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        "three": "assets/vendor/three/0.170.0/build/three.module.js",
+        "three/addons/": "assets/vendor/three/0.170.0/examples/jsm/"
       }
     }
   </script>

@@ -116,8 +116,8 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        "three": "../public/assets/vendor/three/0.170.0/build/three.module.js",
+        "three/addons/": "../public/assets/vendor/three/0.170.0/examples/jsm/"
       }
     }
   </script>
