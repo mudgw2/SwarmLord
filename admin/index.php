@@ -155,7 +155,7 @@ if (!function_exists('render_footer')) {
     }
 }
 
-$admin = require_login(); // Development phase: any authenticated tester may use admin tools.
+$admin = require_admin_login();
 $msg = '';
 $err = '';
 
@@ -432,5 +432,15 @@ render_header('Admin Backend', 'admin', $publicPrefix);
   </div>
 </div>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.location.hash === '#tab-characters') {
+    const trigger = document.querySelector('[data-bs-target="#tab-characters"]');
+    if (trigger && window.bootstrap) {
+      bootstrap.Tab.getOrCreateInstance(trigger).show();
+    }
+  }
+});
+</script>
 <?php
 render_footer();
