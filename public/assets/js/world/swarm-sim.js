@@ -138,8 +138,9 @@ export function createSwarmSimulation({
 
   function onCombatMouseDown(event) {
     if (event.button !== 0) return;
-    // Shift+left-click is reserved for rally placement; plain Mouse 1 attacks.
-    if (event.shiftKey) return;
+    // A normal Mouse 1 click is the swarm ground-command. Mouse 1 while
+    // Mouse 2 is held remains the deliberate attack input.
+    if ((event.buttons & 2) === 0) return;
     event.preventDefault();
     beginPlayerAttack();
   }
