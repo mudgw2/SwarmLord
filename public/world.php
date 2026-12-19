@@ -135,6 +135,9 @@ $initialCount = max(0, min(5000, count(
       <button type="button" class="btn btn-outline-warning btn-sm" id="add-100-minions-btn">+100</button>
       <button type="button" class="btn btn-outline-success btn-sm" id="rally-reset-btn">Rally to Player</button>
       <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark" id="save-progress-btn">Save Position</button>
+      <?php if (($user['role'] ?? '') === 'admin'): ?>
+        <a href="../admin/index.php" class="btn btn-outline-info btn-sm" target="_blank" rel="noopener">Admin Backend ↗</a>
+      <?php endif; ?>
       <a href="roster.php" class="btn btn-outline-light btn-sm">Switch Character</a>
     </div>
   </div>
