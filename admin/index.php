@@ -255,6 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 append_audit_log((string)($admin['username']??'admin'),'ADMIN_EDIT_CHAR','Updated '.$charId);
             } else $err=(string)($res['error']??'Update failed');
         }
+        }
     } elseif ($action === 'delete_character_admin') {
         $charId = (string)($_POST['char_id'] ?? '');
         $isPlayerCharacter = false;
