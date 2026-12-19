@@ -57,7 +57,7 @@ function swarmlord_normalize_object(array $item): array
         'name' => trim((string)($item['name'] ?? 'Unnamed Object')),
         'slot' => in_array(($item['slot'] ?? ''), $slots, true) ? (string)$item['slot'] : 'weapon',
         'model_key' => trim((string)($item['model_key'] ?? '')),
-        'glb_url' => trim((string)($item['glb_url'] ?? '')),
+        'glb_url' => swarmlord_clean_gear_glb_url((string)($item['glb_url'] ?? '')),
         'cloth' => [
             'enabled' => !empty(($item['cloth'] ?? [])['enabled']),
             'mode' => in_array((($item['cloth'] ?? [])['mode'] ?? 'none'), ['none','secondary','physics'], true) ? (string)(($item['cloth'] ?? [])['mode'] ?? 'none') : 'none',
