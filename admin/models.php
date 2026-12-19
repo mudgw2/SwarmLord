@@ -1,0 +1,154 @@
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/includes/characters.php';
+
+$admin = require_admin_login();
+$dataDir = defined('SWARMLORD_DATA_DIR') ? SWARMLORD_DATA_DIR : dirname(__DIR__) . '/data';
+$registryFile = $dataDir . '/model_registry.json';
+$diagnosticDir = $dataDir . '/model_diagnostics';
+$assetDir = dirname(__DIR__) . '/public/assets/models';
+$maxBytes = 50 * 1024 * 1024;
+
+function model_json_read(string $path): array {
+    if (!is_file($path)) return [];
+    $data = json_decode((string)file_get_contents($path), true);
+    return is_array($data) ? $data : [];
+}
+function model_json_write(string $path, array $data): bool {
+    return function_exists('write_json_atomic') ? write_json_atomic($path, $data) : (bool)file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+}
+function model_reply(array $payload, int $status = 200): never {
+    http_response_code($status); header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES); exit;
+}
+function model_log_diagnostic(string $dir, string $id, array $entry): void {
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $entry['model_id'] = $id; $entry['logged_at'] = date('c');
+    $path = $dir . '/' . preg_replace('/[^a-zA-Z0-9_-]/', '', $id) . '.json';
+    $old = is_file($path) ? model_json_read($path) : [];
+    $old[] = $entry; model_json_write($path, $old);
+    $aggregate = $dir . '/rejection-log.json';
+    $all = model_json_read($aggregate); array_unshift($all, $entry);
+    model_json_write($aggregate, array_slice($all, 0, 500));
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    swarmlord_require_csrf();
+    $registry = model_json_read($registryFile);
+    $action = (string)($_POST['action'] ?? '');
+    if ($action === 'upload') {
+        if (!isset($_FILES['model_file']) || $_FILES['model_file']['error'] !== UPLOAD_ERR_OK) model_reply(['ok'=>false,'error'=>'Upload failed. Check the selected file and PHP upload limits.'], 400);
+        $file = $_FILES['model_file'];
+        if ((int)$file['size'] < 20 || (int)$file['size'] > $maxBytes) model_reply(['ok'=>false,'error'=>'GLB must be between 20 bytes and 50 MB.'], 400);
+        $handle = @fopen($file['tmp_name'], 'rb'); $magic = $handle ? fread($handle, 4) : ''; if ($handle) fclose($handle);
+        if ($magic !== 'glTF') model_reply(['ok'=>false,'error'=>'Invalid GLB: expected binary glTF magic header.'], 400);
+        if (!is_dir($assetDir) && !@mkdir($assetDir, 0775, true) && !is_dir($assetDir)) model_reply(['ok'=>false,'error'=>'Cannot create public/assets/models. Check server permissions.'], 500);
+        $original = (string)$file['name']; $base = pathinfo($original, PATHINFO_FILENAME);
+        $slug = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/', '-', $base), '-')) ?: 'model';
+        $id = 'model_' . bin2hex(random_bytes(6));
+        $filename = $slug . '-' . substr($id, 6) . '.glb';
+        $destination = $assetDir . '/' . $filename;
+        if (!move_uploaded_file($file['tmp_name'], $destination)) model_reply(['ok'=>false,'error'=>'Could not move uploaded GLB into public/assets/models.'], 500);
+        $record = ['id'=>$id,'name'=>$base,'original_filename'=>$original,'asset_url'=>'../assets/models/' . $filename,'storage_path'=>'public/assets/models/' . $filename,'size_bytes'=>(int)$file['size'],'sha256'=>hash_file('sha256',$destination),'status'=>'uploaded','uploaded_at'=>date('c'),'uploaded_by'=>(string)($admin['username'] ?? 'admin'),'inspection'=>null,'profile'=>null];
+        $registry[$id] = $record;
+        if (!model_json_write($registryFile, $registry)) { @unlink($destination); model_reply(['ok'=>false,'error'=>'Could not save model registry.'], 500); }
+        model_reply(['ok'=>true,'model'=>$record]);
+    }
+    if ($action === 'inspection') {
+        $id = (string)($_POST['model_id'] ?? ''); $report = json_decode((string)($_POST['report'] ?? ''), true);
+        if (!isset($registry[$id]) || !is_array($report)) model_reply(['ok'=>false,'error'=>'Unknown model or invalid inspection report.'], 400);
+        $checks = is_array($report['checks'] ?? null) ? $report['checks'] : [];
+        $failures = array_values(array_filter($checks, static fn($c) => is_array($c) && ($c['passed'] ?? false) !== true));
+        $record = $registry[$id]; $record['inspection'] = $report; $record['inspected_at'] = date('c');
+        $record['status'] = $failures ? 'rejected' : 'ready_for_approval';
+        if ($failures) {
+            $entry = ['model_name'=>$record['name'],'status'=>'rejected','summary'=>'Automatic compatibility inspection failed.','failures'=>$failures,'warnings'=>$report['warnings'] ?? [],'asset_url'=>$record['asset_url'],'inspection'=>$report];
+            model_log_diagnostic($diagnosticDir, $id, $entry);
+            $record['rejection_log'] = 'data/model_diagnostics/' . $id . '.json';
+        }
+        $record['profile'] = is_array($report['profile'] ?? null) ? $report['profile'] : null;
+        $registry[$id] = $record; model_json_write($registryFile, $registry);
+        model_reply(['ok'=>true,'status'=>$record['status'],'failures'=>$failures]);
+    }
+    if ($action === 'approve' || $action === 'reject') {
+        $id = (string)($_POST['model_id'] ?? '');
+        if (!isset($registry[$id])) model_reply(['ok'=>false,'error'=>'Model not found.'], 404);
+        $record = $registry[$id];
+        if ($action === 'approve') {
+            if (($record['status'] ?? '') !== 'ready_for_approval' || empty($record['profile'])) model_reply(['ok'=>false,'error'=>'Only models that pass automatic inspection can be approved.'], 409);
+            $record['status'] = 'approved'; $record['approved_at'] = date('c'); $record['approved_by'] = (string)($admin['username'] ?? 'admin');
+        } else {
+            $reason = trim((string)($_POST['reason'] ?? 'Rejected by administrator.'));
+            $record['status'] = 'rejected'; $record['rejection_reason'] = $reason;
+            model_log_diagnostic($diagnosticDir, $id, ['model_name'=>$record['name'],'status'=>'rejected','summary'=>'Administrator rejected this model.','failures'=>[['check'=>'administrator_review','passed'=>false,'detail'=>$reason]],'asset_url'=>$record['asset_url']]);
+            $record['rejection_log'] = 'data/model_diagnostics/' . $id . '.json';
+        }
+        $registry[$id] = $record; model_json_write($registryFile, $registry);
+        model_reply(['ok'=>true,'model'=>$record]);
+    }
+    model_reply(['ok'=>false,'error'=>'Unsupported model action.'], 400);
+}
+
+$registry = model_json_read($registryFile);
+$csrf = swarmlord_csrf_token();
+?>
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Manager | SwarmLord Admin</title>
+<link href="../public/assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"../public/assets/vendor/three/0.170.0/build/three.module.js","three/addons/":"../public/assets/vendor/three/0.170.0/examples/jsm/"}}</script>
+<style>
+body{background:#0b1018;color:#e8edf5}.panel{background:#121b28;border:1px solid #2b3a4d;border-radius:12px}.muted{color:#9aaabd}.model-row{border-bottom:1px solid #263548;padding:14px 0}.model-row:last-child{border:0}.status-pill{font-size:11px;letter-spacing:.06em;text-transform:uppercase}.report{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;border-radius:8px;padding:12px;max-height:360px;overflow:auto;font:12px/1.5 ui-monospace,monospace}.pass{color:#86efac}.fail{color:#fca5a5}.warn{color:#fbbf24}
+</style>
+</head>
+<body>
+<main class="container py-4">
+<header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><div><div class="text-warning small fw-bold">SWARMLORD / ADMIN</div><h1 class="h3 mb-1">3D Model Manager</h1><p class="muted mb-0">Upload, inspect, diagnose and approve character GLB assets.</p></div><div class="d-flex gap-2"><a class="btn btn-outline-light btn-sm" href="index.php">Admin Backend</a><a class="btn btn-outline-info btn-sm" href="../public/tools/glb-rig-inspector.html">Advanced Inspector</a></div></header>
+<section class="panel p-3 mb-4"><h2 class="h5">Upload a GLB model</h2><p class="muted small">Files are stored in public/assets/models. Uploads remain unavailable to the game until inspection passes and an administrator approves them.</p><form id="upload-form" class="d-flex flex-wrap gap-2 align-items-center"><input type="hidden" name="_csrf" value="<?= htmlspecialchars($csrf,ENT_QUOTES,'UTF-8') ?>"><input class="form-control" style="max-width:520px" type="file" name="model_file" accept=".glb,model/gltf-binary" required><button class="btn btn-warning" type="submit">Upload &amp; Inspect</button><span id="upload-status" class="small muted"></span></form></section>
+<section class="panel p-3"><div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h5 mb-0">Model review queue</h2><span class="muted small"><?= count($registry) ?> registered</span></div>
+<?php if (!$registry): ?><p class="muted mb-0">No models uploaded yet.</p><?php else: foreach (array_reverse($registry,true) as $model): ?>
+<div class="model-row" data-model-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>"><div class="d-flex flex-wrap justify-content-between gap-2"><div><strong><?= htmlspecialchars((string)$model['name'],ENT_QUOTES,'UTF-8') ?></strong><div class="muted small"><?= htmlspecialchars((string)$model['original_filename'],ENT_QUOTES,'UTF-8') ?> · <?= number_format(((int)$model['size_bytes'])/1048576,2) ?> MB</div></div><span class="badge status-pill <?= ($model['status']??'')==='approved'?'bg-success':(($model['status']??'')==='rejected'?'bg-danger':'bg-warning text-dark') ?>"><?= htmlspecialchars(str_replace('_',' ',(string)($model['status']??'uploaded')),ENT_QUOTES,'UTF-8') ?></span></div>
+<div class="d-flex flex-wrap gap-2 mt-2"><button class="btn btn-sm btn-outline-info inspect-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Run inspection</button><?php if (($model['status']??'')==='ready_for_approval'): ?><button class="btn btn-sm btn-success approve-btn" data-id="<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>">Approve model</button><?php endif; ?><?php if (($model['status']??'')==='rejected'): ?><span class="small fail align-self-center">Rejected — see diagnostic report below.</span><?php endif; ?></div>
+<div class="report mt-2" id="report-<?= htmlspecialchars((string)$model['id'],ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars(json_encode($model['inspection'] ?? ['message'=>'Not inspected yet.'],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES),ENT_QUOTES,'UTF-8') ?></div>
+<?php if (!empty($model['rejection_log'])): ?><div class="small fail mt-1">Diagnostic log: <?= htmlspecialchars((string)$model['rejection_log'],ENT_QUOTES,'UTF-8') ?></div><?php endif; ?></div>
+<?php endforeach; endif; ?>
+</section><p class="muted small mt-3">Approval confirms structural/runtime checks only. Animation retargeting between different skeletons is not inferred; the saved profile retains this model's own bone map and native clips.</p>
+</main>
+<script>window.SW_MODEL_CSRF=<?= json_encode($csrf) ?>;</script>
+<script type="module">
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const loader=new GLTFLoader(),csrf=window.SW_MODEL_CSRF;
+const canonical={hips:['hips','pelvis','root'],spine:['spine','spine1','spine2','chest'],neck:['neck'],head:['head'],leftUpperArm:['leftarm','upperarml','leftupperarm'],rightUpperArm:['rightarm','upperarmr','rightupperarm'],leftLowerArm:['leftforearm','lowerarml','leftlowerarm'],rightLowerArm:['rightforearm','lowerarmr','rightlowerarm'],leftHand:['lefthand','handl'],rightHand:['righthand','handr'],leftUpperLeg:['leftupleg','thighl','leftthigh'],rightUpperLeg:['rightupleg','thighr','rightthigh'],leftLowerLeg:['leftleg','calfl','leftcalf'],rightLowerLeg:['rightleg','calfr','rightcalf'],leftFoot:['leftfoot','footl'],rightFoot:['rightfoot','footr']};
+const clean=s=>String(s||'').replace(/^.*[|.]/,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+async function post(data){const body=new FormData();for(const [k,v] of Object.entries(data))body.append(k,typeof v==='string'?v:JSON.stringify(v));body.append('_csrf',csrf);const r=await fetch(location.href,{method:'POST',body,credentials:'same-origin'});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Request failed');return j;}
+async function inspect(row){const id=row.dataset.modelId,button=row.querySelector('.inspect-btn');button.disabled=true;button.textContent='Inspecting…';const reportEl=row.querySelector('.report');try{
+ const assetUrl=row.querySelector('.inspect-btn').dataset.url||row.querySelector('.model-asset-url')?.value;
+ const model=window.SW_MODELS?.[id];const url=model?.asset_url;
+ if(!url)throw Error('Model asset URL was not supplied by the manager.');
+ const gltf=await loader.loadAsync(new URL(url,location.href).href);
+ const bones=[],skinned=[],meshes=[],nodes=[];gltf.scene.traverse(o=>{if(o.name)nodes.push(o.name);if(o.isBone)bones.push({name:o.name,parent:o.parent?.name||null});if(o.isSkinnedMesh)skinned.push({name:o.name,bones:o.skeleton?.bones?.length||0});if(o.isMesh)meshes.push(o.name);});
+ const clips=(gltf.animations||[]).map(c=>({name:c.name,duration:+c.duration.toFixed(3),tracks:c.tracks.length,unmatched:[...new Set(c.tracks.map(t=>t.name.split('.')[0].replace(/^.*\//,'')))].filter(n=>!nodes.includes(n)&&!nodes.some(x=>clean(x)===clean(n)))}));
+ const boneMap={};for(const [slot,aliases] of Object.entries(canonical)){const found=bones.find(b=>aliases.includes(clean(b.name)))||bones.find(b=>aliases.some(a=>clean(b.name).includes(a)));if(found)boneMap[slot]=found.name;}
+ const required=['hips','head','leftUpperArm','rightUpperArm','leftUpperLeg','rightUpperLeg'];const missing=required.filter(k=>!boneMap[k]);
+ const idle=clips.find(c=>/idle|stand|breath/i.test(c.name)),move=clips.find(c=>/walk|run|locomotion|move/i.test(c.name));
+ const checks=[
+ {name:'GLB parsed by Three.js GLTFLoader',passed:true,detail:'Binary glTF parsed and scene instantiated.'},
+ {name:'Renderable mesh geometry',passed:meshes.length>0,detail:meshes.length+' mesh objects found.'},
+ {name:'Skinned character mesh',passed:skinned.length>0,detail:skinned.length+' skinned meshes found.'},
+ {name:'Usable humanoid skeleton',passed:bones.length>=15&&skinned.some(s=>s.bones>=15),detail:bones.length+' bones; skinned skeleton sizes: '+skinned.map(s=>s.bones).join(', ')},
+ {name:'Required humanoid bone mapping',passed:missing.length===0,detail:missing.length?'Missing canonical slots: '+missing.join(', '):'Required body slots mapped.'},
+ {name:'Native idle animation',passed:!!idle,detail:idle?idle.name:'No idle/standing/breathing clip detected.'},
+ {name:'Native locomotion animation',passed:!!move,detail:move?move.name:'No walk/run/movement clip detected.'}
+ ];
+ const warnings=[];if(!clips.some(c=>/attack|swing|slash|strike|melee|combat/i.test(c.name)))warnings.push('No native combat/attack animation detected. Combat animation support may require a later retargeting/configuration step.');if(clips.some(c=>c.unmatched.length))warnings.push('One or more animation tracks do not resolve to a scene node by name.');
+ const result={checks,warnings,asset:{meshCount:meshes.length,skinnedMeshCount:skinned.length,boneCount:bones.length,animations:clips.length,bounds:null},skeleton:{bones,skinned},animations:clips,profile:{schema:'swarmlord.model-profile.v1',boneMap,boneNames:bones.map(b=>b.name),animations:{idle:idle?.name||null,move:move?.name||null,attack:clips.find(c=>/attack|swing|slash|strike|melee|combat/i.test(c.name))?.name||null,native:clips.map(c=>c.name)}}};
+ const saved=await post({action:'inspection',model_id:id,report:result});reportEl.textContent=JSON.stringify({...result,status:saved.status,failures:saved.failures},null,2);button.textContent='Inspection complete';location.reload();
+ }catch(e){reportEl.textContent='INSPECTION ERROR\n'+e.message;button.textContent='Retry inspection';button.disabled=false;}}
+document.querySelectorAll('.model-row').forEach(row=>row.querySelector('.inspect-btn').addEventListener('click',()=>inspect(row)));
+document.getElementById('upload-form').addEventListener('submit',async e=>{e.preventDefault();const status=document.getElementById('upload-status'),button=e.submitter;button.disabled=true;status.textContent='Uploading…';try{const fd=new FormData(e.currentTarget);fd.append('action','upload');const r=await fetch(location.href,{method:'POST',body:fd,credentials:'same-origin'});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Upload failed');window.SW_MODELS=window.SW_MODELS||{};window.SW_MODELS[j.model.id]=j.model;status.textContent='Uploaded. Starting inspection…';const row=document.createElement('div');row.className='model-row';row.dataset.modelId=j.model.id;row.innerHTML='<strong></strong><div class="report mt-2">Inspection queued…</div><button class="btn btn-sm btn-outline-info inspect-btn" type="button">Inspect</button>';row.querySelector('strong').textContent=j.model.name;document.querySelector('.panel .model-row')?.before(row)||document.querySelector('.panel .muted.mb-0')?.replaceWith(row);row.querySelector('button').addEventListener('click',()=>inspect(row));await inspect(row);}catch(err){status.textContent=err.message;}finally{button.disabled=false;}});
+document.querySelectorAll('.approve-btn').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Approve this model for future character assignment?'))return;button.disabled=true;try{await post({action:'approve',model_id:button.dataset.id});location.reload();}catch(e){alert(e.message);button.disabled=false;}}));
+</script>
+</body></html>
