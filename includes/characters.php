@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/races_classes.php';
 
 /**
  * Normalizes and validates a hex color string, falling back to $defaultHex.
@@ -112,6 +113,9 @@ function swarmlord_hydrate_character(array $c): array
     $minionIn = is_array($c['starting_minion'] ?? null) ? $c['starting_minion'] : [];
 
     $c['archetype'] = $defaults['archetype'];
+    $c['race'] = trim((string)($c['race'] ?? 'unbound')) ?: 'unbound';
+    $gender = strtolower(trim((string)($c['gender'] ?? 'male')));
+    $c['gender'] = in_array($gender, ['male', 'female'], true) ? $gender : 'male';
     $c['level'] = $level;
     $c['xp'] = max(0, (int)($c['xp'] ?? 0));
     $c['morality'] = $morality;
@@ -233,12 +237,34 @@ function create_character_for_account(
     string $name,
     string $archetype,
     int $worldSeed,
-    int $morality = 0
+    int $morality = 0,
+    string $raceId = 'unbound',
+    string $gender = 'male'
 ): array {
     try {
         $name = trim($name);
         if ($name === '') {
             return ['ok' => false, 'error' => 'Character name is required.'];
+        }
+
+        $raceId = trim($raceId) ?: 'unbound';
+        $gender = strtolower(trim($gender));
+        if (!in_array($gender, ['male', 'female'], true)) {
+            return ['ok' => false, 'error' => 'Choose a valid gender.'];
+        }
+        $availableRaces = array_values(array_filter(
+            swarmlord_load_definitions('races'),
+            static fn($race) => is_array($race) && !empty($race['enabled'])
+        ));
+        $race = null;
+        foreach ($availableRaces as $candidate) {
+            if ((string)($candidate['id'] ?? '') === $raceId) {
+                $race = $candidate;
+                break;
+            }
+        }
+        if ($race === null) {
+            return ['ok' => false, 'error' => 'Choose an enabled race.'];
         }
 
         $payload = swarmlord_default_character_payload($archetype, $morality, 1);
@@ -250,6 +276,8 @@ function create_character_for_account(
             'account_id' => $accountId,
             'name' => swarmlord_mb_substr($name, 0, 32),
             'archetype' => $payload['archetype'],
+            'race' => $raceId,
+            'gender' => $gender,
             'level' => 1,
             'xp' => 0,
             'morality' => $payload['morality'],
