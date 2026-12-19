@@ -190,25 +190,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_json_store(ACCOUNTS_FILE, $accounts);
     } elseif ($action === 'update_character_admin') {
         $charId = (string)($_POST['char_id'] ?? '');
-        $res = update_character(
-            $charId,
-            [
-                'level' => (int)($_POST['level'] ?? 1),
-                'xp' => (int)($_POST['xp'] ?? 0),
-                'morality' => (int)($_POST['morality'] ?? 0),
-                'race' => (string)($_POST['race'] ?? ''),
-                'gender' => (string)($_POST['gender'] ?? 'male'),
-                'swarm_cap' => (int)($_POST['swarm_cap'] ?? 20),
-                'zone' => (string)($_POST['zone'] ?? 'Ashen Hollow')
-            ],
-            null,
-            true
-        );
-        if ($res['ok']) {
-            $msg = "Updated character {$res['character']['name']}.";
-            append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_EDIT_CHAR', "Updated {$charId}");
+        $raceId = (string)($_POST['race'] ?? '');
+        $gender = strtolower((string)($_POST['gender'] ?? ''));
+        $validRace = false;
+        foreach (swarmlord_load_definitions('races') as $raceDefinition) {
+            if (is_array($raceDefinition) && !empty($raceDefinition['enabled']) && (string)($raceDefinition['id'] ?? '') === $raceId) {
+                $validRace = true;
+                break;
+            }
+        }
+        if (!$validRace || !in_array($gender, ['male', 'female'], true)) {
+            $err = 'Choose a valid enabled race and gender.';
         } else {
-            $err = (string)($res['error'] ?? 'Update failed');
+            $res = update_character(
+                $charId,
+                [
+                    'level' => (int)($_POST['level'] ?? 1),
+                    'xp' => (int)($_POST['xp'] ?? 0),
+                    'morality' => (int)($_POST['morality'] ?? 0),
+                    'race' => $raceId,
+                    'gender' => $gender,
+                    'swarm_cap' => (int)($_POST['swarm_cap'] ?? 20),
+                    'zone' => (string)($_POST['zone'] ?? 'Ashen Hollow')
+                ],
+                null,
+                true
+            );
+            if ($res['ok']) {
+                $msg = "Updated character {$res['character']['name']}.";
+                append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_EDIT_CHAR', "Updated {$charId}");
+            } else {
+                $err = (string)($res['error'] ?? 'Update failed');
+            }
         }
     } elseif ($action === 'delete_character_admin') {
         $charId = (string)($_POST['char_id'] ?? '');
