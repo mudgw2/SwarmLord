@@ -320,7 +320,7 @@ $initialCount = max(0, min(5000, count(
   </script>
   <script type="module" src="./assets/js/world3d.js?v=20261219-live-character-sync-2"></script>
   <script type="module">
-    import { initArpgHud } from './assets/js/arpgHud.js?v=20261217-window-torch-1';
+    import { initArpgHud } from './assets/js/arpgHud.js?v=20261219-live-character-sync-2';
     const arpgHud = initArpgHud(window.SWARMLORD_WORLD_CONFIG || {});
     document.querySelectorAll('#sl-arpg-hud [data-action]').forEach((button) => {
       button.addEventListener('click', () => {
