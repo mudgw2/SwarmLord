@@ -1,4 +1,4 @@
-import { bootstrapWorld } from './world/world-bootstrap.js?v=20261219-world-bootstrap-1';
+import { bootstrapWorld } from './world/world-bootstrap.js?v=20261219-live-character-sync-2';
 
 // Keep this file as the stable browser entry point. All world construction,
 // dependency wiring, and startup ordering live in the bootstrap module.
