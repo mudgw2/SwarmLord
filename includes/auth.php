@@ -17,7 +17,8 @@ function current_user(): ?array
         foreach (read_json_store(SWARMLORD_ACCOUNTS_FILE) as $acct) {
             if ((string)($acct['id'] ?? '') === $userId) {
                 if (strtolower((string)($acct['status'] ?? 'active')) !== 'active') { unset($_SESSION['user_id']); return null; }
-                if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0) $acct['role'] = 'player';
+                // Honor the role stored on the account. The development quick-login
+                // helper below remains explicitly player-only.
                 return $acct;
             }
         }
@@ -102,7 +103,7 @@ function login_user(string $username, string $password): array
                 if (password_verify($password, (string)($acct['password_hash'] ?? ''))) {
                     session_regenerate_id(true);
                     $_SESSION['user_id'] = $acct['id'];
-                    if (strcasecmp((string)($acct['username'] ?? ''), SWARMLORD_TEST_USERNAME) === 0) $acct['role'] = 'player';
+                    // Password-authenticated accounts retain their configured role.
                     return ['ok' => true, 'user' => $acct];
                 }
             }
