@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $filename = $slug . '-' . substr($id, 6) . '.glb';
         $destination = $assetDir . '/' . $filename;
         if (!move_uploaded_file($file['tmp_name'], $destination)) model_reply(['ok'=>false,'error'=>'Could not move uploaded GLB into public/assets/models.'], 500);
-        $record = ['id'=>$id,'name'=>$base,'original_filename'=>$original,'asset_url'=>'../assets/models/' . $filename,'storage_path'=>'public/assets/models/' . $filename,'size_bytes'=>(int)$file['size'],'sha256'=>hash_file('sha256',$destination),'status'=>'uploaded','uploaded_at'=>date('c'),'uploaded_by'=>(string)($admin['username'] ?? 'admin'),'inspection'=>null,'profile'=>null];
+        $record = ['id'=>$id,'name'=>$base,'original_filename'=>$original,'asset_url'=>'../public/assets/models/' . $filename,'storage_path'=>'public/assets/models/' . $filename,'size_bytes'=>(int)$file['size'],'sha256'=>hash_file('sha256',$destination),'status'=>'uploaded','uploaded_at'=>date('c'),'uploaded_by'=>(string)($admin['username'] ?? 'admin'),'inspection'=>null,'profile'=>null];
         $registry[$id] = $record;
         if (!model_json_write($registryFile, $registry)) { @unlink($destination); model_reply(['ok'=>false,'error'=>'Could not save model registry.'], 500); }
         model_reply(['ok'=>true,'model'=>$record]);
@@ -117,7 +117,7 @@ body{background:#0b1018;color:#e8edf5}.panel{background:#121b28;border:1px solid
 <?php endforeach; endif; ?>
 </section><p class="muted small mt-3">Approval confirms structural/runtime checks only. Animation retargeting between different skeletons is not inferred; the saved profile retains this model's own bone map and native clips.</p>
 </main>
-<script>window.SW_MODEL_CSRF=<?= json_encode($csrf) ?>;</script>
+<script>window.SW_MODEL_CSRF=<?= json_encode($csrf) ?>;window.SW_MODELS=<?= json_encode(array_map(static fn($m)=>['asset_url'=>$m['asset_url']??''], $registry), JSON_UNESCAPED_SLASHES) ?>;</script>
 <script type="module">
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const loader=new GLTFLoader(),csrf=window.SW_MODEL_CSRF;
