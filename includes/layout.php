@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/config.php';
 
-function render_header(string $title, string $activeNav = 'landing', string $basePrefix = ''): void {
+function render_header(string $title, string $activeNav = 'landing', string $basePrefix = '', array $pageStyles = []): void {
     $user = current_user();
     ?>
 <!DOCTYPE html>
@@ -14,6 +14,9 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
   <title><?= h($title) ?> — <?= h(APP_NAME) ?></title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet" />
+  <?php foreach ($pageStyles as $pageStyle): ?>
+    <link href="<?= h($basePrefix . ltrim((string)$pageStyle, '/')) ?>?v=20261219-css-extract-2" rel="stylesheet" />
+  <?php endforeach; ?>
   <script type="importmap">
     {
       "imports": {
