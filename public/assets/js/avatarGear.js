@@ -136,10 +136,12 @@ export function clearPreviousGear(avatarInst) {
 
 function findObjectCatalogRecord(cleanId, lowerId, charCfg) {
   const sources = [
+    // The server-injected admin catalog is authoritative; character payloads
+    // are only compatibility fallbacks for isolated previews/tests.
+    typeof window !== 'undefined' ? window.SWARMLORD_OBJECTS_CATALOG : null,
     charCfg?.objectsCatalog,
     charCfg?.objects_catalog,
     charCfg?.objects,
-    typeof window !== 'undefined' ? window.SWARMLORD_OBJECTS_CATALOG : null,
   ];
 
   for (const src of sources) {
