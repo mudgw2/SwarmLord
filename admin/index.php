@@ -433,13 +433,55 @@ render_header('Admin Backend', 'admin', $publicPrefix);
 </div>
 
 <script>
+/**
+ * Admin tabs work independently of Bootstrap's JavaScript.
+ * This also keeps direct links such as #tab-characters working if the
+ * vendor bundle is unavailable or fails to initialize.
+ */
 document.addEventListener('DOMContentLoaded', function () {
-  if (window.location.hash === '#tab-characters') {
-    const trigger = document.querySelector('[data-bs-target="#tab-characters"]');
-    if (trigger && window.bootstrap) {
-      bootstrap.Tab.getOrCreateInstance(trigger).show();
+  const tabButtons = Array.from(document.querySelectorAll('[data-bs-toggle="tab"][data-bs-target]'));
+  const tabPanes = Array.from(document.querySelectorAll('.tab-content > .tab-pane'));
+
+  function activateTab(button, updateHash) {
+    const targetSelector = button.getAttribute('data-bs-target');
+    const pane = targetSelector ? document.querySelector(targetSelector) : null;
+    if (!pane) return;
+
+    tabButtons.forEach(function (item) {
+      const selected = item === button;
+      item.classList.toggle('active', selected);
+      item.setAttribute('aria-selected', selected ? 'true' : 'false');
+      item.setAttribute('tabindex', selected ? '0' : '-1');
+    });
+
+    tabPanes.forEach(function (item) {
+      const selected = item === pane;
+      item.classList.toggle('active', selected);
+      item.classList.toggle('show', selected);
+      item.hidden = !selected;
+    });
+
+    if (updateHash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', targetSelector);
     }
   }
+
+  tabButtons.forEach(function (button) {
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      activateTab(button, true);
+    });
+  });
+
+  const initialTarget = window.location.hash;
+  const initialButton = tabButtons.find(function (button) {
+    return button.getAttribute('data-bs-target') === initialTarget;
+  });
+  const activeButton = initialButton || tabButtons.find(function (button) {
+    return button.classList.contains('active');
+  }) || tabButtons[0];
+
+  if (activeButton) activateTab(activeButton, false);
 });
 </script>
 <?php
