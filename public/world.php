@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 $error = '';
 $activeChar = null;
+$user = null;
 $worldJson = 'null';
 $minionsJson = '[]';
 $objectsJson = '[]';
