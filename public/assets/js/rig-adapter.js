@@ -49,14 +49,15 @@ function roleFromName(name) {
   // Broad aliases commonly found in Blender, Mixamo, UE and DCC exports.
   const side = sideOf(name);
   if (side) {
-    if (/(upperarm|arm)$/.test(n)) return side + 'UpperArm';
-    if (/(forearm|lowerarm|elbow)$/.test(n)) return side + 'LowerArm';
-    if (/(hand|wrist)$/.test(n)) return side + 'Hand';
-    if (/(thigh|upleg|upperleg)$/.test(n)) return side + 'UpperLeg';
-    if (/(calf|shin|lowerleg)$/.test(n)) return side + 'LowerLeg';
-    if (/foot$/.test(n)) return side + 'Foot';
-    if (/toe/.test(n)) return side + 'Toes';
-    if (/(shoulder|clavicle)$/.test(n)) return side + 'Shoulder';
+    const stem = n.replace(/(left|right|_l|_r|l|r)$/i, '');
+    if (/(upperarm|arm)$/.test(stem) || /^(left|right)(upper)?arm$/.test(n)) return side + 'UpperArm';
+    if (/(forearm|lowerarm|elbow)$/.test(stem)) return side + 'LowerArm';
+    if (/(hand|wrist)$/.test(stem)) return side + 'Hand';
+    if (/(thigh|upleg|upperleg)$/.test(stem)) return side + 'UpperLeg';
+    if (/(calf|shin|lowerleg|leg)$/.test(stem)) return side + 'LowerLeg';
+    if (/foot$/.test(stem)) return side + 'Foot';
+    if (/toe/.test(stem)) return side + 'Toes';
+    if (/(shoulder|clavicle)$/.test(stem)) return side + 'Shoulder';
   }
   if (/pelvis|hips|hip/.test(n)) return 'hips';
   if (/spine|abdomen/.test(n)) return 'spine';
@@ -162,7 +163,7 @@ export function createHumanoidRetargetProfile(sourceRoot, targetRoot, sourceClip
         preserveMatrix: true,
       });
       if (converted && converted.tracks?.length) {
-        converted.name = 'SL_' + clip.name;
+        converted.name = clip.name;
         clips.push(converted);
       } else {
         failures.push({ clip: clip.name, reason: 'No compatible animation tracks were generated.' });
