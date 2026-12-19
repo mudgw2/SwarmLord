@@ -48,11 +48,11 @@ if (!function_exists('save_json_store')) {
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
-        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if ($json === false) {
-            return false;
-        }
-        return @file_put_contents($path, $json . PHP_EOL, LOCK_EX) !== false;
+        // Use the same atomic writer as the rest of the application. Directly
+        // truncating characters.json can fail on deployments where the data
+        // directory is writable but the existing file is owned by another user,
+        // and it risks leaving a partially-written JSON file.
+        return write_json_atomic($path, $data);
     }
 }
 
