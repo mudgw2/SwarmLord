@@ -221,11 +221,16 @@ export function createHumanoidRetargetProfile(sourceRoot, targetRoot, sourceClip
     const priorSourceSkeleton = sourceRoot.skeleton;
     sourceRoot.skeleton = sourceMesh.skeleton;
     sourceRoot.updateMatrixWorld(true);
+    const sourceBounds = new THREE.Box3().setFromObject(sourceRoot);
+    const targetBounds = new THREE.Box3().setFromObject(targetRoot);
+    const sourceHeight = Math.max(0.001, sourceBounds.getSize(new THREE.Vector3()).y);
+    const targetHeight = Math.max(0.001, targetBounds.getSize(new THREE.Vector3()).y);
+    const proportionScale = targetHeight / sourceHeight;
     for (const clip of sourceClips) {
       try {
         if (!clip.tracks?.length || !(clip.duration > 0)) { failures.push({ clip: clip.name, reason: 'Animation clip has no usable timed tracks.' }); continue; }
         const converted = retargetClip(targetMesh, sourceRoot, clip, {
-          names, hip: sourceByRole.hips || 'Hips', scale: 1,
+          names, hip: sourceByRole.hips || 'Hips', scale: proportionScale,
           preserveBoneMatrix: true, preserveBonePositions: true,
         });
         if (converted && converted.tracks?.length) {
