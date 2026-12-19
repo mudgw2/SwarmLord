@@ -21,6 +21,39 @@ export function initArpgHud(config = {}) {
   const timeToggle = $('sl-time-toggle');
   timeToggle?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('swarmlord:toggle-day-night')));
   const panel = $('sl-character-panel');
+  const updateCharacter = (nextConfig) => {
+    if (!nextConfig || typeof nextConfig !== 'object') return;
+    const nextStats = nextConfig.stats && typeof nextConfig.stats === 'object' ? nextConfig.stats : {};
+    const nextMaxHp = Math.max(1, Number(nextStats.max_hp ?? 100));
+    const nextHp = Math.max(0, Math.min(nextMaxHp, Number(nextStats.hp ?? nextMaxHp)));
+    const nextLevel = Math.max(1, Number(nextConfig.level ?? 1));
+    const nextXp = Math.max(0, Number(nextConfig.xp ?? 0));
+    const nextLevelXp = Math.max(100, nextLevel * 100);
+    if (hpFill) hpFill.style.height = (nextHp / nextMaxHp * 100) + '%';
+    if (hpValue) hpValue.textContent = nextHp + ' / ' + nextMaxHp;
+    if (xpFill) xpFill.style.width = (nextXp % nextLevelXp / nextLevelXp * 100) + '%';
+
+    const values = {
+      Level: nextLevel,
+      Experience: nextXp + ' XP',
+      Archetype: nextConfig.archetype || 'Broodbinder',
+      Health: nextHp + ' / ' + nextMaxHp,
+      Attack: Number(nextStats.attack ?? 0),
+      Defense: Number(nextStats.defense ?? 0),
+      'Minion health': Number(nextStats.minion_hp ?? 0),
+      'Minion damage': Number(nextStats.minion_damage ?? 0),
+      'Swarm capacity': Number(nextConfig.swarm_cap ?? 1),
+      Morality: Number(nextConfig.morality ?? 0),
+      Weapon: nextConfig.gear?.weapon || 'None',
+    };
+    panel?.querySelectorAll('.sl-stat-row').forEach((row) => {
+      const label = row.querySelector('span')?.textContent?.trim();
+      const value = row.querySelector('strong');
+      if (value && Object.prototype.hasOwnProperty.call(values, label)) value.textContent = String(values[label]);
+    });
+  };
+  const characterUpdateHandler = (event) => updateCharacter(event.detail?.character);
+  window.addEventListener('swarmlord:character-updated', characterUpdateHandler);
   const toggle = $('sl-character-toggle');
   const setPanel = (open) => { panel?.classList.toggle('open', open); toggle?.setAttribute('aria-expanded', String(open)); };
   toggle?.addEventListener('click', () => setPanel(!panel?.classList.contains('open')));
@@ -46,5 +79,5 @@ export function initArpgHud(config = {}) {
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
-  return { dispose(){ cancelAnimationFrame(raf); window.removeEventListener('keydown',keyHandler); window.removeEventListener('keydown',down); window.removeEventListener('keyup',up); } };
+  return { dispose(){ cancelAnimationFrame(raf); window.removeEventListener('swarmlord:character-updated', characterUpdateHandler); window.removeEventListener('keydown',keyHandler); window.removeEventListener('keydown',down); window.removeEventListener('keyup',up); } };
 }
