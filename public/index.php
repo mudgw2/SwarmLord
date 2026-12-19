@@ -13,7 +13,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if ($action === 'login') {
         $res = login_user((string)($_POST['username'] ?? ''), (string)($_POST['password'] ?? ''));
-        if (!empty($res['ok'])) { header('Location: roster.php'); exit; }
+        if (!empty($res['ok'])) {
+            $target = (($res['user']['role'] ?? '') === 'admin') ? '../admin/index.php' : 'roster.php';
+            header('Location: ' . $target, true, 302);
+            exit;
+        }
         $error = (string)($res['error'] ?? 'Login failed.');
     } elseif ($action === 'register') {
         $res = register_account(
@@ -24,7 +28,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $error = (string)($res['error'] ?? 'Registration failed.');
     } elseif ($action === 'dev_quick_login') {
         $res = dev_quick_login_test_account();
-        if (!empty($res['ok'])) { header('Location: roster.php'); exit; }
+        if (!empty($res['ok'])) {
+            $target = (($res['user']['role'] ?? '') === 'admin') ? '../admin/index.php' : 'roster.php';
+            header('Location: ' . $target, true, 302);
+            exit;
+        }
         $error = (string)($res['error'] ?? 'Development quick login failed.');
     }
 }
