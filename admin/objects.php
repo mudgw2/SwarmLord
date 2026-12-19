@@ -161,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'accent' => $item['accent_hex'],
                     'detail_level' => 'high'
                 ],
+                'material_type' => $item['material_type'],
                 'material_profile' => $item['material_profile'],
                 'material_roughness' => $item['material_roughness'],
                 'material_metalness' => $item['material_metalness'],
@@ -284,6 +285,11 @@ $formItem = $editItem ?? [
     'slot' => 'weapon',
     'model_key' => 'staff_wood',
     'glb_url' => '',
+    'material_type' => 'custom',
+    'material_profile' => '',
+    'material_roughness' => 0.65,
+    'material_metalness' => 0.0,
+    'behaviour' => 'static',
     'cloth' => ['enabled' => false, 'mode' => 'none', 'preset' => 'hood', 'stiffness' => 0.72, 'damping' => 0.035, 'gravity' => 1.0, 'movement_response' => 1.0, 'pin_ratio' => 0.72],
     'coat_hex' => '#3b5978',
     'accent_hex' => '#38bdf8',
@@ -675,8 +681,22 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
                 model.position.sub(center);
                 const largest = Math.max(size.x, size.y, size.z) || 1;
                 model.scale.setScalar(0.95 / largest);
+                const pbrDefaults = { cloth:[0.88,0], leather:[0.78,0], metal:[0.32,0.85], wood:[0.82,0], bone:[0.58,0], stone:[0.92,0], hide:[0.9,0], custom:[0.65,0] };
+                const pbr = pbrDefaults[item.material_type] || pbrDefaults.custom;
+                const roughness = Number.isFinite(Number(item.material_roughness)) ? Number(item.material_roughness) : pbr[0];
+                const metalness = Number.isFinite(Number(item.material_metalness)) ? Number(item.material_metalness) : pbr[1];
                 model.traverse((node) => {
-                  if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; }
+                  if (!node.isMesh) return;
+                  node.castShadow = true;
+                  node.receiveShadow = true;
+                  const applyPbr = (source) => {
+                    const material = source.clone();
+                    if ('roughness' in material) material.roughness = roughness;
+                    if ('metalness' in material) material.metalness = metalness;
+                    material.needsUpdate = true;
+                    return material;
+                  };
+                  node.material = Array.isArray(node.material) ? node.material.map(applyPbr) : applyPbr(node.material);
                 });
                 current = model;
                 group.add(current);
