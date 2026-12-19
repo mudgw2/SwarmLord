@@ -515,6 +515,9 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
   // the physical envelope. Headwear is constrained by the actual cranium width,
   // height AND depth so a tall/narrow GLB cannot become wider than the race head.
   // Other wearable slots retain their established height-based uniform fitting.
+  const clearance = slot === 'head'
+    ? 1.035
+    : (slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035));
   let fitScale;
   if (slot === 'head') {
     const limits = [
@@ -522,9 +525,8 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
       modelSize.y > 0.0001 ? measured.size.y / modelSize.y : Infinity,
       modelSize.z > 0.0001 ? measured.size.z / modelSize.z : Infinity,
     ];
-    fitScale = Math.min(...limits) * 1.035;
+    fitScale = Math.min(...limits) * clearance;
   } else {
-    const clearance = slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035);
     fitScale = (measured.size.y * clearance) / modelSize.y;
   }
   fitScale = THREE.MathUtils.clamp(fitScale, 0.001, 10);
