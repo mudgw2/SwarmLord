@@ -69,7 +69,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
 <?php
 }
 
-function render_footer(): void {
+function render_footer(string $basePrefix = ''): void {
     ?>
 </main>
 <footer class="border-top border-secondary py-3 mt-5 text-center text-secondary small">
