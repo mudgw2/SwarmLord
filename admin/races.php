@@ -112,7 +112,7 @@ async function refreshRacePreview(){
   mixer=null;
   if(gltf.animations?.length){
    mixer=new THREE.AnimationMixer(model);
-   const idle=gltf.animations.find(a=>/idle|stand|standing|neutral|rest/i.test(a.name)) || gltf.animations.find(a=>/walk|run|attack|death|combat/i.test(a.name)===false);
+   const idle=gltf.animations.find(a=>/idle|stand|standing|neutral|rest/i.test(a.name));
    if(idle){const action=mixer.clipAction(idle);action.reset();action.setLoop(THREE.LoopRepeat,Infinity);action.play();}
   }
   const scaledHeight=size.y*model.scale.y;camera.position.set(0,Math.max(.85,scaledHeight*.48),Math.max(2.4,largest*2.4));controls.target.set(0,scaledHeight*.48,0);controls.update();
