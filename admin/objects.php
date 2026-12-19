@@ -515,14 +515,6 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
 </div>
 
 <!-- File: admin/objects.php (3D Object Preview Module) -->
-<script type="importmap">
-  {
-    "imports": {
-      "three": "./../public/assets/vendor/three/0.170.0/build/three.module.js",
-      "three/addons/": "./../public/assets/vendor/three/0.170.0/examples/jsm/"
-    }
-  }
-</script>
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -600,15 +592,25 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
 
             const slot = String(item.slot || 'weapon');
             const glbPath = String(item.glb_url || '').trim();
-            // Always preview the exact GLB URL saved on this object definition.
-            const effectiveGlbPath = glbPath;
-            if (effectiveGlbPath) {
+            if (glbPath) {
               try {
-                // Admin pages live one directory above /public, so convert the
-                // catalog's public-relative URL into an admin-relative URL.
-                const resolvedPath = effectiveGlbPath.startsWith('../public/')
-                  ? effectiveGlbPath
-                  : ('../public/' + effectiveGlbPath.replace(/^\.\//, ''));
+                // Catalog values may be public-relative paths, asset-relative paths,
+                // or a bare generated filename. Bare filenames are gear models.
+                const rawPath = glbPath.replace(/\\/g, '/').replace(/^\.\//, '');
+                let resolvedPath;
+                if (/^(https?:|blob:|data:)/i.test(rawPath) || rawPath.startsWith('/')) {
+                  resolvedPath = rawPath;
+                } else if (rawPath.startsWith('../public/')) {
+                  resolvedPath = rawPath;
+                } else if (rawPath.startsWith('public/')) {
+                  resolvedPath = '../' + rawPath;
+                } else if (rawPath.startsWith('assets/')) {
+                  resolvedPath = '../public/' + rawPath;
+                } else if (rawPath.includes('/')) {
+                  resolvedPath = '../public/' + rawPath;
+                } else {
+                  resolvedPath = '../public/assets/models/gear/' + encodeURIComponent(rawPath);
+                }
                 const gltf = await gltfLoader.loadAsync(resolvedPath);
                 if (requestId !== previewRequest) return;
                 const model = gltf.scene;
@@ -763,4 +765,4 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
   }
 </script>
 
-<?php render_footer(); ?>
+<?php render_footer('../public/'); ?>
