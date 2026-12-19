@@ -86,28 +86,74 @@ function inferSpatialRoles(bones, mapped) {
     bone.getWorldPosition(p);
     positions.set(bone, p.clone());
   }
-  const minY = Math.min(...bones.map(b => positions.get(b).y));
-  const maxY = Math.max(...bones.map(b => positions.get(b).y));
+  const ys = bones.map(b => positions.get(b).y).sort((a, b) => a - b);
+  const minY = ys[0], maxY = ys[ys.length - 1];
   const height = Math.max(0.001, maxY - minY);
-  const centerX = bones.reduce((sum, b) => sum + positions.get(b).x, 0) / bones.length;
-  const unmapped = bones.filter(b => !mapped[b.name]);
-  const nearest = (role, predicate) => {
-    if (mapped[role]) return;
-    const candidates = unmapped.filter(predicate);
-    if (!candidates.length) return;
-    candidates.sort((a, b) => {
-      const pa = positions.get(a), pb = positions.get(b);
-      return Math.abs(pa.y - (minY + height * 0.5)) - Math.abs(pb.y - (minY + height * 0.5));
-    });
-    mapped[role] = candidates[0].name;
-    mapped._confidence[role] = 0.28;
-    unmapped.splice(unmapped.indexOf(candidates[0]), 1);
+  const centerX = mapped.hips ? positions.get(bones.find(b => b.name === mapped.hips))?.x
+    : bones.reduce((sum, bone) => sum + positions.get(bone).x, 0) / bones.length;
+  const set = (role, bone, confidence = 0.24) => {
+    if (!mapped[role] && bone) {
+      mapped[role] = bone.name;
+      mapped._confidence[role] = confidence;
+    }
   };
-  // Spatial fallback is deliberately conservative: it only fills central
-  // trunk landmarks. Limb inference without semantic/side evidence is unsafe.
-  nearest('head', b => positions.get(b).y > minY + height * 0.78);
-  nearest('hips', b => positions.get(b).y > minY + height * 0.35 && positions.get(b).y < minY + height * 0.62);
-  nearest('chest', b => positions.get(b).y > minY + height * 0.58 && positions.get(b).y < minY + height * 0.82);
+  const unused = () => bones.filter(bone => !Object.entries(mapped).some(([role, name]) => role !== '_confidence' && name === bone.name));
+  const nearY = (bone, low, high) => {
+    const y = (positions.get(bone).y - minY) / height;
+    return y >= low && y <= high;
+  };
+  const lateral = bone => Math.abs(positions.get(bone).x - centerX);
+
+  // First infer the central chain from vertical placement. The topmost
+  // central joint is a head candidate; pelvis/hips sit around the lower torso.
+  if (!mapped.head) {
+    const headCandidates = unused().filter(b => nearY(b, 0.78, 1.01));
+    headCandidates.sort((a, b) => positions.get(b).y - positions.get(a).y);
+    set('head', headCandidates[0], 0.3);
+  }
+  if (!mapped.hips) {
+    const candidates = unused().filter(b => nearY(b, 0.34, 0.62) && lateral(b) < height * 0.13);
+    candidates.sort((a, b) => Math.abs((positions.get(a).y - minY) / height - 0.48) - Math.abs((positions.get(b).y - minY) / height - 0.48));
+    set('hips', candidates[0], 0.26);
+  }
+  if (!mapped.chest) {
+    const candidates = unused().filter(b => nearY(b, 0.58, 0.84) && lateral(b) < height * 0.11);
+    candidates.sort((a, b) => positions.get(b).y - positions.get(a).y);
+    set('chest', candidates[0], 0.24);
+  }
+  if (!mapped.spine) {
+    const candidates = unused().filter(b => nearY(b, 0.48, 0.72) && lateral(b) < height * 0.09);
+    candidates.sort((a, b) => positions.get(b).y - positions.get(a).y);
+    set('spine', candidates[0], 0.2);
+  }
+  if (!mapped.neck) {
+    const candidates = unused().filter(b => nearY(b, 0.76, 0.9) && lateral(b) < height * 0.1);
+    candidates.sort((a, b) => positions.get(b).y - positions.get(a).y);
+    set('neck', candidates[0], 0.18);
+  }
+
+  // Unknown bone names: infer paired limbs from bilateral position and
+  // vertical bands. This is intentionally low confidence; unusual axis
+  // conventions or asymmetrical rigs should be flagged for preview review.
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? -1 : 1;
+    const sideBones = () => unused().filter(b => (positions.get(b).x - centerX) * sign > height * 0.025);
+    const armCandidates = sideBones().filter(b => nearY(b, 0.52, 0.9) && lateral(b) > height * 0.06);
+    armCandidates.sort((a, b) => lateral(a) - lateral(b));
+    set(side + 'UpperArm', armCandidates[0], 0.2);
+    const armRemainder = armCandidates.filter(b => b.name !== mapped[side + 'UpperArm']);
+    armRemainder.sort((a, b) => lateral(b) - lateral(a));
+    set(side + 'LowerArm', armRemainder[0], 0.16);
+    set(side + 'Hand', armRemainder[1], 0.12);
+
+    const legCandidates = sideBones().filter(b => nearY(b, 0.03, 0.53) && lateral(b) > height * 0.025);
+    legCandidates.sort((a, b) => positions.get(b).y - positions.get(a).y);
+    set(side + 'UpperLeg', legCandidates[0], 0.2);
+    const lowerCandidates = legCandidates.filter(b => b.name !== mapped[side + 'UpperLeg']);
+    lowerCandidates.sort((a, b) => positions.get(a).y - positions.get(b).y);
+    set(side + 'LowerLeg', lowerCandidates[0], 0.16);
+    set(side + 'Foot', lowerCandidates[lowerCandidates.length - 1], 0.12);
+  }
 }
 
 export function analyzeHumanoidRig(root) {
