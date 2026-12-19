@@ -1,4 +1,5 @@
 import { createWorldMapRenderer } from './map-renderer.js';
+import { CHUNK_SIZE } from './chunk-stream.js';
 
 
 export function createHudAndMap({
@@ -107,6 +108,7 @@ export function createHudAndMap({
     setRallyReadout,
     setSaveStatus,
     updateFps,
+    renderWorldMap: mapRenderer.renderWorldMap,
     updateTelemetry
   };
 }
