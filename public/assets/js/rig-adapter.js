@@ -165,10 +165,16 @@ export function createHumanoidRetargetProfile(sourceRoot, targetRoot, sourceClip
   if (!sourceMesh) failures.push({ clip: '*', reason: 'Canonical SwarmLord source GLB has no SkinnedMesh skeleton.' });
   if (!targetMesh) failures.push({ clip: '*', reason: 'Imported GLB has no SkinnedMesh skeleton to receive animations.' });
   if (sourceMesh && targetMesh && target.usableHumanoid) {
+    // Keep animation bindings rooted at the complete source GLTF scene (the
+    // animated bones are often siblings of the SkinnedMesh), while exposing
+    // the source skin to SkeletonUtils for anatomical correspondence.
+    const priorSourceSkeleton = sourceRoot.skeleton;
+    sourceRoot.skeleton = sourceMesh.skeleton;
+    sourceRoot.updateMatrixWorld(true);
     for (const clip of sourceClips) {
       try {
         if (!clip.tracks?.length || !(clip.duration > 0)) { failures.push({ clip: clip.name, reason: 'Animation clip has no usable timed tracks.' }); continue; }
-        const converted = retargetClip(targetMesh, sourceMesh, clip, {
+        const converted = retargetClip(targetMesh, sourceRoot, clip, {
           names, hip: sourceByRole.hips || 'Hips', scale: 1,
           preserveBoneMatrix: true, preserveBonePositions: true,
         });
@@ -183,6 +189,8 @@ export function createHumanoidRetargetProfile(sourceRoot, targetRoot, sourceClip
     }
     targetMesh.skeleton.pose();
     targetRoot.updateMatrixWorld(true);
+    if (priorSourceSkeleton === undefined) delete sourceRoot.skeleton;
+    else sourceRoot.skeleton = priorSourceSkeleton;
   }
   return { source, target, roleMap: names, clips, failures, status: !target.usableHumanoid || !targetMesh ? 'FAIL' : (target.missingRequiredRoles.length || failures.length ? 'WARN' : 'PASS') };
 }
