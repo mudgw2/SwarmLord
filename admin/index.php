@@ -91,7 +91,9 @@ if (!function_exists('update_character')) {
                 foreach ($fields as $k => $v) {
                     $c[$k] = $v;
                 }
-                save_json_store($charFile, $chars);
+                if (!save_json_store($charFile, $chars)) {
+                    return ['ok' => false, 'error' => 'Could not save characters.json. Check server write permissions and disk space.'];
+                }
                 return ['ok' => true, 'character' => $c];
             }
         }
@@ -189,39 +191,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($a);
         save_json_store(ACCOUNTS_FILE, $accounts);
     } elseif ($action === 'update_character_admin') {
-        $charId = (string)($_POST['char_id'] ?? '');
-        $raceId = (string)($_POST['race'] ?? '');
-        $gender = strtolower((string)($_POST['gender'] ?? ''));
+        $charId = trim((string)($_POST['char_id'] ?? ''));
+        $name = trim((string)($_POST['name'] ?? ''));
+        $raceId = trim((string)($_POST['race'] ?? ''));
+        $gender = strtolower(trim((string)($_POST['gender'] ?? '')));
+        $archetype = trim((string)($_POST['archetype'] ?? 'Broodbinder'));
+        $allowedArchetypes = ['Broodbinder','Warden','Vermin Shepherd','Blight Weaver','Carrion Warden'];
         $validRace = false;
         foreach (swarmlord_load_definitions('races') as $raceDefinition) {
-            if (is_array($raceDefinition) && !empty($raceDefinition['enabled']) && (string)($raceDefinition['id'] ?? '') === $raceId) {
-                $validRace = true;
-                break;
+            if (is_array($raceDefinition) && (string)($raceDefinition['id'] ?? '') === $raceId
+                && (!empty($raceDefinition['enabled']) || $raceId === (string)($_POST['current_race'] ?? ''))) {
+                $validRace = true; break;
             }
         }
-        if (!$validRace || !in_array($gender, ['male', 'female'], true)) {
-            $err = 'Choose a valid enabled race and gender.';
-        } else {
-            $res = update_character(
-                $charId,
-                [
-                    'level' => (int)($_POST['level'] ?? 1),
-                    'xp' => (int)($_POST['xp'] ?? 0),
-                    'morality' => (int)($_POST['morality'] ?? 0),
-                    'race' => $raceId,
-                    'gender' => $gender,
-                    'swarm_cap' => (int)($_POST['swarm_cap'] ?? 20),
-                    'zone' => (string)($_POST['zone'] ?? 'Ashen Hollow')
-                ],
-                null,
-                true
-            );
-            if ($res['ok']) {
-                $msg = "Updated character {$res['character']['name']}.";
-                append_audit_log((string)($admin['username'] ?? 'admin'), 'ADMIN_EDIT_CHAR', "Updated {$charId}");
-            } else {
-                $err = (string)($res['error'] ?? 'Update failed');
-            }
+        $inventory = json_decode((string)($_POST['inventory_json'] ?? '[]'), true);
+        $minionRoster = json_decode((string)($_POST['minion_roster_json'] ?? '[]'), true);
+        if ($name === '' || strlen($name) > 32) $err = 'Character name must contain 1–32 characters.';
+        elseif (!$validRace || !in_array($gender,['male','female'],true) || !in_array($archetype,$allowedArchetypes,true)) $err = 'Choose a valid race, gender, and archetype.';
+        elseif (!is_array($inventory) || !is_array($minionRoster)) $err = 'Inventory and minion roster must contain valid JSON arrays.';
+        else {
+            $stats = [
+                'hp'=>max(0,min(999999,(int)($_POST['stats']['hp']??100))),
+                'max_hp'=>max(1,min(999999,(int)($_POST['stats']['max_hp']??100))),
+                'attack'=>max(1,min(999999,(int)($_POST['stats']['attack']??12))),
+                'defense'=>max(0,min(999999,(int)($_POST['stats']['defense']??8))),
+                'minion_hp'=>max(1,min(999999,(int)($_POST['stats']['minion_hp']??26))),
+                'minion_damage'=>max(1,min(999999,(int)($_POST['stats']['minion_damage']??7)))
+            ];
+            $stats['hp']=min($stats['hp'],$stats['max_hp']);
+            $gearInput=is_array($_POST['gear']??null)?$_POST['gear']:[];
+            $gear=[];
+            foreach(['head','torso','legs','weapon'] as $slot) $gear[$slot]=substr(trim((string)($gearInput[$slot]??'none')),0,80)?:'none';
+            $res=update_character($charId,[
+                'name'=>$name,'archetype'=>$archetype,'race'=>$raceId,'gender'=>$gender,
+                'level'=>max(1,min(99,(int)($_POST['level']??1))),
+                'xp'=>max(0,min(2147483647,(int)($_POST['xp']??0))),
+                'morality'=>max(-100,min(100,(int)($_POST['morality']??0))),
+                'swarm_cap'=>max(0,min(999,(int)($_POST['swarm_cap']??24))),
+                'world_seed'=>(int)($_POST['world_seed']??0),
+                'zone'=>substr(trim((string)($_POST['zone']??'Ashen Hollow'))?:'Ashen Hollow',0,48),
+                'pos_x'=>is_numeric($_POST['pos_x']??null)?(float)$_POST['pos_x']:0.0,
+                'pos_y'=>is_numeric($_POST['pos_y']??null)?(float)$_POST['pos_y']:0.0,
+                'pos_z'=>is_numeric($_POST['pos_z']??null)?(float)$_POST['pos_z']:0.0,
+                'coat_hex'=>preg_match('/^#[0-9a-fA-F]{6}$/',(string)($_POST['coat_hex']??''))?strtolower((string)$_POST['coat_hex']):'#3b5978',
+                'accent_hex'=>preg_match('/^#[0-9a-fA-F]{6}$/',(string)($_POST['accent_hex']??''))?strtolower((string)$_POST['accent_hex']):'#38bdf8',
+                'stats'=>$stats,'gear'=>$gear,'inventory'=>array_values($inventory),
+                'minion_roster'=>array_values(array_filter($minionRoster,'is_array'))
+            ],null,true);
+            if(!empty($res['ok'])) {
+                $msg='Updated character '.(string)($res['character']['name']??$charId).'.';
+                append_audit_log((string)($admin['username']??'admin'),'ADMIN_EDIT_CHAR','Updated '.$charId);
+            } else $err=(string)($res['error']??'Update failed');
         }
     } elseif ($action === 'delete_character_admin') {
         $charId = (string)($_POST['char_id'] ?? '');
@@ -333,88 +353,84 @@ render_header('Admin Backend', 'admin', $publicPrefix);
   </div>
 
   <div class="tab-pane fade" id="tab-characters">
-    <div class="card">
-      <div class="table-responsive">
-        <table class="table table-dark table-striped mb-0 align-middle">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Archetype</th>
-              <th>Race</th>
-              <th>Gender</th>
-              <th>Lvl</th>
-              <th>XP</th>
-              <th>Morality</th>
-              <th>Cap</th>
-              <th>Zone</th>
-              <th class="text-end">Save / Delete</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach ($characters as $c): ?>
-              <tr>
-                  <td class="fw-semibold"><?= h((string)($c['name'] ?? '')) ?></td>
-                  <td><?= h((string)($c['archetype'] ?? '')) ?></td>
-                  <td>
-                    <select name="race" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Race">
-                      <?php
-                        $currentRace = (string)($c['race'] ?? 'unbound');
-                        $raceFound = false;
-                        foreach ($enabledRaces as $raceOption):
-                          $raceId = (string)($raceOption['id'] ?? '');
-                          if ($raceId === '') continue;
-                          $isCurrent = $currentRace === $raceId;
-                          if ($isCurrent) $raceFound = true;
-                      ?>
-                        <option value="<?= h($raceId) ?>" <?= $isCurrent ? 'selected' : '' ?>><?= h((string)($raceOption['name'] ?? $raceId)) ?></option>
-                      <?php endforeach; ?>
-                      <?php if (!$raceFound && $currentRace !== ''): ?>
-                        <option value="<?= h($currentRace) ?>" selected><?= h($currentRace) ?> (current / unavailable)</option>
-                      <?php endif; ?>
-                    </select>
-                  </td>
-                  <td>
-                    <select name="gender" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Gender">
-                      <option value="male" <?= strtolower((string)($c['gender'] ?? 'male')) === 'male' ? 'selected' : '' ?>>Male</option>
-                      <option value="female" <?= strtolower((string)($c['gender'] ?? 'male')) === 'female' ? 'selected' : '' ?>>Female</option>
-                    </select>
-                  </td>
-                  <td class="admin-col-level">
-                    <input type="number" name="level" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['level'] ?? 1) ?>" min="1" max="99" />
-                  </td>
-                  <td class="admin-col-xp">
-                    <input type="number" name="xp" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['xp'] ?? 0) ?>" min="0" />
-                  </td>
-                  <td class="admin-col-morality">
-                    <input type="number" name="morality" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['morality'] ?? 0) ?>" min="-100" max="100" />
-                  </td>
-                  <td class="admin-col-swarm-cap">
-                    <input type="number" name="swarm_cap" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['swarm_cap'] ?? 20) ?>" min="5" max="100" />
-                  </td>
-                  <td class="admin-col-zone">
-                    <input type="text" name="zone" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= h((string)($c['zone'] ?? 'Ashen Hollow')) ?>" />
-                  </td>
-                  <td class="text-end text-nowrap">
-                    <form method="post" action="<?= h((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php')) ?>" id="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="d-inline">
-                      <?= swarmlord_csrf_field() ?>
-                      <input type="hidden" name="action" value="update_character_admin">
-                      <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>">
-                      <button type="submit" class="btn btn-sm btn-success">Update</button>
-                    </form>
-                    <form method="post" class="d-inline" onsubmit="return confirm('Delete character?');">
-<?= swarmlord_csrf_field() ?>
-                      <input type="hidden" name="action" value="delete_character_admin" />
-                      <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
-                      <button type="submit" class="btn btn-sm btn-danger admin-delete-icon" aria-label="Delete character" title="Delete character"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.5 5.5a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/><path d="M14 3a1 1 0 0 1-1 1h-.5v9.5A1.5 1.5 0 0 1 11 15H5a1.5 1.5 0 0 1-1.5-1.5V4H3a1 1 0 0 1-1-1V2h4.5a1.5 1.5 0 0 1 3 0H14v1ZM4.5 4v9.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V4h-7Z"/></svg></button>
-                    </form>
-                  </td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+      <div><h3 class="h5 mb-1">Character Roster</h3><div class="small text-secondary">Edit opens the complete character record in one form.</div></div>
+      <span class="badge bg-secondary"><?= count($characters) ?> characters</span>
     </div>
+    <div class="card"><div class="table-responsive">
+      <table class="table table-dark table-hover align-middle mb-0">
+        <thead><tr><th>Character</th><th>Account</th><th>Race / Gender</th><th>Archetype</th><th>Level</th><th>Zone</th><th class="text-end">Actions</th></tr></thead>
+        <tbody>
+        <?php if (!$characters): ?><tr><td colspan="7" class="text-center text-secondary py-4">No characters have been created.</td></tr><?php endif; ?>
+        <?php foreach ($characters as $c): ?>
+          <?php
+            $characterId=(string)($c['id']??''); $accountName='Unknown account';
+            foreach($accounts as $account) if((string)($account['id']??'')===(string)($c['account_id']??$c['owner_id']??'')) { $accountName=(string)($account['username']??$accountName); break; }
+            $characterJson=json_encode($c,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_UNESCAPED_SLASHES);
+          ?>
+          <tr>
+            <td><div class="fw-semibold"><?= h((string)($c['name']??'Unnamed')) ?></div><div class="small text-secondary"><?= h($characterId) ?></div></td>
+            <td><?= h($accountName) ?></td>
+            <td><?= h((string)($c['race']??'unbound')) ?> <span class="text-secondary small">/ <?= h((string)($c['gender']??'male')) ?></span></td>
+            <td><?= h((string)($c['archetype']??'')) ?></td><td><?= (int)($c['level']??1) ?></td><td><?= h((string)($c['zone']??'Ashen Hollow')) ?></td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-sm btn-primary js-edit-character" data-character="<?= h((string)$characterJson) ?>">Edit</button>
+              <form method="post" class="d-inline" onsubmit="return confirm('Permanently delete this character? This cannot be undone.');">
+                <?= swarmlord_csrf_field() ?><input type="hidden" name="action" value="delete_character_admin"><input type="hidden" name="char_id" value="<?= h($characterId) ?>">
+                <button type="submit" class="btn btn-sm btn-danger admin-delete-icon" aria-label="Delete character" title="Delete character"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 5.5a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/><path d="M14 3a1 1 0 0 1-1 1h-.5v9.5A1.5 1.5 0 0 1 11 15H5a1.5 1.5 0 0 1-1.5-1.5V4H3a1 1 0 0 1-1-1V2h4.5a1.5 1.5 0 0 1 3 0H14v1ZM4.5 4v9.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V4h-7Z"/></svg></button>
+              </form>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div></div>
   </div>
+
+  <dialog id="character-edit-modal" class="character-editor">
+    <form method="post" id="character-edit-form">
+      <?= swarmlord_csrf_field() ?>
+      <input type="hidden" name="action" value="update_character_admin"><input type="hidden" name="char_id" id="edit-char-id"><input type="hidden" name="current_race" id="edit-current-race">
+      <header class="character-editor__header"><div><div class="small text-info text-uppercase fw-bold">Administrator · Character record</div><h2 class="h4 mb-0" id="character-editor-title">Edit Character</h2></div><button type="button" class="btn-close btn-close-white" id="character-editor-x" aria-label="Close"></button></header>
+      <div class="character-editor__body">
+        <section class="character-editor__section"><h3>Identity &amp; Progression</h3><div class="character-editor__grid">
+          <label>Character name<input class="form-control" name="name" id="edit-name" maxlength="32" required></label>
+          <label>Archetype<select class="form-select" name="archetype" id="edit-archetype"><?php foreach(['Broodbinder','Warden','Vermin Shepherd','Blight Weaver','Carrion Warden'] as $v): ?><option value="<?= h($v) ?>"><?= h($v) ?></option><?php endforeach; ?></select></label>
+          <label>Race<select class="form-select" name="race" id="edit-race"><?php foreach($raceDefinitions as $r): if(!is_array($r)) continue; ?><option value="<?= h((string)($r['id']??'')) ?>"><?= h((string)($r['name']??$r['id']??'')) ?><?= empty($r['enabled'])?' (disabled)':'' ?></option><?php endforeach; ?></select></label>
+          <label>Gender<select class="form-select" name="gender" id="edit-gender"><option value="male">Male</option><option value="female">Female</option></select></label>
+          <label>Level<input class="form-control" type="number" name="level" id="edit-level" min="1" max="99"></label><label>Experience<input class="form-control" type="number" name="xp" id="edit-xp" min="0"></label>
+          <label>Morality<input class="form-control" type="number" name="morality" id="edit-morality" min="-100" max="100"></label><label>Swarm capacity<input class="form-control" type="number" name="swarm_cap" id="edit-swarm-cap" min="0" max="999"></label><label>World seed<input class="form-control" type="number" name="world_seed" id="edit-world-seed"></label>
+        </div><div class="small text-secondary mt-2">Character ID and account ownership are protected.</div></section>
+        <section class="character-editor__section"><h3>World Position</h3><div class="character-editor__grid">
+          <label>Zone<input class="form-control" name="zone" id="edit-zone" maxlength="48"></label><label>Position X<input class="form-control" type="number" step="any" name="pos_x" id="edit-pos-x"></label><label>Position Y<input class="form-control" type="number" step="any" name="pos_y" id="edit-pos-y"></label><label>Position Z<input class="form-control" type="number" step="any" name="pos_z" id="edit-pos-z"></label>
+        </div></section>
+        <section class="character-editor__section"><h3>Appearance</h3><div class="character-editor__grid"><label>Coat color<input class="form-control form-control-color" type="color" name="coat_hex" id="edit-coat-hex"></label><label>Accent color<input class="form-control form-control-color" type="color" name="accent_hex" id="edit-accent-hex"></label></div></section>
+        <section class="character-editor__section"><h3>Character &amp; Minion Stats</h3><div class="character-editor__grid">
+          <label>Current HP<input class="form-control" type="number" name="stats[hp]" id="edit-stat-hp" min="0"></label><label>Maximum HP<input class="form-control" type="number" name="stats[max_hp]" id="edit-stat-max-hp" min="1"></label><label>Attack<input class="form-control" type="number" name="stats[attack]" id="edit-stat-attack" min="1"></label><label>Defense<input class="form-control" type="number" name="stats[defense]" id="edit-stat-defense" min="0"></label><label>Minion HP<input class="form-control" type="number" name="stats[minion_hp]" id="edit-stat-minion-hp" min="1"></label><label>Minion damage<input class="form-control" type="number" name="stats[minion_damage]" id="edit-stat-minion-damage" min="1"></label>
+        </div></section>
+        <section class="character-editor__section"><h3>Equipped Gear</h3><div class="character-editor__grid">
+          <label>Head<input class="form-control" name="gear[head]" id="edit-gear-head"></label><label>Torso<input class="form-control" name="gear[torso]" id="edit-gear-torso"></label><label>Legs<input class="form-control" name="gear[legs]" id="edit-gear-legs"></label><label>Weapon<input class="form-control" name="gear[weapon]" id="edit-gear-weapon"></label>
+        </div></section>
+        <section class="character-editor__section"><h3>Advanced Data</h3><div class="character-editor__grid">
+          <label class="character-editor__wide">Inventory (JSON array)<textarea class="form-control font-monospace" name="inventory_json" id="edit-inventory" rows="4" spellcheck="false"></textarea></label>
+          <label class="character-editor__wide">Minion roster (JSON array)<textarea class="form-control font-monospace" name="minion_roster_json" id="edit-minion-roster" rows="6" spellcheck="false"></textarea></label>
+        </div></section>
+      </div>
+      <footer class="character-editor__footer"><button type="button" class="btn btn-outline-light" id="character-editor-cancel">Cancel</button><button type="submit" class="btn btn-success">Save Character</button></footer>
+    </form>
+  </dialog>
+  <style>
+    .character-editor{width:min(960px,calc(100% - 28px));max-width:none;max-height:92vh;padding:0;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#10151d;color:#edf2f7;box-shadow:0 28px 100px #000c}
+    .character-editor[open]{display:block;margin:auto}.character-editor::backdrop{background:rgba(0,0,0,.78);backdrop-filter:blur(5px)}
+    .character-editor__header,.character-editor__footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;background:#151d28}
+    .character-editor__header{border-bottom:1px solid rgba(148,163,184,.15)}.character-editor__footer{position:sticky;bottom:0;justify-content:flex-end;border-top:1px solid rgba(148,163,184,.15)}
+    .character-editor__body{padding:8px 22px 22px;overflow:auto;max-height:calc(92vh - 145px)}.character-editor__section{padding:16px 0;border-bottom:1px solid rgba(148,163,184,.12)}
+    .character-editor__section:last-child{border-bottom:0}.character-editor__section h3{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#75c8dc;margin:0 0 14px}
+    .character-editor__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.character-editor__grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#aeb9c8}
+    .character-editor__grid .form-control,.character-editor__grid .form-select{background:#090e15;border-color:#344153;color:#f4f6f8}.character-editor__wide{grid-column:1/-1}
+    @media(max-width:700px){.character-editor__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.character-editor__body{padding:8px 14px 18px}}
+    @media(max-width:460px){.character-editor__grid{grid-template-columns:1fr}}
+  </style>
 
   <div class="tab-pane fade" id="tab-logs">
     <div class="card">
@@ -433,73 +449,36 @@ render_header('Admin Backend', 'admin', $publicPrefix);
 </div>
 
 <script>
-/**
- * Admin tabs work independently of Bootstrap's JavaScript.
- * This also keeps direct links such as #tab-characters working if the
- * vendor bundle is unavailable or fails to initialize.
- */
-document.addEventListener('DOMContentLoaded', function () {
-  const tabButtons = Array.from(document.querySelectorAll('[data-bs-toggle="tab"][data-bs-target]'));
-  const tabPanes = Array.from(document.querySelectorAll('.tab-content > .tab-pane'));
-
-  function activateTab(button, updateHash) {
-    const targetSelector = button.getAttribute('data-bs-target');
-    const pane = targetSelector ? document.querySelector(targetSelector) : null;
-    if (!pane) return;
-
-    tabButtons.forEach(function (item) {
-      const selected = item === button;
-      item.classList.toggle('active', selected);
-      item.setAttribute('aria-selected', selected ? 'true' : 'false');
-      item.setAttribute('tabindex', selected ? '0' : '-1');
-    });
-
-    tabPanes.forEach(function (item) {
-      const selected = item === pane;
-      item.classList.toggle('active', selected);
-      item.classList.toggle('show', selected);
-      item.hidden = !selected;
-    });
-
-    if (updateHash && window.history && window.history.replaceState) {
-      window.history.replaceState(null, '', targetSelector);
-    }
-  }
-
-  // Serialize all controls in each character row into its update form.
-  // This avoids browser inconsistencies with form-associated controls spread
-  // across separate table cells.
-  document.querySelectorAll('form[id^="admin-character-"]').forEach(function (form) {
-    form.addEventListener('submit', function () {
-      const row = form.closest('tr');
-      if (!row) return;
-      row.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (control) {
-        if (control.form === form || control.disabled) return;
-        const hidden = document.createElement('input');
-        hidden.type = 'hidden';
-        hidden.name = control.name;
-        hidden.value = control.value;
-        form.appendChild(hidden);
-      });
-    });
-  });
-
-  tabButtons.forEach(function (button) {
-    button.addEventListener('click', function (event) {
-      event.preventDefault();
-      activateTab(button, true);
-    });
-  });
-
-  const initialTarget = window.location.hash;
-  const initialButton = tabButtons.find(function (button) {
-    return button.getAttribute('data-bs-target') === initialTarget;
-  });
-  const activeButton = initialButton || tabButtons.find(function (button) {
-    return button.classList.contains('active');
-  }) || tabButtons[0];
-
-  if (activeButton) activateTab(activeButton, false);
+document.addEventListener('DOMContentLoaded',function(){
+ const buttons=[...document.querySelectorAll('[data-bs-toggle="tab"][data-bs-target]')],panes=[...document.querySelectorAll('.tab-content > .tab-pane')];
+ function activate(button,hash){const target=button.getAttribute('data-bs-target'),pane=document.querySelector(target);if(!pane)return;
+  buttons.forEach(x=>{const on=x===button;x.classList.toggle('active',on);x.setAttribute('aria-selected',on?'true':'false');});
+  panes.forEach(x=>{const on=x===pane;x.classList.toggle('active',on);x.classList.toggle('show',on);x.hidden=!on;});
+  if(hash)history.replaceState(null,'',target);
+ }
+ buttons.forEach(x=>x.addEventListener('click',e=>{e.preventDefault();activate(x,true);}));
+ const initial=buttons.find(x=>x.getAttribute('data-bs-target')===location.hash)||buttons.find(x=>x.classList.contains('active'))||buttons[0];if(initial)activate(initial,false);
+ const modal=document.getElementById('character-edit-modal'),form=document.getElementById('character-edit-form'),get=id=>document.getElementById(id);
+ const put=(id,v)=>{get(id).value=v===undefined||v===null?'':String(v);};
+ function edit(c){const st=c.stats||{},g=c.gear||{};
+  get('character-editor-title').textContent='Edit '+(c.name||'Character');
+  put('edit-char-id',c.id);put('edit-current-race',c.race||'unbound');put('edit-name',c.name);
+  put('edit-archetype',c.archetype||'Broodbinder');put('edit-race',c.race||'unbound');put('edit-gender',c.gender||'male');
+  put('edit-level',c.level??1);put('edit-xp',c.xp??0);put('edit-morality',c.morality??0);put('edit-swarm-cap',c.swarm_cap??24);put('edit-world-seed',c.world_seed??0);
+  put('edit-zone',c.zone||'Ashen Hollow');put('edit-pos-x',c.pos_x??0);put('edit-pos-y',c.pos_y??0);put('edit-pos-z',c.pos_z??0);
+  put('edit-coat-hex',/^#[0-9a-f]{6}$/i.test(c.coat_hex||'')?c.coat_hex:'#3b5978');put('edit-accent-hex',/^#[0-9a-f]{6}$/i.test(c.accent_hex||'')?c.accent_hex:'#38bdf8');
+  put('edit-stat-hp',st.hp??100);put('edit-stat-max-hp',st.max_hp??100);put('edit-stat-attack',st.attack??12);put('edit-stat-defense',st.defense??8);put('edit-stat-minion-hp',st.minion_hp??26);put('edit-stat-minion-damage',st.minion_damage??7);
+  put('edit-gear-head',g.head||'none');put('edit-gear-torso',g.torso||'tunic_cloth');put('edit-gear-legs',g.legs||'trousers_cloth');put('edit-gear-weapon',g.weapon||'staff_wood');
+  put('edit-inventory',JSON.stringify(Array.isArray(c.inventory)?c.inventory:[],null,2));put('edit-minion-roster',JSON.stringify(Array.isArray(c.minion_roster)?c.minion_roster:[],null,2));modal.showModal();
+ }
+ document.querySelectorAll('.js-edit-character').forEach(btn=>btn.addEventListener('click',()=>{try{edit(JSON.parse(btn.dataset.character||'{}'));}catch(e){alert('Unable to load this character record.');console.error(e);}}));
+ const close=()=>{if(modal.open)modal.close();};get('character-editor-x').addEventListener('click',close);get('character-editor-cancel').addEventListener('click',close);
+ modal.addEventListener('click',e=>{if(e.target===modal)close();});
+ form.addEventListener('submit',e=>{
+  const hp=Number(get('edit-stat-hp').value),max=Number(get('edit-stat-max-hp').value);
+  if(!Number.isFinite(hp)||!Number.isFinite(max)||max<1||hp<0||hp>max){e.preventDefault();alert('Current HP must be between 0 and Maximum HP.');return;}
+  for(const id of ['edit-inventory','edit-minion-roster'])try{if(!Array.isArray(JSON.parse(get(id).value||'[]')))throw Error();}catch(_){e.preventDefault();alert((id==='edit-inventory'?'Inventory':'Minion roster')+' must be a valid JSON array.');get(id).focus();return;}
+ });
 });
 </script>
 <?php
