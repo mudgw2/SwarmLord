@@ -206,6 +206,11 @@ function resolveGearSpec(slot, itemId, charCfg) {
     targetHeight: Number.isFinite(Number(objRecord.target_height)) && Number(objRecord.target_height) > 0
       ? Number(objRecord.target_height)
       : null,
+    materialType: String(objRecord.material_type || 'custom'),
+    materialProfile: String(objRecord.material_profile || ''),
+    materialRoughness: Number.isFinite(Number(objRecord.material_roughness)) ? THREE.MathUtils.clamp(Number(objRecord.material_roughness), 0, 1) : null,
+    materialMetalness: Number.isFinite(Number(objRecord.material_metalness)) ? THREE.MathUtils.clamp(Number(objRecord.material_metalness), 0, 1) : null,
+    behaviour: String(objRecord.behaviour || 'static'),
     cloth: objRecord.cloth && typeof objRecord.cloth === 'object' ? objRecord.cloth : null,
     gripPoint: Array.isArray(objRecord.grip_point) ? objRecord.grip_point : undefined,
     gripRotation: Array.isArray(objRecord.grip_rotation) ? objRecord.grip_rotation : undefined,
@@ -263,15 +268,50 @@ async function buildGlbGearNode(spec, { castShadow = true, receiveShadow = false
   pivot.scale.setScalar(finalScale);
   // Retain the catalog scale as a multiplier after automatic avatar fitting.
   pivot.userData.gearScaleMultiplier = Number(spec.scale) || 1;
+  const materialDefaults = {
+    cloth: [0.88, 0.0], leather: [0.78, 0.0], metal: [0.32, 0.85],
+    wood: [0.82, 0.0], bone: [0.58, 0.0], stone: [0.92, 0.0],
+    hide: [0.9, 0.0], custom: [0.65, 0.0],
+  };
+  const pbrDefaults = materialDefaults[spec.materialType] || materialDefaults.custom;
+  pivot.userData.materialConfig = {
+    type: spec.materialType,
+    profile: spec.materialProfile,
+    roughness: spec.materialRoughness ?? pbrDefaults[0],
+    metalness: spec.materialMetalness ?? pbrDefaults[1],
+  };
   if (spec.cloth && typeof spec.cloth === 'object') {
-    pivot.userData.clothConfig = { ...spec.cloth };
-    initializeVertexCloth(pivot, spec.cloth);
+    const clothConfig = { ...spec.cloth };
+    if (spec.behaviour === 'static') {
+      clothConfig.enabled = false;
+      clothConfig.mode = 'none';
+    } else if (spec.behaviour === 'secondary_motion') {
+      clothConfig.enabled = true;
+      clothConfig.mode = 'secondary';
+    } else if (spec.behaviour === 'cloth_simulation') {
+      clothConfig.enabled = true;
+      clothConfig.mode = 'physics';
+    }
+    pivot.userData.clothConfig = clothConfig;
+    if (clothConfig.enabled && clothConfig.mode === 'physics') initializeVertexCloth(pivot, clothConfig);
   }
 
   pivot.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = castShadow;
       child.receiveShadow = receiveShadow;
+      // Clone GLB materials before applying catalog overrides so cached source
+      // scenes and other items never inherit this object's surface settings.
+      const applyCatalogMaterial = (material) => {
+        const instance = material.clone();
+        if ('roughness' in instance) instance.roughness = pivot.userData.materialConfig.roughness;
+        if ('metalness' in instance) instance.metalness = pivot.userData.materialConfig.metalness;
+        instance.needsUpdate = true;
+        return instance;
+      };
+      child.material = Array.isArray(child.material)
+        ? child.material.map(applyCatalogMaterial)
+        : applyCatalogMaterial(child.material);
     }
   });
 
