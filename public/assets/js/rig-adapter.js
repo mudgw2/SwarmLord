@@ -36,8 +36,8 @@ const normalize = value => String(value || '').toLowerCase()
 
 function sideOf(name) {
   const n = normalize(name);
-  if (/^(left|l)(arm|hand|forearm|shoulder|clavicle|upleg|thigh|leg|calf|foot|toe)/.test(n) || /(_l|left)$/.test(name.toLowerCase())) return 'left';
-  if (/^(right|r)(arm|hand|forearm|shoulder|clavicle|upleg|thigh|leg|calf|foot|toe)/.test(n) || /(_r|right)$/.test(name.toLowerCase())) return 'right';
+  if (/^(left|l)(arm|hand|forearm|shoulder|clavicle|upleg|thigh|leg|calf|foot|toe)/.test(n) || /(\\.l|_l|left)$/i.test(name)) return 'left';
+  if (/^(right|r)(arm|hand|forearm|shoulder|clavicle|upleg|thigh|leg|calf|foot|toe)/.test(n) || /(\\.r|_r|right)$/i.test(name)) return 'right';
   return null;
 }
 
