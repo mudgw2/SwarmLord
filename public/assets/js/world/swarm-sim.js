@@ -1344,17 +1344,29 @@ export function createSwarmSimulation({
     refreshMinionModels,
     async refreshPlayerGear(nextCharacterConfig = null) {
       if (nextCharacterConfig && typeof nextCharacterConfig === 'object') {
-        // Mutate the same config object captured by the player build promise so
-        // changes made before GLB loading completes are not lost.
+        // Admin edits and in-game edits must update this exact character object,
+        // not create a second client-side copy with stale appearance or stats.
+        Object.assign(characterConfig, nextCharacterConfig);
         if (nextCharacterConfig.gear && typeof nextCharacterConfig.gear === 'object') {
           characterConfig.gear = { ...nextCharacterConfig.gear };
         }
         if (Array.isArray(nextCharacterConfig.inventory)) {
           characterConfig.inventory = [...nextCharacterConfig.inventory];
         }
+        if (Array.isArray(nextCharacterConfig.minion_roster)) {
+          characterConfig.minion_roster = [...nextCharacterConfig.minion_roster];
+        }
       }
       const refreshToken = ++playerGearRefreshToken;
       if (!playerAvatar) return true; // initial build reads the latest shared config
+      playerAvatar.applyAppearance?.({
+        archetype: characterConfig.archetype || 'Broodbinder',
+        morality: Number(characterConfig.morality ?? 0),
+        tintHex: characterConfig.coat_hex || '#4b5563',
+        accentHex: characterConfig.accent_hex || '#f59e0b',
+        idleClip: 'Idle_A',
+        moveClip: 'Walk',
+      });
       await attachPlayerGear(playerAvatar, characterConfig);
       if (refreshToken !== playerGearRefreshToken) return false;
       playerAvatar.root.updateMatrixWorld(true);
