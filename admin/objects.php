@@ -74,6 +74,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
             ]);
 
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $item['id'])) {
+                throw new RuntimeException('Object ID must be 2–64 letters, numbers, hyphens or underscores.');
+            }
+
             $found = false;
             foreach ($objects as &$row) {
                 if (($row['id'] ?? '') === $item['id']) {
@@ -90,6 +94,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!swarmlord_save_objects($objects)) {
                 throw new RuntimeException('Failed to write objects catalog.');
+            }
+
+            $gearDir = SWARMLORD_ROOT . '/data/gear';
+            if (!is_dir($gearDir) && !mkdir($gearDir, 0775, true) && !is_dir($gearDir)) {
+                throw new RuntimeException('Object saved to catalog, but data/gear could not be created.');
+            }
+            $gearDefinition = [
+                'schema_version' => 1,
+                'id' => $item['id'],
+                'name' => $item['name'],
+                'slot' => $item['slot'],
+                'model_key' => $item['model_key'],
+                'design' => [
+                    'description' => $item['name'] . ', a grounded medieval fantasy ' . $item['slot'] . ' equipment asset.',
+                    'style' => 'grounded medieval fantasy',
+                    'material' => $item['coat_hex'],
+                    'accent' => $item['accent_hex'],
+                    'detail_level' => 'high'
+                ],
+                'cloth' => $item['cloth'],
+                'stats' => $item['stats'],
+                'model' => ['format' => 'glb', 'path' => trim($item['glb_url']) !== '' ? $item['glb_url'] : null]
+            ];
+            if (!write_json_atomic($gearDir . '/' . $item['id'] . '.json', $gearDefinition)) {
+                throw new RuntimeException('Object saved to catalog, but its data/gear JSON could not be written.');
             }
 
             $msg = "Saved object {$item['name']} ({$item['id']}).";
