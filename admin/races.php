@@ -109,13 +109,16 @@ async function refreshRacePreview(){
   model.position.set(-center.x*model.scale.x,-box.min.y*model.scale.y,-center.z*model.scale.z);
   model.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
   scene.add(model);
+  // Keep the GLB's authored rest pose. Automatically playing an arbitrary
+  // "idle" clip can put race previews into a crouch, lean, or transition pose.
+  // The preview is intentionally static so the model is shown in its neutral
+  // authored pose rather than an unpredictable animation frame.
   mixer=null;
-  if(gltf.animations?.length){
-   mixer=new THREE.AnimationMixer(model);
-   const idle=gltf.animations.find(a=>/idle|stand|standing|neutral|rest/i.test(a.name));
-   if(idle){const action=mixer.clipAction(idle);action.reset();action.setLoop(THREE.LoopRepeat,Infinity);action.play();}
-  }
-  const scaledHeight=size.y*model.scale.y;camera.position.set(0,Math.max(.85,scaledHeight*.48),Math.max(2.4,largest*2.4));controls.target.set(0,scaledHeight*.48,0);controls.update();
+  const scaledHeight=size.y*model.scale.y;
+  const previewDistance=Math.max(2.4,scaledHeight*1.65);
+  camera.position.set(0,Math.max(.85,scaledHeight*.52),previewDistance);
+  controls.target.set(0,scaledHeight*.5,0);
+  controls.update();
  }catch(err){if(id!==request)return;console.error('[Race Preview] GLB load failed:',url,err);}
 }
 document.querySelectorAll('.race-model-path').forEach(el=>el.addEventListener('input',()=>{clearTimeout(window.racePreviewTimer);window.racePreviewTimer=setTimeout(refreshRacePreview,350);}));
