@@ -1,0 +1,21 @@
+SWARMLORD SECOND AUDIT PATCH
+
+Extract into the existing project root and overwrite matching files. This patch intentionally excludes data/*.json; do not replace your live account, character, minion, or object data.
+
+Changes:
+- Disables development auto-login by default.
+- Forces the configured testlord account to player role at runtime, even if accounts.json currently says admin.
+- Rejects inactive accounts during login and session resolution.
+- Removes unsafe admin authorization fallback to a stale $_SESSION['user'] value.
+- Adds CSRF tokens to page forms and validates POST actions on landing/login, roster, character editor, and admin management pages.
+- Enables strict session mode and HttpOnly/SameSite session cookies; Secure is enabled when HTTPS is detected.
+- Adds public/logout.php for the shared navigation logout link.
+- Adds Apache 2.4 access rules for data, config, includes, archive, and sensitive file extensions.
+
+Deployment requirements:
+1. Apache must permit .htaccess overrides. If AllowOverride is disabled, configure equivalent <Directory> access rules in the virtual host.
+2. This patch does not move data outside DocumentRoot. Moving the data directory outside the public web root remains the stronger long-term protection.
+3. The testlord account is demoted at runtime; accounts.json is not overwritten. Use a separate trusted admin account.
+4. Verify HTTPS/proxy behavior and test on the actual Apache deployment before considering the site production-secure.
+
+Validation: PHP syntax checks and static checks are performed before delivery. Live Apache access-control behavior cannot be verified from the archive.

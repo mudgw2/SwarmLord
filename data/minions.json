@@ -1,0 +1,82 @@
+[
+    {
+        "id": "vermin_bug_skitter",
+        "name": "Mite-Skitter",
+        "type": "vermin",
+        "sub_type": "bug",
+        "role": "attack",
+        "level": 1,
+        "grade": "I",
+        "source_mode": "procedural",
+        "glb_path": "",
+        "disengage_model": false,
+        "coat_hex": "#5c4033",
+        "accent_hex": "#f59e0b",
+        "stats": {
+            "hp": 24,
+            "attack": 7,
+            "defense": 3,
+            "speed": 8.4
+        }
+    },
+    {
+        "id": "vermin_rat_gnawer",
+        "name": "Gutter-Gnawer",
+        "type": "vermin",
+        "sub_type": "rat",
+        "role": "attack",
+        "level": 6,
+        "grade": "II",
+        "source_mode": "procedural",
+        "glb_path": "",
+        "disengage_model": false,
+        "coat_hex": "#4b5563",
+        "accent_hex": "#ef4444",
+        "stats": {
+            "hp": 42,
+            "attack": 12,
+            "defense": 6,
+            "speed": 7.8
+        }
+    },
+    {
+        "id": "vermin_crow_shrike",
+        "name": "Carrion-Shrike",
+        "type": "vermin",
+        "sub_type": "crow",
+        "role": "attack",
+        "level": 11,
+        "grade": "I",
+        "source_mode": "procedural",
+        "glb_path": "",
+        "disengage_model": false,
+        "coat_hex": "#1e293b",
+        "accent_hex": "#38bdf8",
+        "stats": {
+            "hp": 66,
+            "attack": 19,
+            "defense": 9,
+            "speed": 9.2
+        }
+    },
+    {
+        "id": "snake_viper_lash",
+        "name": "Viper-Lash",
+        "type": "snake",
+        "sub_type": "viper",
+        "role": "attack",
+        "level": 7,
+        "grade": "II",
+        "source_mode": "procedural",
+        "glb_path": "",
+        "disengage_model": false,
+        "coat_hex": "#3f6212",
+        "accent_hex": "#a3e635",
+        "stats": {
+            "hp": 46,
+            "attack": 14,
+            "defense": 7,
+            "speed": 8.1
+        }
+    }
+]
