@@ -18,7 +18,7 @@ $objects = swarmlord_load_objects();
 
 function swarmlord_gear_script_path(string $id): string {
     if (!preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $id)) throw new RuntimeException('Invalid gear ID for Blender script.');
-    return SWARLORD_ROOT . '/data/gear/scripts/' . $id . '.py';
+    return SWARMLORD_ROOT . '/data/gear/scripts/' . $id . '.py';
 }
 function swarmlord_save_gear_script(string $id, string $source): void {
     if (strlen($source) > 200000) throw new RuntimeException('Blender script is too large (maximum 200 KB).');
@@ -217,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($targetIndex === null) throw new RuntimeException('Save this object to the catalog before generating its model.');
             $item = swarmlord_normalize_object($objects[$targetIndex]);
             if (!function_exists('proc_open')) throw new RuntimeException('PHP proc_open is disabled; Blender cannot be launched by the web server.');
-            $safeId = $item['id']; $gearDir = SWARLORD_ROOT . '/data/gear'; $modelDir = SWARLORD_ROOT . '/public/assets/models/gear';
+            $safeId = $item['id']; $gearDir = SWARMLORD_ROOT . '/data/gear'; $modelDir = SWARMLORD_ROOT . '/public/assets/models/gear';
             if (!is_dir($gearDir) && !mkdir($gearDir,0775,true) && !is_dir($gearDir)) throw new RuntimeException('Could not create data/gear.');
             if (!is_dir($modelDir) && !mkdir($modelDir,0775,true) && !is_dir($modelDir)) throw new RuntimeException('Could not create public/assets/models/gear.');
             $definition = ['schema_version'=>1,'id'=>$safeId,'name'=>$item['name'],'slot'=>$item['slot'],'model_key'=>$item['model_key'],
@@ -236,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $oldOut=getenv('SWARLORD_GEAR_OUTPUT'); $oldDef=getenv('SWARLORD_GEAR_DEFINITION');
                 putenv('SWARLORD_GEAR_OUTPUT='.$tempOutput); putenv('SWARLORD_GEAR_DEFINITION='.$definitionPath);
                 $cmd=escapeshellarg($blender).' --background --factory-startup --python '.escapeshellarg($customPath).' > '.escapeshellarg($log).' 2>&1';
-                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARLORD_ROOT);
+                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARMLORD_ROOT);
                 $code=is_resource($proc)?proc_close($proc):-1;
                 $oldOut===false?putenv('SWARLORD_GEAR_OUTPUT'):putenv('SWARLORD_GEAR_OUTPUT='.$oldOut);
                 $oldDef===false?putenv('SWARLORD_GEAR_DEFINITION'):putenv('SWARLORD_GEAR_DEFINITION='.$oldDef);
@@ -246,11 +246,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if(!$customOk){
                 $fallback=$modelDir.'/.'.$safeId.'.'.bin2hex(random_bytes(5)).'.fallback.glb';
-                $builtIn=SWARLORD_ROOT.'/tools/blender/generate_gear.py';
+                $builtIn=SWARMLORD_ROOT.'/tools/blender/generate_gear.py';
                 if(!is_file($builtIn))throw new RuntimeException('Built-in Blender generator script is missing.');
                 $cmd=escapeshellarg($blender).' --background --factory-startup --python '.escapeshellarg($builtIn).' -- --definition '.escapeshellarg($definitionPath).' --output '.escapeshellarg($fallback);
                 $log=$gearDir.'/.'.$safeId.'.fallback.log';$cmd.=' > '.escapeshellarg($log).' 2>&1';
-                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARLORD_ROOT);
+                $proc=proc_open($cmd,[0=>['file',PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null','r']],$pipes,SWARMLORD_ROOT);
                 $code=is_resource($proc)?proc_close($proc):-1;$logText=is_file($log)?(string)file_get_contents($log):'';@unlink($log);
                 if($code!==0||!swarmlord_valid_generated_glb($fallback)){@unlink($fallback);throw new RuntimeException(trim($customError.' Built-in fallback also failed (exit '.$code.'). '.substr(trim($logText),-1500)));}
                 if(!@rename($fallback,$tempOutput)){@unlink($fallback);throw new RuntimeException('Could not stage fallback GLB.');}
