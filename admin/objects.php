@@ -62,7 +62,11 @@ if (is_dir($gearDefinitionDir) && is_writable($gearDefinitionDir)) {
             'design' => [
                 'description' => (string)($catalogItem['name'] ?? $gearId) . ', a grounded medieval fantasy equipment asset.',
                 'style' => 'grounded medieval fantasy',
-                'material' => (string)($catalogItem['coat_hex'] ?? '#64748b'),
+                'material' => (string)($catalogItem['material_type'] ?? 'custom'),
+                'material_profile' => (string)($catalogItem['material_profile'] ?? ''),
+                'material_roughness' => (float)($catalogItem['material_roughness'] ?? 0.65),
+                'material_metalness' => (float)($catalogItem['material_metalness'] ?? 0.0),
+                'behaviour' => (string)($catalogItem['behaviour'] ?? 'static'),
                 'accent' => (string)($catalogItem['accent_hex'] ?? '#d4a84f'),
                 'detail_level' => 'high'
             ],
@@ -86,6 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'slot' => (string)($_POST['slot'] ?? 'weapon'),
                 'model_key' => (string)($_POST['model_key'] ?? ''),
                 'glb_url' => trim((string)($_POST['glb_url'] ?? '')),
+                'material_type' => (string)($_POST['material_type'] ?? 'custom'),
+                'material_profile' => (string)($_POST['material_profile'] ?? ''),
+                'material_roughness' => (float)($_POST['material_roughness'] ?? 0.65),
+                'material_metalness' => (float)($_POST['material_metalness'] ?? 0.0),
+                'behaviour' => (string)($_POST['behaviour'] ?? 'static'),
                 'cloth' => [
                     'enabled' => isset($_POST['cloth_enabled']),
                     'mode' => (string)($_POST['cloth_mode'] ?? 'none'),
@@ -379,20 +388,51 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
           </div>
 
           <div class="card bg-black bg-opacity-25 border-secondary mb-3">
-            <div class="card-header py-2 small fw-semibold">Cloth Behaviour</div>
+            <div class="card-header py-2 small fw-semibold">Material &amp; Behaviour</div>
             <div class="card-body py-2">
-              <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" role="switch" id="cloth_enabled" name="cloth_enabled" <?= !empty($formItem['cloth']['enabled']) ? 'checked' : '' ?>>
-                <label class="form-check-label small" for="cloth_enabled">Enable cloth simulation / motion</label>
-              </div>
               <div class="row g-2">
-                <div class="col-6"><label class="form-label small" for="cloth_mode">Simulation</label>
-                  <select class="form-select form-select-sm" id="cloth_mode" name="cloth_mode">
-                    <?php foreach (['none'=>'None','secondary'=>'Secondary motion','physics'=>'Vertex cloth physics'] as $v=>$label): ?>
-                      <option value="<?= $v ?>" <?= (($formItem['cloth']['mode'] ?? 'none') === $v) ? 'selected' : '' ?>><?= $label ?></option>
+                <div class="col-6">
+                  <label class="form-label small" for="material_type">Material Type</label>
+                  <select class="form-select form-select-sm" id="material_type" name="material_type">
+                    <?php foreach (['cloth'=>'Cloth','leather'=>'Leather','metal'=>'Metal','wood'=>'Wood','bone'=>'Bone','stone'=>'Stone','hide'=>'Hide / Fur','custom'=>'Custom'] as $v=>$label): ?>
+                      <option value="<?= $v ?>" <?= (($formItem['material_type'] ?? 'custom') === $v) ? 'selected' : '' ?>><?= $label ?></option>
                     <?php endforeach; ?>
                   </select>
                 </div>
+                <div class="col-6">
+                  <label class="form-label small" for="material_profile">Material Profile</label>
+                  <input class="form-control form-control-sm" id="material_profile" name="material_profile" maxlength="64"
+                    value="<?= htmlspecialchars((string)($formItem['material_profile'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="e.g. Worn Iron">
+                </div>
+                <div class="col-6">
+                  <label class="form-label small" for="material_roughness">Roughness (0–1)</label>
+                  <input class="form-control form-control-sm" type="number" min="0" max="1" step="0.01" id="material_roughness" name="material_roughness"
+                    value="<?= htmlspecialchars((string)($formItem['material_roughness'] ?? 0.65), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="col-6">
+                  <label class="form-label small" for="material_metalness">Metalness (0–1)</label>
+                  <input class="form-control form-control-sm" type="number" min="0" max="1" step="0.01" id="material_metalness" name="material_metalness"
+                    value="<?= htmlspecialchars((string)($formItem['material_metalness'] ?? 0), ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <div class="col-12">
+                  <label class="form-label small" for="behaviour">Runtime Behaviour</label>
+                  <select class="form-select form-select-sm" id="behaviour" name="behaviour">
+                    <?php foreach (['static'=>'Static (no simulation)','secondary_motion'=>'Secondary motion','cloth_simulation'=>'Cloth simulation'] as $v=>$label): ?>
+                      <option value="<?= $v ?>" <?= (($formItem['behaviour'] ?? 'static') === $v) ? 'selected' : '' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+              </div>
+              <div class="small text-secondary mt-2">Material controls PBR surface response. Behaviour independently controls runtime motion; simulation tuning applies only when enabled.</div>
+            </div>
+          </div>
+
+          <div class="card bg-black bg-opacity-25 border-secondary mb-3">
+            <div class="card-header py-2 small fw-semibold">Cloth Simulation Tuning</div>
+            <div class="card-body py-2">
+              <input type="hidden" name="cloth_enabled" value="1">
+              <div class="row g-2">
+                <input type="hidden" name="cloth_mode" value="<?= htmlspecialchars((string)($formItem['cloth']['mode'] ?? 'none'), ENT_QUOTES, 'UTF-8') ?>">
                 <div class="col-6"><label class="form-label small" for="cloth_preset">Garment preset</label>
                   <select class="form-select form-select-sm" id="cloth_preset" name="cloth_preset">
                     <?php foreach (['hood'=>'Hood / cowl','cape'=>'Cape','robe'=>'Robe','tunic'=>'Tunic','custom'=>'Custom mesh'] as $v=>$label): ?>
