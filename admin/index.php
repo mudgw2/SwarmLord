@@ -196,6 +196,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'level' => (int)($_POST['level'] ?? 1),
                 'xp' => (int)($_POST['xp'] ?? 0),
                 'morality' => (int)($_POST['morality'] ?? 0),
+                'race' => (string)($_POST['race'] ?? ''),
+                'gender' => (string)($_POST['gender'] ?? 'male'),
                 'swarm_cap' => (int)($_POST['swarm_cap'] ?? 20),
                 'zone' => (string)($_POST['zone'] ?? 'Ashen Hollow')
             ],
@@ -222,6 +224,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $accounts = load_json_store(ACCOUNTS_FILE, 'default_accounts');
 $characters = get_all_characters();
+$raceDefinitions = swarmlord_load_definitions('races');
+$enabledRaces = array_values(array_filter($raceDefinitions, static fn($race) => is_array($race) && !empty($race['enabled'])));
 $logs = load_json_store(LOGS_FILE, static fn(): array => []);
 
 $publicPrefix = is_dir($baseDir . '/public') ? ($baseDir === dirname(__DIR__) ? '../public/' : '../../public/') : '../public/';
@@ -323,6 +327,8 @@ render_header('Admin Backend', 'admin', $publicPrefix);
             <tr>
               <th>Name</th>
               <th>Archetype</th>
+              <th>Race</th>
+              <th>Gender</th>
               <th>Lvl</th>
               <th>XP</th>
               <th>Morality</th>
@@ -340,6 +346,30 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                   <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
                   <td class="fw-semibold"><?= h((string)($c['name'] ?? '')) ?></td>
                   <td><?= h((string)($c['archetype'] ?? '')) ?></td>
+                  <td>
+                    <select name="race" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Race">
+                      <?php
+                        $currentRace = (string)($c['race'] ?? 'unbound');
+                        $raceFound = false;
+                        foreach ($enabledRaces as $raceOption):
+                          $raceId = (string)($raceOption['id'] ?? '');
+                          if ($raceId === '') continue;
+                          $isCurrent = $currentRace === $raceId;
+                          if ($isCurrent) $raceFound = true;
+                      ?>
+                        <option value="<?= h($raceId) ?>" <?= $isCurrent ? 'selected' : '' ?>><?= h((string)($raceOption['name'] ?? $raceId)) ?></option>
+                      <?php endforeach; ?>
+                      <?php if (!$raceFound && $currentRace !== ''): ?>
+                        <option value="<?= h($currentRace) ?>" selected><?= h($currentRace) ?> (current / unavailable)</option>
+                      <?php endif; ?>
+                    </select>
+                  </td>
+                  <td>
+                    <select name="gender" class="form-select form-select-sm bg-black text-light border-secondary" aria-label="Gender">
+                      <option value="male" <?= strtolower((string)($c['gender'] ?? 'male')) === 'male' ? 'selected' : '' ?>>Male</option>
+                      <option value="female" <?= strtolower((string)($c['gender'] ?? 'male')) === 'female' ? 'selected' : '' ?>>Female</option>
+                    </select>
+                  </td>
                   <td class="admin-col-level">
                     <input type="number" name="level" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['level'] ?? 1) ?>" min="1" max="99" />
                   </td>
