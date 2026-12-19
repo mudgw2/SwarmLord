@@ -120,7 +120,71 @@ export function bootstrapWorld(cfg = window.SWARMLORD_WORLD_CONFIG) {
     // globals or guessing which simulation alias is active.
     window.SWARMLORD_REFRESH_PLAYER_GEAR = (nextCharacterConfig) =>
       swarm.refreshPlayerGear(nextCharacterConfig);
-  
+
+    // The admin backend edits the same characters.json record. Keep this
+    // already-running world bound to that same character ID and apply changes
+    // in place; never rebuild or navigate away from the Three.js scene.
+    let lastCharacterSignature = '';
+    const characterSignature = (character) => JSON.stringify({
+      id: character?.id,
+      name: character?.name,
+      race: character?.race,
+      gender: character?.gender,
+      archetype: character?.archetype,
+      level: character?.level,
+      xp: character?.xp,
+      morality: character?.morality,
+      coat_hex: character?.coat_hex,
+      accent_hex: character?.accent_hex,
+      stats: character?.stats,
+      gear: character?.gear,
+      inventory: character?.inventory,
+      minion_roster: character?.minion_roster,
+      swarm_cap: character?.swarm_cap,
+    });
+    lastCharacterSignature = characterSignature(cfg);
+
+    let characterSyncInFlight = false;
+    const syncActiveCharacter = async () => {
+      if (characterSyncInFlight || document.visibilityState === 'hidden') return;
+      characterSyncInFlight = true;
+      try {
+        const response = await fetch('./api/active-character.php', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const latest = payload?.ok ? payload.character : null;
+        // Never let a session/selection change silently swap the live avatar.
+        if (!latest || String(latest.id) !== String(cfg.id)) return;
+        const signature = characterSignature(latest);
+        if (signature === lastCharacterSignature) return;
+
+        Object.assign(cfg, latest);
+        window.SWARMLORD_WORLD_CONFIG = cfg;
+        await swarm.refreshPlayerGear(latest);
+        lastCharacterSignature = signature;
+
+        const name = document.querySelector('.sl-arpg-name');
+        if (name) name.textContent = `${latest.name || 'Adventurer'} · LEVEL ${Number(latest.level || 1)}`;
+        const status = document.getElementById('save-status');
+        if (status) status.textContent = 'Character changes synchronized';
+        window.dispatchEvent(new CustomEvent('swarmlord:character-updated', {
+          detail: { characterId: latest.id, character: latest },
+        }));
+      } catch (error) {
+        console.warn('[Swarmlord] Live character sync failed:', error);
+      } finally {
+        characterSyncInFlight = false;
+      }
+    };
+    window.setInterval(syncActiveCharacter, 2500);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncActiveCharacter();
+    });
+
     const worldControls = initWorldControls({ stage, worldStage, hud, getSwarm: () => swarm });
   
     startWorldFrameLoop({
