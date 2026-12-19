@@ -318,6 +318,34 @@ async function buildGlbGearNode(spec, { castShadow = true, receiveShadow = false
   return pivot;
 }
 
+function fitWeaponToAvatar(node, spec, avatarRoot) {
+  if (!node || !avatarRoot) return false;
+  avatarRoot.updateMatrixWorld(true);
+  node.updateMatrixWorld(true);
+  const avatarBounds = new THREE.Box3().setFromObject(avatarRoot);
+  const avatarSize = new THREE.Vector3();
+  if (avatarBounds.isEmpty()) return false;
+  avatarBounds.getSize(avatarSize);
+  const height = Math.max(0.5, avatarSize.y);
+
+  const key = String(spec?.modelKey || spec?.itemId || '').toLowerCase();
+  const targetLength = key.includes('staff') || key.includes('spear')
+    ? height * 0.82
+    : (key.includes('dagger') || key.includes('knife') ? height * 0.30 : height * 0.52);
+
+  const bounds = new THREE.Box3().setFromObject(node);
+  if (bounds.isEmpty()) return false;
+  const size = new THREE.Vector3();
+  bounds.getSize(size);
+  const sourceLength = Math.max(size.x, size.y, size.z);
+  if (sourceLength < 0.0001) return false;
+
+  const scale = THREE.MathUtils.clamp(targetLength / sourceLength, 0.001, 10);
+  node.scale.multiplyScalar(scale);
+  node.userData.weaponFit = { targetLength, sourceLength, scale };
+  return true;
+}
+
 function makeFallbackMaterials(coatColor, accentColor) {
   const coatMat = new THREE.MeshStandardMaterial({
     color: coatColor,
@@ -466,70 +494,33 @@ function measureWearableRegion(anchorBone, searchRoot, slot) {
  * passed here because their scale and grip point are authored independently.
  */
 function fitWearableToRig(node, slot, anchorBone, searchRoot) {
-  let measured = measureWearableRegion(anchorBone, searchRoot, slot);
-
-  // Hard fallback: even if a rig's skin weights cannot be measured, never
-  // leave a wearable at its source-authored scale (the supplied hood is almost
-  // 1.8 units tall, while the avatar head is roughly 0.3 units tall).
+  const measured = measureWearableRegion(anchorBone, searchRoot, slot);
   if (!measured) {
-    searchRoot.updateMatrixWorld(true);
-    const avatarBounds = new THREE.Box3().setFromObject(searchRoot);
-    const avatarSize = new THREE.Vector3();
-    if (!avatarBounds.isEmpty()) avatarBounds.getSize(avatarSize);
-    const avatarHeight = Math.max(0.5, avatarSize.y || 1.83);
-    const fallbackHeights = { head: 0.18, torso: 0.39, legs: 0.48, full_body: 0.88 };
-    const fallbackCenters = {
-      head: new THREE.Vector3(0, 0.13, 0),
-      torso: new THREE.Vector3(0, 0, 0),
-      legs: new THREE.Vector3(0, -0.36, 0),
-      full_body: new THREE.Vector3(0, -0.02, 0),
-    };
-    measured = {
-      size: new THREE.Vector3(avatarHeight * 0.18, avatarHeight * fallbackHeights[slot], avatarHeight * 0.18),
-      center: fallbackCenters[slot]?.clone() || new THREE.Vector3(),
-      samples: 0,
-    };
-    console.warn(`[avatarGear] Using avatar-proportion fallback fitting for ${slot}; skin-region samples were unavailable.`);
+    console.error(`[avatarGear] Refusing to attach ${slot} gear: the avatar's ${slot} region could not be measured. No arbitrary fallback placement will be used.`);
+    return false;
   }
 
   const authoredOffset = node.position.clone();
   node.position.set(0, 0, 0);
   node.updateMatrixWorld(true);
-
   const modelBounds = new THREE.Box3().setFromObject(node);
-  if (modelBounds.isEmpty()) {
-    console.warn(`[avatarGear] Cannot fit ${slot}: equipment model has empty bounds.`);
-    return false;
-  }
+  if (modelBounds.isEmpty()) return false;
 
   const modelSize = new THREE.Vector3();
   const modelCenter = new THREE.Vector3();
   modelBounds.getSize(modelSize);
   modelBounds.getCenter(modelCenter);
-  if (modelSize.y < 0.0001) {
-    console.warn(`[avatarGear] Cannot fit ${slot}: equipment model has zero height.`);
-    return false;
-  }
+  if (modelSize.x < 0.0001 || modelSize.y < 0.0001 || modelSize.z < 0.0001) return false;
 
-  // The catalog's scale is an authored multiplier, but the avatar rig defines
-  // the physical envelope. Headwear is constrained by the actual cranium width,
-  // height AND depth so a tall/narrow GLB cannot become wider than the race head.
-  // Other wearable slots retain their established height-based uniform fitting.
-  const clearance = slot === 'head'
-    ? 1.035
-    : (slot === 'full_body' ? 1.02 : (slot === 'torso' ? 1.045 : 1.035));
-  let fitScale;
-  if (slot === 'head') {
-    const limits = [
-      modelSize.x > 0.0001 ? measured.size.x / modelSize.x : Infinity,
-      modelSize.y > 0.0001 ? measured.size.y / modelSize.y : Infinity,
-      modelSize.z > 0.0001 ? measured.size.z / modelSize.z : Infinity,
-    ];
-    fitScale = Math.min(...limits) * clearance;
-  } else {
-    fitScale = (measured.size.y * clearance) / modelSize.y;
-  }
-  fitScale = THREE.MathUtils.clamp(fitScale, 0.001, 10);
+  // Fit all three dimensions. The old height-only torso/leg scaling allowed
+  // broad generated pieces to intersect the body and made headwear disappear.
+  const clearance = slot === 'head' ? 1.055 : (slot === 'torso' ? 1.035 : 1.025);
+  const fitScale = THREE.MathUtils.clamp(Math.min(
+    measured.size.x / modelSize.x,
+    measured.size.y / modelSize.y,
+    measured.size.z / modelSize.z
+  ) * clearance, 0.001, 10);
+
   node.scale.multiplyScalar(fitScale);
   node.position.set(
     measured.center.x - modelCenter.x * fitScale + authoredOffset.x,
@@ -538,12 +529,12 @@ function fitWearableToRig(node, slot, anchorBone, searchRoot) {
   );
   node.updateMatrixWorld(true);
 
-  console.info('[avatarGear] Wearable auto-fit applied:', {
+  console.info('[avatarGear] Proportional wearable fit:', {
     slot,
-    sourceHeight: Number(modelSize.y.toFixed(4)),
-    targetHeight: Number((measured.size.y * clearance).toFixed(4)),
-    fitScale: Number(fitScale.toFixed(5)),
-    regionSamples: measured.samples,
+    target: measured.size.toArray().map(v => Number(v.toFixed(4))),
+    source: modelSize.toArray().map(v => Number(v.toFixed(4))),
+    scale: Number(fitScale.toFixed(5)),
+    samples: measured.samples,
   });
   return true;
 }
@@ -929,14 +920,10 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
         console.warn('[avatarGear] Robe skinning failed; retaining fitted pelvis attachment.');
       }
     } else if (target.slot === 'weapon' && target.bone) {
-      // Procedural weapons use the handle centre as their grip marker.
-      // GLB weapons should provide grip_point in objects.json when their
-      // authored origin is not already at the handle/palm contact point.
-      const gripPoint = Array.isArray(spec.gripPoint)
-        ? spec.gripPoint
-        : (node.userData?.swarmlordProcedural || node.userData?.gearSource === 'procedural' || node.name.startsWith('procedural_')
-          ? [0, -0.04, 0]
-          : [0, 0, 0]);
+      fitWeaponToAvatar(node, spec, boneSearchRoot);
+      // Generated weapon files are authored with the grip centre at local origin.
+      // Catalog grip_point remains available for hand-authored external models.
+      const gripPoint = Array.isArray(spec.gripPoint) ? spec.gripPoint : [0, 0, 0];
       attachWeaponAtGrip(target.bone, node, {
         gripPoint,
         gripRotation: spec.gripRotation,
