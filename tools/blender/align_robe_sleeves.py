@@ -137,6 +137,7 @@ bpy.context.view_layer.update()
 
 # Keep source visible for comparison, aligned duplicate selected.
 bpy.ops.object.select_all(action="DESELECT")
+robe.hide_set(True)
 work.hide_set(False)
 work.select_set(True)
 bpy.context.view_layer.objects.active = work
