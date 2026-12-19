@@ -135,10 +135,11 @@ def main():
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    for area in bpy.context.screen.areas:
-        if area.type == "VIEW_3D":
-            area.spaces.active.region_3d.view_distance = 4.5
-            area.spaces.active.region_3d.view_location = (0.0, 0.9, 0.0)
+    if bpy.context.screen is not None:
+        for area in bpy.context.screen.areas:
+            if area.type == "VIEW_3D":
+                area.spaces.active.region_3d.view_distance = 4.5
+                area.spaces.active.region_3d.view_location = (0.0, 0.9, 0.0)
 
     os.makedirs(os.path.dirname(output), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=output)
