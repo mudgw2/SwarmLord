@@ -41,7 +41,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
           <a class="nav-link <?= $activeNav === 'landing' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>index.php">Landing &amp; Login</a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?= $activeNav === 'roster' ? 'active' : '' ?>" href="<?= h($basePrefix) ?><?= ($user && ($user['role'] ?? '') === 'admin') ? '../admin/index.php#tab-characters' : 'roster.php' ?>">Characters</a>
+          <a class="nav-link <?= $activeNav === 'roster' ? 'active' : '' ?>" href="<?= h($basePrefix) ?><?= ($user && ($user['role'] ?? '') === 'admin') ? '../admin/index.php#tab-characters' : 'roster.php' ?>"<?= ($user && ($user['role'] ?? '') === 'admin') ? ' target="_blank" rel="noopener"' : '' ?>>Characters</a>
         </li>
         <li class="nav-item">
           <a class="nav-link <?= $activeNav === 'world' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>world.php">3D World</a>
