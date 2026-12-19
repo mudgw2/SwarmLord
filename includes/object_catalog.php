@@ -87,7 +87,7 @@ function swarmlord_normalize_object(array $item): array
         'cloth' => [
             'enabled' => $clothEnabled,
             'mode' => $clothMode,
-            'preset' => in_array(($clothInput['preset'] ?? 'hood'), ['hood','cape','robe','tunic','custom'], true) ? (string)(($item['cloth'] ?? [])['preset'] ?? 'hood') : 'hood',
+            'preset' => in_array(($clothInput['preset'] ?? 'hood'), ['hood','cape','robe','tunic','custom'], true) ? (string)($clothInput['preset'] ?? 'hood') : 'hood',
             'stiffness' => max(0.05, min(1.0, (float)($clothInput['stiffness'] ?? 0.72))),
             'damping' => max(0.0, min(0.25, (float)($clothInput['damping'] ?? 0.035))),
             'gravity' => max(0.0, min(3.0, (float)($clothInput['gravity'] ?? 1.0))),
