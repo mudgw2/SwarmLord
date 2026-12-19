@@ -43,6 +43,7 @@ if (!$hasIronSword) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        swarmlord_require_csrf();
         $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'save_object') {
@@ -95,6 +96,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (function_exists('append_audit_log')) {
                 append_audit_log($admin['username'] ?? 'admin', 'ADMIN_SAVE_OBJ', "{$item['id']} [{$item['slot']}]");
             }
+        } elseif ($action === 'generate_object') {
+            $generateId = trim((string)($_POST['id'] ?? ''));
+            if ($generateId === '' || !preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/i', $generateId)) {
+                throw new RuntimeException('Invalid gear ID. Use 2–64 letters, numbers, hyphens or underscores.');
+            }
+            $targetIndex = null;
+            foreach ($objects as $index => $row) {
+                if (($row['id'] ?? '') === $generateId) { $targetIndex = $index; break; }
+            }
+            if ($targetIndex === null) throw new RuntimeException('Save this object to the catalog before generating its model.');
+            $item = swarmlord_normalize_object($objects[$targetIndex]);
+            if (trim((string)$item['glb_url']) !== '') throw new RuntimeException('This object already has a GLB assigned.');
+            if (!function_exists('proc_open')) throw new RuntimeException('PHP proc_open is disabled; Blender cannot be launched by the web server.');
+            $safeId = $item['id'];
+            $gearDir = SWARMLORD_ROOT . '/data/gear';
+            $modelDir = SWARMLORD_ROOT . '/public/assets/models/gear';
+            if (!is_dir($gearDir) && !mkdir($gearDir, 0775, true) && !is_dir($gearDir)) throw new RuntimeException('Could not create data/gear.');
+            if (!is_dir($modelDir) && !mkdir($modelDir, 0775, true) && !is_dir($modelDir)) throw new RuntimeException('Could not create public/assets/models/gear.');
+            $definition = [
+                'schema_version' => 1,
+                'id' => $safeId,
+                'name' => $item['name'],
+                'slot' => $item['slot'],
+                'model_key' => $item['model_key'],
+                'design' => [
+                    'description' => $item['name'] . ', a grounded medieval fantasy ' . $item['slot'] . ' equipment asset. Create a coherent, detailed, game-ready silhouette.',
+                    'style' => 'grounded medieval fantasy',
+                    'material' => $item['coat_hex'],
+                    'accent' => $item['accent_hex'],
+                    'detail_level' => 'high'
+                ],
+                'cloth' => $item['cloth'],
+                'model' => ['format' => 'glb', 'path' => '/assets/models/gear/' . $safeId . '.glb']
+            ];
+            $definitionPath = $gearDir . '/' . $safeId . '.json';
+            if (!write_json_atomic($definitionPath, $definition)) throw new RuntimeException('Could not save gear definition JSON.');
+            $outputPath = $modelDir . '/' . $safeId . '.glb';
+            $blender = trim((string)(getenv('SWARMLORD_BLENDER_BIN') ?: 'blender'));
+            $script = SWARMLORD_ROOT . '/tools/blender/generate_gear.py';
+            if (!is_file($script)) throw new RuntimeException('Blender generator script is missing: tools/blender/generate_gear.py');
+            $command = escapeshellarg($blender) . ' --background --factory-startup --python ' . escapeshellarg($script)
+                . ' -- --definition ' . escapeshellarg($definitionPath) . ' --output ' . escapeshellarg($outputPath);
+            $pipes = [];
+            $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, SWARMLORD_ROOT);
+            if (!is_resource($process)) throw new RuntimeException('Could not start Blender. Set SWARMLORD_BLENDER_BIN to the Blender executable path.');
+            fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 300);
+            stream_set_timeout($pipes[2], 300);
+            $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
+            $exitCode = proc_close($process);
+            if ($exitCode !== 0 || !is_file($outputPath) || filesize($outputPath) < 256) {
+                $detail = trim((string)$stderr . "\n" . (string)$stdout);
+                throw new RuntimeException('Blender generation failed (exit ' . $exitCode . '). ' . substr($detail, -1800));
+            }
+            $objects[$targetIndex]['glb_url'] = './assets/models/gear/' . $safeId . '.glb';
+            if (!swarmlord_save_objects($objects)) throw new RuntimeException('Model generated, but catalog update failed. GLB is at public/assets/models/gear/' . $safeId . '.glb');
+            $msg = 'Generated ' . $item['name'] . ' and saved ' . $safeId . '.glb.';
+            if (function_exists('append_audit_log')) append_audit_log($admin['username'] ?? 'admin', 'ADMIN_GENERATE_GEAR', $safeId);
         } elseif ($action === 'delete_object') {
             $delId = (string)($_POST['id'] ?? '');
             $objects = array_values(array_filter(
@@ -371,6 +431,14 @@ render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/ad
                 </td>
                 <td class="text-end">
                   <a class="btn btn-outline-info btn-sm" href="?edit=<?= urlencode($rowId) ?>">Edit</a>
+                  <?php if (trim((string)($row['glb_url'] ?? '')) === ''): ?>
+                    <form method="post" class="d-inline" onsubmit="return confirm('Generate a 3D model for <?= htmlspecialchars((string)($row['name'] ?? $rowId), ENT_QUOTES, 'UTF-8') ?>? Blender will run on the server.');">
+                      <?= swarmlord_csrf_field() ?>
+                      <input type="hidden" name="action" value="generate_object">
+                      <input type="hidden" name="id" value="<?= htmlspecialchars($rowId, ENT_QUOTES, 'UTF-8') ?>">
+                      <button type="submit" class="btn btn-success btn-sm">Generate 3D</button>
+                    </form>
+                  <?php endif; ?>
                   <form method="post" class="d-inline">
                     <?= swarmlord_csrf_field() ?>
                     <input type="hidden" name="action" value="delete_object">
