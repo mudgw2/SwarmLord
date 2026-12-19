@@ -5,7 +5,7 @@
         "description": "A baseline humanoid lineage awaiting a model assignment.",
         "enabled": true,
         "created_at": "2026-12-19T16:50:35+00:00",
-        "updated_at": "2026-12-19T16:59:09+00:00",
+        "updated_at": "2026-12-19T17:02:41+00:00",
         "models": {
             "default": "./assets/models/core-humanoid.glb",
             "male": "./assets/models/core-humanoid.glb",
