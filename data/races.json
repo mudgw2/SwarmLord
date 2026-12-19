@@ -1,0 +1,22 @@
+[
+    {
+        "id": "unbound",
+        "name": "Unbound",
+        "description": "A baseline humanoid lineage awaiting a model assignment.",
+        "enabled": true,
+        "models": {
+            "default": "",
+            "male": "",
+            "female": ""
+        },
+        "modifiers": {
+            "hp": 0,
+            "attack": 0,
+            "defense": 0,
+            "movement": 0,
+            "stamina": 0
+        },
+        "created_at": "2026-12-19T16:50:35+00:00",
+        "updated_at": "2026-12-19T16:50:35+00:00"
+    }
+]
