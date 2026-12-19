@@ -146,38 +146,43 @@ export function analyzeHumanoidRig(root) {
 export function createHumanoidRetargetProfile(sourceRoot, targetRoot, sourceClips = []) {
   const source = analyzeHumanoidRig(sourceRoot);
   const target = analyzeHumanoidRig(targetRoot);
-  const sourceByRole = Object.fromEntries(Object.entries(source.mapping).filter(([k]) => k !== '_confidence').map(([k, v]) => [k, v]));
-  const targetByRole = Object.fromEntries(Object.entries(target.mapping).filter(([k]) => k !== '_confidence').map(([k, v]) => [k, v]));
+  const sourceMeshes = [];
+  const targetMeshes = [];
+  sourceRoot.traverse(object => { if (object.isSkinnedMesh && object.skeleton) sourceMeshes.push(object); });
+  targetRoot.traverse(object => { if (object.isSkinnedMesh && object.skeleton) targetMeshes.push(object); });
+  const sourceMesh = sourceMeshes[0] || null;
+  const targetMesh = targetMeshes[0] || null;
+  const sourceByRole = Object.fromEntries(Object.entries(source.mapping).filter(([key]) => key !== '_confidence').map(([key, value]) => [key, value]));
+  const targetByRole = Object.fromEntries(Object.entries(target.mapping).filter(([key]) => key !== '_confidence').map(([key, value]) => [key, value]));
+  // SkeletonUtils walks target bones and looks up their source counterparts.
+  // Its names map is therefore targetBoneName -> sourceBoneName.
   const names = {};
-  for (const [role, sourceName] of Object.entries(sourceByRole)) {
-    if (targetByRole[role]) names[sourceName] = targetByRole[role];
+  for (const [role, targetName] of Object.entries(targetByRole)) {
+    if (sourceByRole[role]) names[targetName] = sourceByRole[role];
   }
   const clips = [];
   const failures = [];
-  for (const clip of sourceClips) {
-    try {
-      const converted = retargetClip(targetRoot, sourceRoot, clip, {
-        names,
-        hip: sourceByRole.hips || 'Hips',
-        scale: true,
-        preserveMatrix: true,
-      });
-      if (converted && converted.tracks?.length) {
-        converted.name = clip.name;
-        clips.push(converted);
-      } else {
-        failures.push({ clip: clip.name, reason: 'No compatible animation tracks were generated.' });
-      }
-    } catch (error) {
-      failures.push({ clip: clip.name, reason: error.message });
+  if (!sourceMesh) failures.push({ clip: '*', reason: 'Canonical SwarmLord source GLB has no SkinnedMesh skeleton.' });
+  if (!targetMesh) failures.push({ clip: '*', reason: 'Imported GLB has no SkinnedMesh skeleton to receive animations.' });
+  if (sourceMesh && targetMesh && target.usableHumanoid) {
+    for (const clip of sourceClips) {
+      try {
+        if (!clip.tracks?.length || !(clip.duration > 0)) { failures.push({ clip: clip.name, reason: 'Animation clip has no usable timed tracks.' }); continue; }
+        const converted = retargetClip(targetMesh, sourceMesh, clip, {
+          names, hip: sourceByRole.hips || 'Hips', scale: 1,
+          preserveBoneMatrix: true, preserveBonePositions: true,
+        });
+        if (converted && converted.tracks?.length) {
+          converted.name = clip.name;
+          // Convert SkinnedMesh-relative bone bindings into named-node tracks
+          // because the gameplay mixer is rooted at the imported scene Group.
+          for (const track of converted.tracks) track.name = track.name.replace(/^\.bones\[([^\]]+)\](\..+)$/, '$1$2');
+          clips.push(converted);
+        } else failures.push({ clip: clip.name, reason: 'No compatible animation tracks were generated.' });
+      } catch (error) { failures.push({ clip: clip.name, reason: error.message }); }
     }
+    targetMesh.skeleton.pose();
+    targetRoot.updateMatrixWorld(true);
   }
-  return {
-    source,
-    target,
-    roleMap: names,
-    clips,
-    failures,
-    status: !target.usableHumanoid ? 'FAIL' : (target.missingRequiredRoles.length || failures.length ? 'WARN' : 'PASS'),
-  };
+  return { source, target, roleMap: names, clips, failures, status: !target.usableHumanoid || !targetMesh ? 'FAIL' : (target.missingRequiredRoles.length || failures.length ? 'WARN' : 'PASS') };
 }
