@@ -192,6 +192,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_json_store(ACCOUNTS_FILE, $accounts);
     } elseif ($action === 'update_character_admin') {
         $charId = trim((string)($_POST['char_id'] ?? ''));
+        $editableCharacterExists = false;
+        foreach (get_all_characters() as $storedCharacter) {
+            if (is_array($storedCharacter) && admin_is_player_character($storedCharacter)
+                && (string)($storedCharacter['id'] ?? '') === $charId) {
+                $editableCharacterExists = true;
+                break;
+            }
+        }
+        if (!$editableCharacterExists) {
+            $err = 'That record is not a player character.';
+        }
+        if ($err !== '') { /* Reject non-character records before reading editable fields. */ } else {
         $name = trim((string)($_POST['name'] ?? ''));
         $raceId = trim((string)($_POST['race'] ?? ''));
         $gender = strtolower(trim((string)($_POST['gender'] ?? '')));
@@ -245,6 +257,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'delete_character_admin') {
         $charId = (string)($_POST['char_id'] ?? '');
+        $isPlayerCharacter = false;
+        foreach (get_all_characters() as $storedCharacter) {
+            if (is_array($storedCharacter) && admin_is_player_character($storedCharacter)
+                && (string)($storedCharacter['id'] ?? '') === $charId) {
+                $isPlayerCharacter = true;
+                break;
+            }
+        }
+        if (!$isPlayerCharacter) {
+            $err = 'That record is not a player character.';
+        } else {
         $res = delete_character($charId, null, true);
         if ($res['ok']) {
             $msg = "Deleted character {$charId}.";
@@ -252,11 +275,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $err = (string)($res['error'] ?? 'Delete failed');
         }
+        }
     }
 }
 
 $accounts = load_json_store(ACCOUNTS_FILE, 'default_accounts');
-$characters = get_all_characters();
+
+/**
+ * The characters store has historically contained a stray standalone minion
+ * payload (for example "First Thrall"). A player character must have its own
+ * character ID and an owning account. Never expose minion payloads as people.
+ */
+function admin_is_player_character(array $record): bool
+{
+    $id = trim((string)($record['id'] ?? ''));
+    $ownerId = trim((string)($record['account_id'] ?? $record['owner_id'] ?? ''));
+    return str_starts_with($id, 'char_') && $ownerId !== '';
+}
+
+$characters = array_values(array_filter(
+    get_all_characters(),
+    static fn($record): bool => is_array($record) && admin_is_player_character($record)
+));
 $raceDefinitions = swarmlord_load_definitions('races');
 $enabledRaces = array_values(array_filter($raceDefinitions, static fn($race) => is_array($race) && !empty($race['enabled'])));
 $logs = load_json_store(LOGS_FILE, static fn(): array => []);
