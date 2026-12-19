@@ -89,7 +89,7 @@ $landingConfig = [
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — Command the Swarm</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet">
   <script type="importmap">
     {
@@ -174,7 +174,7 @@ $landingConfig = [
     window.SWARMLORD_LANDING_CONFIG = <?= json_encode($landingConfig, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.SWARMLORD_LANDING_MINIONS = <?= json_encode($minionCatalog, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
   <script src="./assets/js/landing-logo-smoke.js?v=20261218-letter-smoke-1"></script>
   <script type="module" src="./assets/js/landing-showcase.js?v=20261218-rolling-showcase-terrain-1"></script>
 </body>

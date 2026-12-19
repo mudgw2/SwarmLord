@@ -138,7 +138,7 @@ if (!function_exists('render_header')) {
         $p = rtrim($publicPrefix, '/') . '/';
         echo '<!doctype html><html lang="en" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
             . h($title)
-            . '</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="../public/assets/css/admin-dashboard.css?v=20261219-css-extract-3" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg border-bottom border-secondary mb-4"><div class="container"><a class="navbar-brand" href="'
+            . '</title><link href="../public/assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet"><link href="../public/assets/css/admin-dashboard.css?v=20261219-css-extract-3" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg border-bottom border-secondary mb-4"><div class="container"><a class="navbar-brand" href="'
             . h($p)
             . 'roster.php">Swarmlord</a><div class="d-flex gap-2"><a class="btn btn-sm btn-outline-light" href="'
             . h($p)
@@ -151,7 +151,7 @@ if (!function_exists('render_header')) {
 if (!function_exists('render_footer')) {
     function render_footer(): void
     {
-        echo '</main><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script></body></html>';
+        echo '</main><script src="../public/assets/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script></body></html>';
     }
 }
 
