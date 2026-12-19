@@ -188,29 +188,49 @@ const clean=s=>String(s||'').replace(/^.*[|.]/,'').replace(/[^a-z0-9]/gi,'').toL
 async function readServerResponse(response){const raw=await response.text();let json=null;try{json=JSON.parse(raw);}catch(_){}return {raw,json,status:response.status,statusText:response.statusText,contentType:response.headers.get('content-type')||'(not provided)'};}
 function responseError(result){const prefix='HTTP '+result.status+' '+result.statusText+' | Content-Type: '+result.contentType;const detail=result.json?(result.json.error||JSON.stringify(result.json,null,2)):result.raw;return prefix+'\\n\\n'+(detail||'(empty response body)');}
 async function post(data){await refreshCsrf();const body=new FormData();for(const [k,v] of Object.entries(data))body.append(k,typeof v==='string'?v:JSON.stringify(v));body.append('_csrf',csrf);const r=await fetch(location.href,{method:'POST',body,credentials:'same-origin',headers:{'X-CSRF-Token':csrf}});const result=await readServerResponse(r);if(!result.json)throw Error(responseError(result));if(!r.ok||!result.json.ok)throw Error(responseError(result));return result.json;}
-async function inspect(row){const id=row.dataset.modelId,button=row.querySelector('.inspect-btn');button.disabled=true;button.textContent='Inspecting…';const reportEl=row.querySelector('.report');try{
- const assetUrl=row.querySelector('.inspect-btn').dataset.url||row.querySelector('.model-asset-url')?.value;
- const model=window.SW_MODELS?.[id];const url=model?.asset_url;
- if(!url)throw Error('Model asset URL was not supplied by the manager.');
- const gltf=await loader.loadAsync(new URL(url,location.href).href);
- const bones=[],skinned=[],meshes=[],nodes=[];gltf.scene.traverse(o=>{if(o.name)nodes.push(o.name);if(o.isBone)bones.push({name:o.name,parent:o.parent?.name||null});if(o.isSkinnedMesh)skinned.push({name:o.name,bones:o.skeleton?.bones?.length||0});if(o.isMesh)meshes.push(o.name);});
- const clips=(gltf.animations||[]).map(c=>({name:c.name,duration:+c.duration.toFixed(3),tracks:c.tracks.length,unmatched:[...new Set(c.tracks.map(t=>t.name.split('.')[0].replace(/^.*\//,'')))].filter(n=>!nodes.includes(n)&&!nodes.some(x=>clean(x)===clean(n)))}));
- const boneMap={};for(const [slot,aliases] of Object.entries(canonical)){const found=bones.find(b=>aliases.includes(clean(b.name)))||bones.find(b=>aliases.some(a=>clean(b.name).includes(a)));if(found)boneMap[slot]=found.name;}
- const required=['hips','head','leftUpperArm','rightUpperArm','leftUpperLeg','rightUpperLeg'];const missing=required.filter(k=>!boneMap[k]);
- const idle=clips.find(c=>/idle|stand|breath/i.test(c.name)),move=clips.find(c=>/walk|run|locomotion|move/i.test(c.name));
- const checks=[
- {name:'GLB parsed by Three.js GLTFLoader',passed:true,detail:'Binary glTF parsed and scene instantiated.'},
- {name:'Renderable mesh geometry',passed:meshes.length>0,detail:meshes.length+' mesh objects found.'},
- {name:'Skinned character mesh',passed:skinned.length>0,detail:skinned.length+' skinned meshes found.'},
- {name:'Usable humanoid skeleton',passed:bones.length>=15&&skinned.some(s=>s.bones>=15),detail:bones.length+' bones; skinned skeleton sizes: '+skinned.map(s=>s.bones).join(', ')},
- {name:'Required humanoid bone mapping',passed:missing.length===0,detail:missing.length?'Missing canonical slots: '+missing.join(', '):'Required body slots mapped.'},
- {name:'Native idle animation',passed:!!idle,detail:idle?idle.name:'No idle/standing/breathing clip detected.'},
- {name:'Native locomotion animation',passed:!!move,detail:move?move.name:'No walk/run/movement clip detected.'}
- ];
- const warnings=[];if(!clips.some(c=>/attack|swing|slash|strike|melee|combat/i.test(c.name)))warnings.push('No native combat/attack animation detected. Combat animation support may require a later retargeting/configuration step.');if(clips.some(c=>c.unmatched.length))warnings.push('One or more animation tracks do not resolve to a scene node by name.');
- const result={checks,warnings,asset:{meshCount:meshes.length,skinnedMeshCount:skinned.length,boneCount:bones.length,animations:clips.length,bounds:null},skeleton:{bones,skinned},animations:clips,profile:{schema:'swarmlord.model-profile.v1',boneMap,boneNames:bones.map(b=>b.name),animations:{idle:idle?.name||null,move:move?.name||null,attack:clips.find(c=>/attack|swing|slash|strike|melee|combat/i.test(c.name))?.name||null,native:clips.map(c=>c.name)}}};
- const saved=await post({action:'inspection',model_id:id,report:result});reportEl.textContent=JSON.stringify({...result,status:saved.status,failures:saved.failures},null,2);button.textContent='Inspection complete';location.reload();
- }catch(e){reportEl.textContent='INSPECTION ERROR\n'+e.message;button.textContent='Retry inspection';button.disabled=false;}}
+let canonicalGltfPromise=null;
+async function getCanonicalGltf(){
+ if(!canonicalGltfPromise)canonicalGltfPromise=loader.loadAsync(new URL('../public/assets/models/core-humanoid.glb',location.href).href).catch(error=>{canonicalGltfPromise=null;throw error;});
+ return canonicalGltfPromise;
+}
+async function inspect(row){
+ const id=row.dataset.modelId,button=row.querySelector('.inspect-btn');button.disabled=true;button.textContent='Inspecting…';const reportEl=row.querySelector('.report');
+ try{
+  const model=window.SW_MODELS?.[id],url=model?.asset_url;
+  if(!url)throw Error('Model asset URL was not supplied by the manager.');
+  const gltf=await loader.loadAsync(new URL(url,location.href).href);
+  const bones=[],skinned=[],meshes=[],nodes=[];
+  gltf.scene.traverse(o=>{if(o.name)nodes.push(o.name);if(o.isBone)bones.push({name:o.name,parent:o.parent?.name||null});if(o.isSkinnedMesh)skinned.push({name:o.name,bones:o.skeleton?.bones?.length||0});if(o.isMesh)meshes.push(o.name);});
+  const clips=(gltf.animations||[]).map(c=>({name:c.name,duration:+c.duration.toFixed(3),tracks:c.tracks.length,unmatched:[...new Set(c.tracks.map(t=>t.name.split('.')[0].replace(/^.*\\//,'')))].filter(n=>!nodes.includes(n)&&!nodes.some(x=>clean(x)===clean(n)))}));
+  const sourceGltf=await getCanonicalGltf();
+  const adaptation=createHumanoidRetargetProfile(sourceGltf.scene,gltf.scene,sourceGltf.animations||[]);
+  const required=adaptation.target.requiredRoles,missing=adaptation.target.missingRequiredRoles;
+  const checks=[
+   {name:'GLB parsed by Three.js GLTFLoader',passed:true,detail:'Binary glTF parsed and scene instantiated.'},
+   {name:'Renderable mesh geometry',passed:meshes.length>0,detail:meshes.length+' mesh objects found.'},
+   {name:'Skinned character mesh',passed:skinned.length>0,detail:skinned.length+' skinned meshes found.'},
+   {name:'Humanoid anatomy inference',passed:adaptation.target.usableHumanoid,detail:adaptation.target.boneCount+' bones; inferred '+(required.length-missing.length)+'/'+required.length+' required semantic roles. Missing: '+(missing.join(', ')||'none')+'.'},
+   {name:'SwarmLord animation translation',passed:adaptation.clips.length>0,detail:adaptation.clips.length+' gameplay clips translated to the imported rig; '+adaptation.failures.length+' failed.'}
+  ];
+  const warnings=[];
+  if(!clips.length)warnings.push('No native animation clips. SwarmLord animations are supplied by the generated rig adapter when retargeting succeeds.');
+  if(adaptation.failures.length)warnings.push('Some SwarmLord animation clips could not be translated. See failedAnimations.');
+  if(missing.length)warnings.push('Some anatomical roles could not be inferred confidently. The model may have limited gameplay motion.');
+  const result={
+   checks,warnings,compatibility:adaptation.status,
+   asset:{meshCount:meshes.length,skinnedMeshCount:skinned.length,boneCount:bones.length,embeddedAnimations:clips.length,retargetedAnimations:adaptation.clips.length},
+   skeleton:{bones,skinned},nativeAnimations:clips,
+   profile:{
+    schema:'swarmlord.model-profile.v2',assetUrl:url,
+    adapter:{roleMap:adaptation.roleMap,confidence:adaptation.target.confidence,missingRequiredRoles:missing,status:adaptation.status},
+    animations:{retargeted:adaptation.clips.map(c=>({name:c.name,duration:+c.duration.toFixed(3),trackCount:c.tracks.length})),failed:adaptation.failures,native:clips.map(c=>c.name)}
+   }
+  };
+  const saved=await post({action:'inspection',model_id:id,report:result});
+  reportEl.textContent=JSON.stringify({...result,status:saved.status,failures:saved.failures},null,2);
+  button.textContent='Inspection complete';location.reload();
+ }catch(e){reportEl.textContent='INSPECTION ERROR\\n'+e.message;button.textContent='Retry inspection';button.disabled=false;}
+}
 document.querySelectorAll('.model-row').forEach(row=>row.querySelector('.inspect-btn').addEventListener('click',()=>inspect(row)));
 document.getElementById('upload-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const status=document.getElementById('upload-status'),button=e.submitter,wrap=document.getElementById('upload-response-wrap'),responseBox=document.getElementById('upload-response'),responseTitle=document.getElementById('upload-response-title'),meta=document.getElementById('upload-response-meta');button.disabled=true;status.textContent='Uploading…';wrap.hidden=false;responseTitle.textContent='Upload server response';responseBox.textContent='Waiting for server response…';meta.textContent='';try{await refreshCsrf();const fd=new FormData(form);fd.set('_csrf',csrf);fd.append('action','upload');const r=await fetch(location.href,{method:'POST',body:fd,credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});const result=await readServerResponse(r);meta.textContent='HTTP '+result.status+' · '+result.contentType;responseBox.textContent=result.json?JSON.stringify(result.json,null,2):result.raw||'(The server returned an empty response body.)';if(!result.json)throw Error(responseError(result));if(!r.ok||!result.json.ok)throw Error(responseError(result));const j=result.json;window.SW_MODELS=window.SW_MODELS||{};window.SW_MODELS[j.model.id]=j.model;status.textContent='Uploaded. Starting inspection…';const row=document.createElement('div');row.className='model-row';row.dataset.modelId=j.model.id;row.innerHTML='<strong></strong><div class="report mt-2">Inspection queued…</div><button class="btn btn-sm btn-outline-info inspect-btn" type="button">Inspect</button>';row.querySelector('strong').textContent=j.model.name;document.querySelector('.panel .model-row')?.before(row)||document.querySelector('.panel .muted.mb-0')?.replaceWith(row);row.querySelector('button').addEventListener('click',()=>inspect(row));await inspect(row);}catch(err){status.textContent='Upload/inspection failed. Full response is shown below.';responseTitle.textContent='Upload error — complete server response';responseBox.textContent=err.message+'\\n\\n'+responseBox.textContent;}finally{button.disabled=false;}});
 document.querySelectorAll('.approve-btn').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Approve this model for future character assignment?'))return;button.disabled=true;try{await post({action:'approve',model_id:button.dataset.id});location.reload();}catch(e){alert(e.message);button.disabled=false;}}));
