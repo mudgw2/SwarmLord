@@ -1,7 +1,7 @@
 import { createTerrainModel } from './seed-terrain.js?v=20261218-ground-revision-1';
 import { createVillage } from './village.js?v=20261218-sheep-original-mesh-2';
 import { createWorldStage } from './chunk-stream.js?v=20261218-distant-world-gap-fix-1';
-import { createSwarmSimulation } from './swarm-sim.js?v=20261219-cloth-module-1';
+import { createSwarmSimulation } from './swarm-sim.js?v=20261219-universal-rig-adapter-1';
 import { createHudAndMap } from './hud-map.js?v=20261219-map-module-split-1';
 import { initMinionManagement } from './minion-management.js?v=20261218-minion-spec-hero-1';
 import { startWorldFrameLoop } from './frame-loop.js?v=20261219-frame-loop-module-1';
