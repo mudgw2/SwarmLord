@@ -132,7 +132,7 @@ if (function_exists('render_header')) {
 ?>
   
 
-  <div class="container-fluid" style="max-width: 1280px;">
+  <div class="container-fluid roster-container">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <div class="sl-roster-heading">
         <div class="sl-page-brand">

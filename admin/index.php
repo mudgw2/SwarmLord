@@ -138,7 +138,7 @@ if (!function_exists('render_header')) {
         $p = rtrim($publicPrefix, '/') . '/';
         echo '<!doctype html><html lang="en" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
             . h($title)
-            . '</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg border-bottom border-secondary mb-4"><div class="container"><a class="navbar-brand" href="'
+            . '</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="../public/assets/css/admin-dashboard.css?v=20261219-css-extract-3" rel="stylesheet"></head><body class="bg-dark text-light"><nav class="navbar navbar-expand-lg border-bottom border-secondary mb-4"><div class="container"><a class="navbar-brand" href="'
             . h($p)
             . 'roster.php">Swarmlord</a><div class="d-flex gap-2"><a class="btn btn-sm btn-outline-light" href="'
             . h($p)
@@ -338,19 +338,19 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                   <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>" />
                   <td class="fw-semibold"><?= h((string)($c['name'] ?? '')) ?></td>
                   <td><?= h((string)($c['archetype'] ?? '')) ?></td>
-                  <td style="width: 75px;">
+                  <td class="admin-col-level">
                     <input type="number" name="level" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['level'] ?? 1) ?>" min="1" max="99" />
                   </td>
-                  <td style="width: 90px;">
+                  <td class="admin-col-xp">
                     <input type="number" name="xp" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['xp'] ?? 0) ?>" min="0" />
                   </td>
-                  <td style="width: 85px;">
+                  <td class="admin-col-morality">
                     <input type="number" name="morality" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['morality'] ?? 0) ?>" min="-100" max="100" />
                   </td>
-                  <td style="width: 80px;">
+                  <td class="admin-col-swarm-cap">
                     <input type="number" name="swarm_cap" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= (int)($c['swarm_cap'] ?? 20) ?>" min="5" max="100" />
                   </td>
-                  <td style="width: 140px;">
+                  <td class="admin-col-zone">
                     <input type="text" name="zone" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= h((string)($c['zone'] ?? 'Ashen Hollow')) ?>" />
                   </td>
                   <td class="text-end text-nowrap">

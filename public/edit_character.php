@@ -146,7 +146,7 @@ $weaponGearOptions = [
   <link href="assets/css/edit-character.css?v=20261219-css-extract-2" rel="stylesheet">
 </head>
 <body class="p-3 p-md-4">
-  <div class="container-fluid" style="max-width: 1200px;">
+  <div class="container-fluid edit-character-container">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
       <div>
         <h1 class="h3 mb-0 text-info">Character Editor</h1>
