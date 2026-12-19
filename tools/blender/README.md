@@ -55,3 +55,38 @@ This commit adds the repeatable Blender starting scene only. It does not modify
 `core-humanoid.glb`, existing equipment assets, or the in-game equipment renderer.
 The first garment should be a simple short-sleeved shirt/tunic, validated through the
 existing animation set before robes or cloaks are attempted.
+
+## Admin gear generation
+
+The Objects admin catalog now has a **Generate 3D** action for saved items whose
+`glb_url` is empty. The action launches Blender in background mode and writes:
+
+- Definition: `data/gear/<gear-id>.json`
+- Model: `public/assets/models/gear/<gear-id>.glb`
+
+Existing GLB-backed items are not regenerated. Existing per-item JSON definitions
+are not overwritten by the catalog backfill. Saving an item updates its matching JSON
+definition.
+
+### Server requirements
+
+- Blender 4.x installed on the same machine as the PHP/Apache application.
+- The PHP/Apache service account must be allowed to execute Blender and write to
+  `data/gear/` and `public/assets/models/gear/`.
+- PHP must have `proc_open` enabled.
+- Set the environment variable `SWARMLORD_BLENDER_BIN` to the absolute Blender
+  executable path if `blender` is not available in the web server's PATH.
+
+Example Linux value: `/usr/bin/blender`.
+
+The admin action is synchronous: the browser waits while Blender generates and exports
+the model. Allow sufficient PHP/Apache execution time for Blender startup and export.
+
+### Current generator scope
+
+`generate_gear.py` is a deterministic first-pass procedural geometry engine. It
+currently constructs a forged open-face helmet with cheek guards, brow reinforcement,
+rivets and nasal guard; a tapered blade or hardwood staff; and basic torso/leg armor.
+It does not call Gemini or any other AI service yet. The goal of this first integration
+is to validate the complete admin → JSON definition → Blender → GLB → catalog pipeline.
+The generated models still require visual review before being treated as production art.
