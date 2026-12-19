@@ -71,7 +71,6 @@ render_header('Race Management','admin','../public/');
 #raceEditorTabs .nav-link{color:#aebdce;background:transparent;border-color:transparent}
 #raceEditorTabs .nav-link.active{color:#67e8f9;background:#172334;border-color:#334155 #334155 #172334}
 </style>
-<script type="importmap">{"imports":{"three":"../public/assets/vendor/three/0.170.0/build/three.module.js","three/addons/":"../public/assets/vendor/three/0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -122,4 +121,4 @@ document.querySelectorAll('.race-model-path').forEach(el=>el.addEventListener('i
 document.getElementById('race-preview-tab')?.addEventListener('shown.bs.tab',()=>{if(renderer){const r=canvas.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);}refreshRacePreview();});
 if(selectedModelPath())refreshRacePreview();
 </script>
-<?php render_footer(); ?>
+<?php render_footer('../public/'); ?>
