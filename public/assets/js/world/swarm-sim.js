@@ -156,9 +156,12 @@ export function createSwarmSimulation({
   let playerBuildToken = 0;
   let playerGearRefreshToken = 0;
   const playerCreationToken = playerBuildToken;
+  const resolvePlayerGlbUrl = (config = characterConfig) =>
+    String(config?.model_asset_url || config?.model_glb_url || config?.glb_url || config?.avatar_glb || glbUrl);
+  let activePlayerGlbUrl = resolvePlayerGlbUrl();
 
   createAvatarInstance({
-    glbUrl,
+    glbUrl: activePlayerGlbUrl,
     archetype: characterConfig?.archetype || 'Broodbinder',
     morality,
     tintHex: coatHex,
@@ -1358,6 +1361,34 @@ export function createSwarmSimulation({
         }
       }
       const refreshToken = ++playerGearRefreshToken;
+      const requestedGlbUrl = resolvePlayerGlbUrl();
+      if (requestedGlbUrl !== activePlayerGlbUrl) {
+        // A model assignment is a geometry/rig replacement, not an appearance
+        // tint update. Build the new adapter-backed avatar before removing the
+        // working one so a failed GLB never leaves the player invisible.
+        const nextAvatar = await createAvatarInstance({
+          glbUrl: requestedGlbUrl,
+          archetype: characterConfig.archetype || 'Broodbinder',
+          morality: Number(characterConfig.morality ?? 0),
+          tintHex: characterConfig.coat_hex || '#4b5563',
+          accentHex: characterConfig.accent_hex || '#f59e0b',
+          idleClip: 'Idle_A',
+          moveClip: 'Walk',
+          castShadow: true,
+          receiveShadow: true,
+        });
+        if (refreshToken !== playerGearRefreshToken) {
+          nextAvatar.dispose?.();
+          return false;
+        }
+        await attachPlayerGear(nextAvatar, characterConfig);
+        const previousAvatar = playerAvatar;
+        if (previousAvatar?.root?.parent === playerGroup) playerGroup.remove(previousAvatar.root);
+        playerAvatar = nextAvatar;
+        playerGroup.add(nextAvatar.root);
+        activePlayerGlbUrl = requestedGlbUrl;
+        previousAvatar?.dispose?.();
+      }
       if (!playerAvatar) return true; // initial build reads the latest shared config
       playerAvatar.applyAppearance?.({
         archetype: characterConfig.archetype || 'Broodbinder',
