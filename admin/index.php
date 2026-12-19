@@ -345,6 +345,9 @@ render_header('Admin Backend', 'admin', $publicPrefix);
       Audit Log
     </button>
   </li>
+  <li class="nav-item" role="presentation">
+    <a class="nav-link text-warning" href="api.php">API</a>
+  </li>
 </ul>
 
 <div class="tab-content">
