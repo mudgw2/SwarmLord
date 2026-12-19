@@ -20,8 +20,8 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
   <script type="importmap">
     {
       "imports": {
-        "three": "<?= h($basePrefix) ?>assets/vendor/three/0.170.0/build/three.module.js",
-        "three/addons/": "<?= h($basePrefix) ?>assets/vendor/three/0.170.0/examples/jsm/"
+        "three": "./<?= h($basePrefix) ?>assets/vendor/three/0.170.0/build/three.module.js",
+        "three/addons/": "./<?= h($basePrefix) ?>assets/vendor/three/0.170.0/examples/jsm/"
       }
     }
   </script>

@@ -94,8 +94,8 @@ $landingConfig = [
   <script type="importmap">
     {
       "imports": {
-        "three": "assets/vendor/three/0.170.0/build/three.module.js",
-        "three/addons/": "assets/vendor/three/0.170.0/examples/jsm/"
+        "three": "./assets/vendor/three/0.170.0/build/three.module.js",
+        "three/addons/": "./assets/vendor/three/0.170.0/examples/jsm/"
       }
     }
   </script>
