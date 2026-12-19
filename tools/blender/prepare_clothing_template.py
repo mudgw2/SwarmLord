@@ -81,7 +81,7 @@ def main():
     body.data.name = "REFERENCE_BODY_MESH"
     rig.data.pose_position = "REST"
     rig.show_in_front = True
-    rig.display_type = "STICK"
+    rig.data.display_type = "STICK"
 
     reference = get_or_create_collection(REFERENCE_COLLECTION)
     garment = get_or_create_collection(GARMENT_COLLECTION)
