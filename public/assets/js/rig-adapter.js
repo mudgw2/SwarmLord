@@ -142,7 +142,7 @@ function inferSpatialRoles(bones, mapped) {
     armCandidates.sort((a, b) => lateral(a) - lateral(b));
     set(side + 'UpperArm', armCandidates[0], 0.2);
     const armRemainder = armCandidates.filter(b => b.name !== mapped[side + 'UpperArm']);
-    armRemainder.sort((a, b) => lateral(b) - lateral(a));
+    armRemainder.sort((a, b) => lateral(a) - lateral(b));
     set(side + 'LowerArm', armRemainder[0], 0.16);
     set(side + 'Hand', armRemainder[1], 0.12);
 
@@ -151,8 +151,8 @@ function inferSpatialRoles(bones, mapped) {
     set(side + 'UpperLeg', legCandidates[0], 0.2);
     const lowerCandidates = legCandidates.filter(b => b.name !== mapped[side + 'UpperLeg']);
     lowerCandidates.sort((a, b) => positions.get(a).y - positions.get(b).y);
-    set(side + 'LowerLeg', lowerCandidates[0], 0.16);
-    set(side + 'Foot', lowerCandidates[lowerCandidates.length - 1], 0.12);
+    set(side + 'LowerLeg', lowerCandidates[lowerCandidates.length - 1], 0.16);
+    set(side + 'Foot', lowerCandidates[0], 0.12);
   }
 }
 
