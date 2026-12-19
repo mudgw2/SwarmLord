@@ -236,6 +236,8 @@ render_header('Admin Backend', 'admin', $publicPrefix);
   <div class="d-flex gap-2">
     <a href="minions.php" class="btn btn-sm btn-outline-warning">Minions</a>
     <a href="objects.php" class="btn btn-sm btn-outline-info">Objects &amp; Gear</a>
+    <a href="races.php" class="btn btn-sm btn-outline-info">Races</a>
+    <a href="classes.php" class="btn btn-sm btn-outline-warning">Classes</a>
   </div>
 </div>
 
