@@ -179,58 +179,38 @@ function resolveGearSpec(slot, itemId, charCfg) {
   const lowerId = cleanId.toLowerCase();
   if (!cleanId || lowerId === 'none') return null;
 
-  const catalogEntry = GEAR_GLB_CATALOG[cleanId] || GEAR_GLB_CATALOG[lowerId] || null;
+  // The administrator's Objects & Gear catalog is the sole item definition.
+  // Do not silently resurrect stale per-character maps or frontend constants.
   const objRecord = findObjectCatalogRecord(cleanId, lowerId, charCfg);
-  const customGlbMap = charCfg?.gear_models || charCfg?.gearGlb || null;
-  const customEntry =
-    customGlbMap && typeof customGlbMap === 'object'
-      ? customGlbMap[cleanId] || customGlbMap[lowerId] || customGlbMap[slot] || null
-      : null;
+  if (!objRecord) {
+    console.error(`[avatarGear] Equipped item "${cleanId}" is not present in the admin Objects & Gear catalog.`);
+    return null;
+  }
 
-  const configuredGlbUrl =
-    extractUrl(customEntry) ||
-    extractUrl(catalogEntry) ||
-    extractUrl(objRecord) ||
-    null;
-  // Always respect the model URL saved in the admin catalog; never substitute a sample asset.
-  const glbUrl = configuredGlbUrl;
-
-  const normalizedCustom =
-    typeof customEntry === 'object' && customEntry !== null ? customEntry : {};
-  const normalizedObj =
-    typeof objRecord === 'object' && objRecord !== null
-      ? {
-          modelKey: objRecord.model_key || objRecord.modelKey || cleanId,
-          coatHex: objRecord.coat_hex || objRecord.coatHex || null,
-          accentHex: objRecord.accent_hex || objRecord.accentHex || null,
-          ...(Object.prototype.hasOwnProperty.call(objRecord, 'center_bounds') ? { centerBounds: Boolean(objRecord.center_bounds) } : {}),
-          ...(Object.prototype.hasOwnProperty.call(objRecord, 'target_height') ? { targetHeight: Number(objRecord.target_height) } : {}),
-          ...(Array.isArray(objRecord.pos) ? { pos: objRecord.pos } : {}),
-          ...(Array.isArray(objRecord.rot) ? { rot: objRecord.rot } : {}),
-          ...(Object.prototype.hasOwnProperty.call(objRecord, 'scale') ? { scale: Number(objRecord.scale) } : {}),
-          ...(Array.isArray(objRecord.grip_point) ? { gripPoint: objRecord.grip_point } : {}),
-          ...(Array.isArray(objRecord.grip_rotation) ? { gripRotation: objRecord.grip_rotation } : {}),
-          ...(Array.isArray(objRecord.hand_offset) ? { handOffset: objRecord.hand_offset } : {}),
-          ...(Array.isArray(objRecord.hand_rotation) ? { handRotation: objRecord.hand_rotation } : {}),
-          ...(objRecord.cloth && typeof objRecord.cloth === 'object' ? { cloth: objRecord.cloth } : {}),
-        }
-      : {};
-
-  return {
+  const glbUrl = extractUrl(objRecord) || null;
+  const spec = {
     itemId: cleanId,
     lowerId,
-    glbUrl: glbUrl || null,
-    pos: [0, 0, 0],
-    rot: [0, 0, 0],
-    scale: 1.0,
-    // Weapon GLBs are authored around their grip/origin. Centering their
-    // bounding box moves the grip away from the hand and causes bad fitting.
-    centerBounds: slot !== 'weapon',
-    targetHeight: null,
-    ...normalizedObj,
-    ...(catalogEntry || {}),
-    ...normalizedCustom,
+    glbUrl,
+    modelKey: objRecord.model_key || cleanId,
+    coatHex: objRecord.coat_hex || null,
+    accentHex: objRecord.accent_hex || null,
+    pos: Array.isArray(objRecord.pos) ? objRecord.pos : [0, 0, 0],
+    rot: Array.isArray(objRecord.rot) ? objRecord.rot : [0, 0, 0],
+    scale: Number.isFinite(Number(objRecord.scale)) ? Number(objRecord.scale) : 1,
+    centerBounds: Object.prototype.hasOwnProperty.call(objRecord, 'center_bounds')
+      ? Boolean(objRecord.center_bounds)
+      : slot !== 'weapon',
+    targetHeight: Number.isFinite(Number(objRecord.target_height)) && Number(objRecord.target_height) > 0
+      ? Number(objRecord.target_height)
+      : null,
+    cloth: objRecord.cloth && typeof objRecord.cloth === 'object' ? objRecord.cloth : null,
+    gripPoint: Array.isArray(objRecord.grip_point) ? objRecord.grip_point : undefined,
+    gripRotation: Array.isArray(objRecord.grip_rotation) ? objRecord.grip_rotation : undefined,
+    handOffset: Array.isArray(objRecord.hand_offset) ? objRecord.hand_offset : undefined,
+    handRotation: Array.isArray(objRecord.hand_rotation) ? objRecord.hand_rotation : undefined,
   };
+  return spec;
 }
 
 function cloneGlbScene(scene) {
@@ -854,7 +834,15 @@ export async function attachPlayerGear(avatarInst, charCfg = {}) {
     if (!spec) continue;
     let node = spec.glbUrl ? await buildGlbGearNode(spec, { castShadow: true, receiveShadow: false }) : null;
     if (tokenRef.cancelled) return false;
-    if (!node) node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
+    if (!node && spec.glbUrl) {
+      // A configured admin GLB failing to load is an asset error, not permission
+      // to display an unrelated procedural/legacy model in its place.
+      console.error(`[avatarGear] Admin-configured GLB failed for item "${spec.itemId}": ${spec.glbUrl}`);
+      continue;
+    }
+    if (!node && !spec.glbUrl) {
+      node = createFallbackSlotMesh(target.slot, spec.itemId, coatColor, accentColor);
+    }
     if (!node) continue;
     // Floor-length robes must be fitted to the complete body and follow the
     // pelvis, not be squeezed into the short chest-only torso region.
