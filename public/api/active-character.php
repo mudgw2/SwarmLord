@@ -13,7 +13,12 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
 try {
-    $user = require_login();
+    $user = current_user();
+    if (!$user) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'Authentication required.']);
+        exit;
+    }
     $characterId = (string)($_SESSION['active_character_id'] ?? '');
     $character = $characterId !== '' ? find_character_by_id($characterId) : null;
 
