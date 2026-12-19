@@ -395,7 +395,7 @@ render_header('Admin Backend', 'admin', $publicPrefix);
                     <input type="text" name="zone" form="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="form-control form-control-sm bg-black text-light border-secondary" value="<?= h((string)($c['zone'] ?? 'Ashen Hollow')) ?>" />
                   </td>
                   <td class="text-end text-nowrap">
-                    <form method="post" id="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="d-inline">
+                    <form method="post" action="<?= h((string)($_SERVER['SCRIPT_NAME'] ?? 'index.php')) ?>" id="admin-character-<?= h((string)($c['id'] ?? '')) ?>" class="d-inline">
                       <?= swarmlord_csrf_field() ?>
                       <input type="hidden" name="action" value="update_character_admin">
                       <input type="hidden" name="char_id" value="<?= h((string)($c['id'] ?? '')) ?>">
