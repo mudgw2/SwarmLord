@@ -48,7 +48,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
         </li>
         <?php if ($user && ($user['role'] ?? '') === 'admin'): ?>
           <li class="nav-item">
-            <a class="nav-link text-info <?= $activeNav === 'admin' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>../admin/index.php">Admin Backend</a>
+            <a class="nav-link text-info <?= $activeNav === 'admin' ? 'active' : '' ?>" href="<?= h($basePrefix) ?>../admin/index.php" target="_blank" rel="noopener">Admin Backend <span class="small opacity-75">(new tab)</span></a>
           </li>
         <?php endif; ?>
       </ul>
