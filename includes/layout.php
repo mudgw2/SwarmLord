@@ -12,7 +12,7 @@ function render_header(string $title, string $activeNav = 'landing', string $bas
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><?= h($title) ?> — <?= h(APP_NAME) ?></title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="<?= h($basePrefix) ?>assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet" />
   <link href="<?= h($basePrefix) ?>assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet" />
   <?php foreach ($pageStyles as $pageStyle): ?>
     <link href="<?= h($basePrefix . ltrim((string)$pageStyle, '/')) ?>?v=20261219-css-extract-2" rel="stylesheet" />
@@ -77,7 +77,7 @@ function render_footer(): void {
     <?= h(APP_NAME) ?> Self-Hosted Web Stack · PHP, JavaScript, HTML, CSS &amp; Bootstrap
   </div>
 </footer>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="<?= h($basePrefix) ?>assets/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
 <?php

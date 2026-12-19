@@ -107,7 +107,7 @@ $initialCount = max(0, min(5000, count(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — 3D World</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/css/swarmlord.css?v=20261218-silver-gold-glass-1" rel="stylesheet">
   <link href="assets/css/inventoryGearUi.css" rel="stylesheet">
   <link href="assets/css/arpgHud.css?v=20261218-metallic-hotbar-telemetry-2" rel="stylesheet">

@@ -112,7 +112,7 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord Admin — Minion Catalog & Procedural Morph</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../public/assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
   <script type="importmap">
     {
       "imports": {
