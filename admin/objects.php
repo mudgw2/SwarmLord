@@ -200,18 +200,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_file($script)) throw new RuntimeException('Blender generator script is missing: tools/blender/generate_gear.py');
             $command = escapeshellarg($blender) . ' --background --factory-startup --python ' . escapeshellarg($script)
                 . ' -- --definition ' . escapeshellarg($definitionPath) . ' --output ' . escapeshellarg($outputPath);
-            $pipes = [];
-            $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, SWARMLORD_ROOT);
+            $logPath = $gearDir . '/.' . $safeId . '.generation.log';
+            $command .= ' > ' . escapeshellarg($logPath) . ' 2>&1';
+            $process = proc_open($command, [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r']], $pipes, SWARMLORD_ROOT);
             if (!is_resource($process)) throw new RuntimeException('Could not start Blender. Set SWARMLORD_BLENDER_BIN to the Blender executable path.');
-            fclose($pipes[0]);
-            stream_set_timeout($pipes[1], 300);
-            stream_set_timeout($pipes[2], 300);
-            $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
-            $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
             $exitCode = proc_close($process);
+            $detail = is_file($logPath) ? (string)file_get_contents($logPath) : '';
+            @unlink($logPath);
             if ($exitCode !== 0 || !is_file($outputPath) || filesize($outputPath) < 256) {
-                $detail = trim((string)$stderr . "\n" . (string)$stdout);
-                throw new RuntimeException('Blender generation failed (exit ' . $exitCode . '). ' . substr($detail, -1800));
+                throw new RuntimeException('Blender generation failed (exit ' . $exitCode . '). ' . substr(trim($detail), -1800));
             }
             $objects[$targetIndex]['glb_url'] = './assets/models/gear/' . $safeId . '.glb';
             if (!swarmlord_save_objects($objects)) throw new RuntimeException('Model generated, but catalog update failed. GLB is at public/assets/models/gear/' . $safeId . '.glb');
