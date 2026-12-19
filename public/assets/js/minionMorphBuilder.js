@@ -480,21 +480,31 @@ function attachWingPivot(parentGroup, wingParts, coatMat, accentMat, xPos, yPos,
   const pivot = new THREE.Group();
   pivot.position.set(xPos, yPos, zPos);
 
+  // Keep the existing wing geometry in precisely the same rest position.
+  // The secondary pivot is placed halfway along the wing and the mesh is
+  // offset back into its original coordinates beneath that pivot.
+  const elbowPivot = new THREE.Group();
+  const elbowOffset = 0.46;
+  elbowPivot.position.x = side * elbowOffset;
+
   if (wingParts.coatGeo) {
     const mCoat = new THREE.Mesh(wingParts.coatGeo, coatMat);
+    mCoat.position.x = -side * elbowOffset;
     mCoat.castShadow = false;
     mCoat.receiveShadow = false;
-    pivot.add(mCoat);
+    elbowPivot.add(mCoat);
   }
   if (wingParts.accentGeo) {
     const mAcc = new THREE.Mesh(wingParts.accentGeo, accentMat);
+    mAcc.position.x = -side * elbowOffset;
     mAcc.castShadow = false;
     mAcc.receiveShadow = false;
-    pivot.add(mAcc);
+    elbowPivot.add(mAcc);
   }
 
+  pivot.add(elbowPivot);
   parentGroup.add(pivot);
-  return { pivot, side };
+  return { pivot, elbowPivot, side };
 }
 
 function buildProceduralMinion(spec, coatMat, accentMat, motionSeed = 0) {
@@ -594,9 +604,18 @@ export function applyMinionFlightMotion(object3d, timeSec, speed = 0, options = 
     const sideBias = wing.side < 0 ? asymmetry : -asymmetry;
     // Z drives the powerful up/down stroke. X twists the trailing edge and Y
     // sweeps the wing slightly back on recovery, avoiding a flat propeller flap.
-    wing.pivot.rotation.z = wing.side * primaryWave * flapAmp + sideBias;
+    wing.pivot.rotation.z = wing.side * primaryWave * flapAmp * 0.78 + sideBias;
     wing.pivot.rotation.x = 0.08 + recovery * 0.12;
     wing.pivot.rotation.y = wing.side * (0.045 + Math.max(0, recovery) * 0.075);
+
+    // The outer wing follows the shoulder with a small phase lag. It flexes
+    // more on recovery and opens on the power stroke, giving the existing
+    // silhouette a natural two-section wing motion without changing geometry.
+    if (wing.elbowPivot) {
+      const elbowFlex = (Math.sin(phase - 0.62) * 0.16 + recovery * 0.055) * ampScale;
+      wing.elbowPivot.rotation.z = wing.side * elbowFlex;
+      wing.elbowPivot.rotation.x = -0.035 - Math.max(0, recovery) * 0.045;
+    }
   }
 }
 
