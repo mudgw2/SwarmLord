@@ -166,28 +166,9 @@ $modelPresets = [
     'iron_sword' => 'Weapon: Iron Sword (GLB)',
 ];
 
-render_header('Objects & Gear — Admin', 'admin', '../public/');
+render_header('Objects & Gear — Admin', 'admin', '../public/', ['assets/css/admin-objects.css']);
 ?>
-<style>
-  .object-row { cursor: pointer; }
-  .object-row.is-selected { background-color: rgba(56, 189, 248, 0.14); }
-  .swatch-dot {
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    border: 1px solid rgba(255,255,255,0.25);
-    vertical-align: middle;
-    margin-right: 6px;
-  }
-  #admin-object-preview-canvas {
-    width: 100%;
-    height: 300px;
-    display: block;
-    border-radius: 8px;
-    background: #0f172a;
-  }
-</style>
+
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>

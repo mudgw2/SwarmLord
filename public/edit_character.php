@@ -142,9 +142,8 @@ $weaponGearOptions = [
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Swarmlord — Edit Character</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <style>
-    body { min-height: 100vh; background: #0d1118; }
-  </style>
+  
+  <link href="assets/css/edit-character.css?v=20261219-css-extract-2" rel="stylesheet">
 </head>
 <body class="p-3 p-md-4">
   <div class="container-fluid" style="max-width: 1200px;">

@@ -121,13 +121,8 @@ $publicBase = is_dir(__DIR__ . '/../public') ? '../public' : '.';
       }
     }
   </script>
-  <style>
-    body { min-height: 100vh; background: #0d1118; }
-    .preview-stage { position: relative; height: 340px; border-radius: 0.5rem; background: #141b26; overflow: hidden; }
-    #admin-minion-preview-canvas { width: 100%; height: 100%; display: block; }
-    .minion-row { cursor: pointer; }
-    .minion-row.is-selected { background: rgba(255, 193, 7, 0.14) !important; }
-  </style>
+  
+  <link href="assets/css/admin-minions.css?v=20261219-css-extract-2" rel="stylesheet">
 </head>
 <body class="p-3 p-md-4">
   <div class="container-fluid" style="max-width: 1320px;">

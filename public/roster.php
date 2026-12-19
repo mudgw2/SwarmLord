@@ -124,16 +124,13 @@ if (function_exists('render_header')) {
       }
     }
   </script>
+  <link href="assets/css/roster.css?v=20261219-css-extract-2" rel="stylesheet">
 </head>
 <body class="bg-dark text-light p-3 p-md-4">
     <?php
 }
 ?>
-  <style>
-    body { min-height: 100vh; background: #0d1118; }
-    #preview-canvas { width: 100%; height: 420px; border-radius: 0.5rem; background: #141b26; display: block; }
-    .char-item.active { border-color: #ffc107 !important; background: rgba(255, 193, 7, 0.12) !important; }
-  </style>
+  
 
   <div class="container-fluid" style="max-width: 1280px;">
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
