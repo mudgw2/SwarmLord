@@ -760,6 +760,9 @@
                     }
                 }
             }
-        ]
+        ],
+        "race": "elf",
+        "gender": "male",
+        "inventory": []
     }
 ]

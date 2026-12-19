@@ -18,5 +18,45 @@
             "movement": 5,
             "stamina": 300
         }
+    },
+    {
+        "id": "elf",
+        "name": "Elf",
+        "description": "Elf race",
+        "enabled": true,
+        "created_at": "2026-12-19T19:07:46+00:00",
+        "updated_at": "2026-12-19T19:07:46+00:00",
+        "models": {
+            "default": "./assets/models/Elf_Male.glb",
+            "male": "./assets/models/Elf_Male.glb",
+            "female": "./assets/models/Elf_Female.glb"
+        },
+        "modifiers": {
+            "hp": 300,
+            "attack": 10,
+            "defense": 10,
+            "movement": 10,
+            "stamina": 300
+        }
+    },
+    {
+        "id": "orc",
+        "name": "Orc",
+        "description": "Orc",
+        "enabled": true,
+        "created_at": "2026-12-19T19:08:23+00:00",
+        "updated_at": "2026-12-19T19:08:37+00:00",
+        "models": {
+            "default": "./assets/models/Orc_Male.glb",
+            "male": "./assets/models/Orc_Male.glb",
+            "female": "./assets/models/Orc_Female.glb"
+        },
+        "modifiers": {
+            "hp": 300,
+            "attack": 10,
+            "defense": 10,
+            "movement": 10,
+            "stamina": 300
+        }
     }
 ]

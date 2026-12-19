@@ -1,5 +1,23 @@
 [
     {
+        "time": "2026-12-19 19:41:30",
+        "actor": "testlord",
+        "action": "ADMIN_EDIT_CHAR",
+        "detail": "Updated char_bc070d6f7e"
+    },
+    {
+        "time": "2026-12-19 19:30:20",
+        "actor": "testlord",
+        "action": "ADMIN_EDIT_CHAR",
+        "detail": "Updated char_bc070d6f7e"
+    },
+    {
+        "time": "2026-12-19 19:30:16",
+        "actor": "testlord",
+        "action": "ADMIN_EDIT_CHAR",
+        "detail": "Updated char_bc070d6f7e"
+    },
+    {
         "time": "2026-12-17 03:18:55",
         "actor": "testlord",
         "action": "ADMIN_DEL_CHAR",
