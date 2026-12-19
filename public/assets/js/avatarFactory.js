@@ -1,6 +1,7 @@
 // File: public/assets/js/avatarFactory.js
 import * as THREE from 'three';
 import { loadHumanoidTemplate, buildNormalizedRig } from './rigNormalizer.js';
+import { createHumanoidRetargetProfile } from './rig-adapter.js';
 import { resolveJumpClipName, classifyWeapon, findAttackAnimation, getCombatAnimationCatalog } from './avatar-animation.js';
 
 const DEFAULT_APPEARANCE = {
@@ -20,6 +21,46 @@ export async function createAvatarInstance(options = {}) {
     castShadow: options.castShadow ?? true,
     receiveShadow: options.receiveShadow ?? true,
   });
+
+  // If the imported asset does not carry its own usable gameplay clips,
+  // adapt SwarmLord's canonical clips onto its actual skeleton. The target
+  // skeleton remains untouched; only retargeted AnimationClips are generated.
+  let retargetProfile = null;
+  const sourceUrl = './assets/models/core-humanoid.glb';
+  const targetUrl = options.glbUrl || sourceUrl;
+  if (new URL(targetUrl, document.baseURI).href !== new URL(sourceUrl, document.baseURI).href) {
+    try {
+      const sourceGltf = await loadHumanoidTemplate(sourceUrl);
+      retargetProfile = createHumanoidRetargetProfile(sourceGltf.scene, rig.model, sourceGltf.animations || []);
+      for (const clip of retargetProfile.clips) {
+        // Keep the imported model's authored clip when it already provides
+        // the same action; otherwise expose the translated gameplay clip.
+        if (!rig.animationsByName.has(clip.name)) {
+          rig.animations.push(clip);
+          rig.animationsByName.set(clip.name, clip);
+        }
+      }
+      console.info('[SwarmLord] Imported humanoid rig adaptation:', {
+        status: retargetProfile.status,
+        confidence: retargetProfile.target.confidence,
+        mappedRoles: Object.keys(retargetProfile.target.mapping).filter(key => key !== '_confidence'),
+        retargetedClips: retargetProfile.clips.length,
+        failures: retargetProfile.failures,
+      });
+    } catch (error) {
+      console.warn('[SwarmLord] Generic rig adaptation failed; native GLB animations remain available:', error);
+    }
+  }
+
+  // Expose semantic role aliases so secondary motion and future equipment
+  // attachment code do not depend on one vendor's literal bone names.
+  if (retargetProfile?.target?.mapping) {
+    for (const [role, boneName] of Object.entries(retargetProfile.target.mapping)) {
+      if (role === '_confidence') continue;
+      const bone = rig.bones[boneName] || rig.bones[String(boneName).toLowerCase()];
+      if (bone) rig.bones[role] = bone;
+    }
+  }
 
   const clonedMaterials = new Map();
   for (const mesh of rig.meshes) {
@@ -240,16 +281,15 @@ export async function createAvatarInstance(options = {}) {
       impulsePos[key] += impulseVel[key] * safeDt;
     }
 
-    if (rig.bones.spine_02) {
-      rig.bones.spine_02.rotation.x += impulsePos.pitch * 0.15 * safeDt;
-      rig.bones.spine_02.rotation.z += impulsePos.roll * 0.15 * safeDt;
+    if (rig.bones.spine || rig.bones.chest || rig.bones.spine_02) {
+      const spineBone = rig.bones.spine || rig.bones.chest || rig.bones.spine_02;
+      spineBone.rotation.x += impulsePos.pitch * 0.15 * safeDt;
+      spineBone.rotation.z += impulsePos.roll * 0.15 * safeDt;
     }
-    if (rig.bones.upperarm_l) {
-      rig.bones.upperarm_l.rotation.x += impulsePos.armL * 0.2 * safeDt;
-    }
-    if (rig.bones.upperarm_r) {
-      rig.bones.upperarm_r.rotation.x += impulsePos.armR * 0.2 * safeDt;
-    }
+    const leftArm = rig.bones.leftUpperArm || rig.bones.upperarm_l;
+    const rightArm = rig.bones.rightUpperArm || rig.bones.upperarm_r;
+    if (leftArm) leftArm.rotation.x += impulsePos.armL * 0.2 * safeDt;
+    if (rightArm) rightArm.rotation.x += impulsePos.armR * 0.2 * safeDt;
   }
 
   function dispose() {
