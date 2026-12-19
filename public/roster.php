@@ -6,12 +6,14 @@ $notice = '';
 $user = null;
 $chars = [];
 $objectsCatalog = [];
+$raceOptions = [];
 $selectedId = '';
 
 try {
     require_once __DIR__ . '/../config/config.php';
     require_once __DIR__ . '/../includes/auth.php';
     require_once __DIR__ . '/../includes/characters.php';
+    require_once __DIR__ . '/../includes/races_classes.php';
     require_once __DIR__ . '/../includes/object_catalog.php';
     // Object catalog is read directly from data/objects.json below.
     // includes/objects.php is a legacy admin page controller, not a library;
@@ -24,6 +26,10 @@ try {
         throw new RuntimeException('Call to undefined function ensure_data_store()');
     }
     ensure_data_store();
+    $raceOptions = array_values(array_filter(swarmlord_load_definitions('races'), static fn($race) => is_array($race) && !empty($race['enabled'])));
+    if (!$raceOptions) {
+        $raceOptions = [['id' => 'unbound', 'name' => 'Unbound', 'enabled' => true]];
+    }
 
     $user = require_login();
 
@@ -37,7 +43,9 @@ try {
                 (string)($_POST['name'] ?? ''),
                 (string)($_POST['archetype'] ?? 'Broodbinder'),
                 (int)($_POST['world_seed'] ?? 0),
-                (int)($_POST['morality'] ?? 0)
+                (int)($_POST['morality'] ?? 0),
+                (string)($_POST['race'] ?? 'unbound'),
+                (string)($_POST['gender'] ?? 'male')
             );
             if (!empty($res['ok'])) {
                 $notice = 'Created ' . $res['character']['name'] . '.';
@@ -231,6 +239,23 @@ if (function_exists('render_header')) {
               <div class="mb-2">
                 <label class="form-label small">Name</label>
                 <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. Rowan of Thornfield" required>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label small">Race</label>
+                  <select name="race" class="form-select form-select-sm" required>
+                    <?php foreach ($raceOptions as $race): ?>
+                      <option value="<?= h((string)$race['id']) ?>"><?= h((string)$race['name']) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label small">Gender</label>
+                  <select name="gender" class="form-select form-select-sm" required>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </div>
               </div>
               <div class="row g-2 mb-2">
                 <div class="col-6">
