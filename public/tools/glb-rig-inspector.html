@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwarmLord GLB Rig Inspector</title>
+<link href="../assets/vendor/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+<style>
+:root{color-scheme:dark}body{background:#0b1018;color:#e5e7eb}.panel{background:rgba(20,29,42,.92);border:1px solid #344154;border-radius:12px}.muted{color:#9caec3}.mono{font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.status{min-height:24px}.good{color:#86efac}.warn{color:#fbbf24}.bad{color:#fca5a5}pre{max-height:520px;overflow:auto;background:#080d14;padding:14px;border-radius:8px}button{white-space:nowrap}
+</style>
+<script type="importmap">{"imports":{"three":"../assets/vendor/three/0.170.0/build/three.module.js","three/addons/":"../assets/vendor/three/0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main class="container-fluid p-3 p-lg-4">
+<header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<div><div class="text-warning small fw-bold">SWARMLORD / DEVELOPMENT TOOLS</div><h1 class="h3 mb-1">GLB Rig & Animation Inspector</h1><div class="muted">Compare imported character assets and generate model-specific rig definitions.</div></div>
+<a class="btn btn-outline-secondary btn-sm" href="../index.php">Back to SwarmLord</a>
+</header>
+<div class="row g-3 mb-3">
+<div class="col-lg-6"><section class="panel p-3 h-100"><h2 class="h5">Model A</h2><label class="form-label small muted" for="model-a">GLB URL</label><input id="model-a" class="form-control form-control-sm mb-2" value="../assets/models/core-humanoid.glb"><div id="status-a" class="status small muted">Not loaded</div><button id="load-a" class="btn btn-warning btn-sm">Inspect core-humanoid.glb</button><div id="summary-a" class="mono mt-3"></div></section></div>
+<div class="col-lg-6"><section class="panel p-3 h-100"><h2 class="h5">Model B</h2><label class="form-label small muted" for="model-b">GLB URL</label><input id="model-b" class="form-control form-control-sm mb-2" value="../assets/models/Elf_Male.glb"><div id="status-b" class="status small muted">Not loaded</div><button id="load-b" class="btn btn-warning btn-sm">Inspect Elf_Male.glb</button><div id="summary-b" class="mono mt-3"></div></section></div>
+</div>
+<div class="d-flex flex-wrap gap-2 mb-3"><button id="load-both" class="btn btn-warning">Inspect both models</button><button id="compare" class="btn btn-outline-info" disabled>Compare rigs</button><button id="export" class="btn btn-success" disabled>Download rig definitions JSON</button></div>
+<section class="panel p-3 mb-3"><h2 class="h5">Compatibility analysis</h2><div id="comparison" class="mono muted">Load both GLB files to compare skeletons, bone names, hierarchy, animation clips, track targets, bounds and likely runtime compatibility.</div></section>
+<section class="panel p-3"><h2 class="h5">Generated model-specific definitions</h2><p class="small muted">The export contains separate bone aliases and animation selections for each asset. It does not modify either GLB or claim that incompatible animation tracks can be played on the other rig.</p><pre id="json-output" class="mono">No definitions generated yet.</pre></section>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const loader = new GLTFLoader();
+const results = {a:null,b:null};
+const $ = id => document.getElementById(id);
+const clean = s => String(s||'').replace(/^.*[|.]/,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+const aliases = {
+  hips:['hips','pelvis','root'], spine:['spine','spine1','spine2','spine3','chest'],
+  neck:['neck'], head:['head'], leftShoulder:['leftshoulder','shoulderl'], rightShoulder:['rightshoulder','shoulderr'],
+  leftUpperArm:['leftarm','upperarml','leftupperarm'], rightUpperArm:['rightarm','upperarmr','rightupperarm'],
+  leftLowerArm:['leftforearm','lowerarml','leftlowerarm'], rightLowerArm:['rightforearm','lowerarmr','rightlowerarm'],
+  leftHand:['lefthand','handl'], rightHand:['righthand','handr'],
+  leftUpperLeg:['leftupleg','thighl','leftthigh'], rightUpperLeg:['rightupleg','thighr','rightthigh'],
+  leftLowerLeg:['leftleg','calfl','leftcalf'], rightLowerLeg:['rightleg','calfr','rightcalf'],
+  leftFoot:['leftfoot','footl'], rightFoot:['rightfoot','footr']
+};
+function analyze(gltf,url){
+ const nodes=[], bones=[], skinned=[], meshes=[];
+ gltf.scene.traverse(o=>{
+  if(o.isBone) bones.push({name:o.name,parent:o.parent?.name||null});
+  if(o.isSkinnedMesh){skinned.push({name:o.name,skeletonBones:o.skeleton?.bones?.length||0});}
+  if(o.isMesh) meshes.push(o.name);
+  if(o.name) nodes.push(o.name);
+ });
+ const clips=(gltf.animations||[]).map(c=>{
+  const targets=[...new Set(c.tracks.map(t=>t.name.split('.')[0].replace(/^.*\//,'')))];
+  const missing=targets.filter(n=>!nodes.includes(n) && !nodes.some(x=>clean(x)===clean(n)));
+  return {name:c.name,duration:Number(c.duration.toFixed(3)),tracks:c.tracks.length,targets,unmatchedTargets:missing};
+ });
+ const box=new THREE.Box3().setFromObject(gltf.scene), size=box.getSize(new THREE.Vector3());
+ const boneNames=bones.map(b=>b.name);
+ const canonical={};
+ for(const [key,candidates] of Object.entries(aliases)){
+  const found=boneNames.find(n=>candidates.includes(clean(n))) || boneNames.find(n=>candidates.some(c=>clean(n).includes(c)));
+  if(found) canonical[key]=found;
+ }
+ const skeletons=[];
+ gltf.scene.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton){skeletons.push({mesh:o.name,bones:o.skeleton.bones.map(b=>b.name),boneInverses:o.skeleton.boneInverses?.length||0});}});
+ return {url,asset:{animations:gltf.animations?.length||0,sceneNodes:nodes.length,meshes:meshes.length,skinnedMeshes:skinned.length,boneCount:bones.length,bounds:{width:+size.x.toFixed(3),height:+size.y.toFixed(3),depth:+size.z.toFixed(3)}},bones,skeletons,clips,canonicalBoneMap:canonical,allNodeNames:nodes};
+}
+async function inspect(which){
+ const input=$(which==='a'?'model-a':'model-b'), status=$('status-'+which), summary=$('summary-'+which);
+ status.className='status small muted';status.textContent='Loading GLB…';summary.textContent='';
+ try{
+  const gltf=await loader.loadAsync(new URL(input.value,location.href).href);
+  results[which]=analyze(gltf,input.value);
+  const r=results[which], a=r.asset;
+  status.className='status small good';status.textContent='Loaded and analyzed successfully.';
+  summary.textContent='Asset summary\n'+JSON.stringify(a,null,2)+'\n\nCanonical bone matches\n'+JSON.stringify(r.canonicalBoneMap,null,2)+'\n\nAnimation clips\n'+r.clips.map(c=>c.name+' ('+c.duration+'s, '+c.tracks+' tracks, '+c.unmatchedTargets.length+' unmatched)').join('\n');
+  $('compare').disabled=!(results.a&&results.b);
+  if(results.a&&results.b) compare();
+ }catch(e){results[which]=null;status.className='status small bad';status.textContent='Load failed: '+e.message;summary.textContent=String(e);}
+}
+function compare(){
+ if(!results.a||!results.b)return;
+ const a=results.a,b=results.b;
+ const setA=new Set(a.bones.map(x=>clean(x.name))),setB=new Set(b.bones.map(x=>clean(x.name)));
+ const onlyA=a.bones.filter(x=>!setB.has(clean(x.name))).map(x=>x.name);
+ const onlyB=b.bones.filter(x=>!setA.has(clean(x.name))).map(x=>x.name);
+ const clipsA=new Set(a.clips.map(x=>clean(x.name))),clipsB=new Set(b.clips.map(x=>clean(x.name)));
+ const sameClipNames=[...clipsA].filter(x=>clipsB.has(x));
+ const commonCanonical=Object.keys(a.canonicalBoneMap).filter(k=>b.canonicalBoneMap[k]);
+ const boneRatio=(2*commonCanonical.length)/(Object.keys(a.canonicalBoneMap).length+Object.keys(b.canonicalBoneMap).length||1);
+ const report={modelA:a.url,modelB:b.url,rigComparison:{boneCountA:a.bones.length,boneCountB:b.bones.length,normalizedBoneNamesOnlyInA:onlyA,normalizedBoneNamesOnlyInB:onlyB,canonicalMappingsA:a.canonicalBoneMap,canonicalMappingsB:b.canonicalBoneMap,sharedCanonicalSlots:commonCanonical,canonicalSlotSimilarity:+boneRatio.toFixed(3),skeletonHierarchyA:a.bones,skeletonHierarchyB:b.bones},animationComparison:{clipCountA:a.clips.length,clipCountB:b.clips.length,matchingNormalizedClipNames:sameClipNames,clipsA:a.clips,clipsB:b.clips},runtimeNotes:[]};
+ if(!a.asset.skinnedMeshes)report.runtimeNotes.push('Model A has no SkinnedMesh. It may be static or use a non-standard deformation setup.');
+ if(!b.asset.skinnedMeshes)report.runtimeNotes.push('Model B has no SkinnedMesh. It may be static or use a non-standard deformation setup.');
+ if(!a.clips.length)report.runtimeNotes.push('Model A contains no embedded animation clips.');
+ if(!b.clips.length)report.runtimeNotes.push('Model B contains no embedded animation clips.');
+ if(onlyA.length||onlyB.length)report.runtimeNotes.push('Bone naming differs. Do not assume Model A clips can drive Model B or vice versa; use each model\'s native clips or add explicit retargeting.');
+ if(a.clips.some(c=>c.unmatchedTargets.length)||b.clips.some(c=>c.unmatchedTargets.length))report.runtimeNotes.push('Some animation tracks reference nodes not found by name in their own scene. Inspect those clip bindings before runtime use.');
+ $('comparison').textContent=JSON.stringify(report,null,2);
+ const profiles={schema:'swarmlord.rig-profiles.v1',generatedAt:new Date().toISOString(),models:{}};
+ for(const [key,r] of Object.entries({coreHumanoid:a,elfMale:b})){
+  const idle=r.clips.find(c=>/idle|stand|breath/i.test(c.name));
+  const walk=r.clips.find(c=>/walk|move/i.test(c.name));
+  const run=r.clips.find(c=>/run|sprint/i.test(c.name));
+  const jump=r.clips.find(c=>/jump/i.test(c.name));
+  profiles.models[key]={assetUrl:r.url,rig:{boneMap:r.canonicalBoneMap,boneNames:r.bones.map(x=>x.name),skinnedMeshes:r.skeletons.map(x=>x.mesh)},animations:{idle:idle?.name||null,walk:walk?.name||null,run:run?.name||null,jump:jump?.name||null,available:r.clips.map(c=>({name:c.name,duration:c.duration,tracks:c.tracks}))},asset:r.asset};
+ }
+ $('json-output').textContent=JSON.stringify(profiles,null,2);
+ $('export').disabled=false;
+}
+$('load-a').addEventListener('click',()=>inspect('a'));
+$('load-b').addEventListener('click',()=>inspect('b'));
+$('load-both').addEventListener('click',async()=>{await inspect('a');await inspect('b');});
+$('compare').addEventListener('click',compare);
+$('export').addEventListener('click',()=>{
+ const blob=new Blob([$('json-output').textContent],{type:'application/json'});
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='swarmlord-rig-profiles.json';link.click();URL.revokeObjectURL(link.href);
+});
+</script>
+</body>
+</html>
